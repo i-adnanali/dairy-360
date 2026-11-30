@@ -16,7 +16,7 @@
 // Same shape, and the same reasoning, as captureIsolation.test.ts.
 
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -48,17 +48,10 @@ test('the harness and the routes never load db.ts or seed.ts', () => {
     'a database module was already loaded before this test ran — the check would be meaningless',
   );
 
-  // Load exactly what a harness run loads. Its CLI entry is behind
-  // `require.main === module`, so this imports without starting a server.
-  require('./harness');
-  require('./routes');
-  require('./reads');
-  require('./fixtures');
-  require('./entry');
-  require('./calving');
-  require('./projectStore');
-  require('./store');
-  require('./verify');
+  // Load exactly what a harness run can reach (harnessModules() below). Its CLI
+  // entry is behind `require.main === module`, so this imports without starting
+  // a server.
+  for (const file of harnessModules()) require(file);
 
   assert.deepEqual(
     offendingModules(),
@@ -69,62 +62,49 @@ test('the harness and the routes never load db.ts or seed.ts', () => {
   );
 });
 
-test('no harness-reachable module names the forbidden imports at all', () => {
-  // The static half, for the same reason captureIsolation has one: a future
-  // helper could reach the singleton through a path this test does not require.
-  const read = (f: string): string => readFileSync(path.join(__dirname, f), 'utf8');
-
-  for (const file of [
-    'harness.ts',
-    'routes.ts',
-    'reads.ts',
-    'fixtures.ts',
-    'health-fixtures.ts',
-    'analytics-fixtures.ts',
-    'analytics.ts',
-    'lists.ts',
-    'pagination.ts',
-    'entry.ts',
-    'calving.ts',
-    'projectStore.ts',
-    'store.ts',
-    'project.ts',
-    'invariants.ts',
-    'verify.ts',
-    'schema.ts',
-    'events.ts',
-    'errors.ts',
-    'intervals.ts',
-    'time.ts',
-    'types.ts',
-    'cli.ts',
-    // The sales modules (docs/records/REGISTRY_SALES.md). Reachable from routes.ts, so
-    // they are covered by the same rule for the same reason -- and `milking.ts`
-    // was missing from this list before they were added, which is what a list
-    // maintained by hand does.
-    'milking.ts',
-    'feed.ts',
-    'feed-fixtures.ts',
-    'money.ts',
-    'destinations.ts',
-    'dispatch.ts',
-    'ledger.ts',
-    // The labour modules (docs/records/REGISTRY_PAYROLL.md). Same rule, same reason.
-    // This list is still maintained by hand and OPEN.md still says so; adding
-    // three at once is exactly when one gets forgotten, so they went in with
-    // the modules rather than after.
-    'people.ts',
-    'payroll.ts',
-    'wages.ts',
-    'overview.ts',
-  ]) {
-    const src = read(file);
-    for (const forbidden of ["'../db'", "'../seed'"]) {
-      assert.ok(
-        !new RegExp(`from ${forbidden.replace(/[./]/g, '\\$&')};`).test(src),
-        `${file} imports ${forbidden} — the harness must never open dairy.db`,
-      );
+/**
+ * Every source file harness.ts reaches through relative imports, found by
+ * following them rather than listed by hand (OPEN-052: a hand list missed
+ * milking.ts for a whole cycle, and later every breeding module). Type-only
+ * imports are followed too, which only widens the check. Imports of packages
+ * (express, better-sqlite3, @dairy/shared) are not followed: they cannot name
+ * this repo's db.ts.
+ */
+function harnessModules(): string[] {
+  const IMPORT = /(?:from\s+|import\s+|require\(\s*|import\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
+  const resolveTs = (from: string, spec: string): string | null => {
+    const base = path.resolve(path.dirname(from), spec);
+    for (const candidate of [`${base}.ts`, path.join(base, 'index.ts')]) {
+      if (existsSync(candidate)) return candidate;
     }
+    return null;
+  };
+  const seen = new Set<string>();
+  const queue = [path.join(__dirname, 'harness.ts')];
+  while (queue.length > 0) {
+    const file = queue.pop()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const m of readFileSync(file, 'utf8').matchAll(IMPORT)) {
+      const target = resolveTs(file, m[1]);
+      if (target && !seen.has(target)) queue.push(target);
+    }
+  }
+  return [...seen].sort();
+}
+
+test('no harness-reachable module imports db.ts or seed.ts, in either form', () => {
+  // The static half, for the same reason captureIsolation has one: it names the
+  // file that broke the rule, where the require-cache check above only says that
+  // something did.
+  const reachable = harnessModules().map((f) => path.relative(path.join(__dirname, '..'), f).split(path.sep).join('/'));
+
+  // The walk itself works: it reached the routes, the reads and the breeding code.
+  for (const expected of ['registry/routes.ts', 'registry/reads.ts', 'registry/breeding.ts', 'registry/reproduction.ts', 'registry/milking.ts']) {
+    assert.ok(reachable.includes(expected), `the import walk did not reach ${expected}`);
+  }
+  for (const forbidden of ['db.ts', 'seed.ts']) {
+    assert.ok(!reachable.includes(forbidden), `the harness reaches src/${forbidden} — it must never open dairy.db`);
   }
 });
 
