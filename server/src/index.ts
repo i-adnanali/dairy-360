@@ -18,8 +18,16 @@ import { registryRouter } from './registry/routes';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 6400;
+// This computer only, unless HOST says otherwise. The app has no login, so
+// listening on every interface would let anyone on the farm network read and
+// write the registry, payroll included.
+const HOST = process.env.HOST || '127.0.0.1';
 
-app.use(cors());
+// Browser requests only from pages served on this computer. The Angular dev
+// server proxies /api and needs no CORS at all; this keeps another website open
+// in the same browser from reading or writing the registry.
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+app.use(cors({ origin: (origin, done) => done(null, !origin || LOCAL_ORIGIN.test(origin)) }));
 app.use('/api/registry/health/attachments', express.json({ limit: '14mb' }));
 app.use(express.json({ limit: '2mb' }));
 
@@ -99,8 +107,8 @@ app.post('/api/agent/run', async (req, res) => {
   }
 });
 
-const server = app.listen(PORT, () => {
-  console.log(`dairy-360 server listening on http://localhost:${PORT}`);
+const server = app.listen(PORT, HOST, () => {
+  console.log(`dairy-360 server listening on http://${HOST}:${PORT}`);
   if (!isSeeded()) console.warn(`[warn] ${SEED_HINT}`);
 });
 

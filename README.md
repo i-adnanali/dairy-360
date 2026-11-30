@@ -148,7 +148,7 @@ Unit suites need no API key or farm database. Live-model regression tests are se
 
 ## Status and limitations
 
-This is a local, single-user application without authentication or multi-user tenancy, and it is not production-hardened. Registry HTTP retry protections do not provide cross-request replay protection for assistant demo writes. No real herd data has been entered yet, and real-farm operator trials and live assistant acceptance have not been run. Breeding has been exercised only on synthetic herds, and a breeding event can be corrected but not retracted ([OPEN-064](docs/OPEN.md#open-064)). Some platform checks were skipped by decision rather than passed; [acceptance status](docs/reference/ui/acceptance-status.md) lists them.
+This is a local, single-user application without authentication or multi-user tenancy, and it is not production-hardened. The server therefore listens on this computer only (`127.0.0.1`; `HOST` overrides it) and answers browser requests only from pages served on this computer. Registry HTTP retry protections do not provide cross-request replay protection for assistant demo writes. No real herd data has been entered yet, and real-farm operator trials and live assistant acceptance have not been run. Breeding has been exercised only on synthetic herds, and a breeding event can be corrected but not retracted ([OPEN-064](docs/OPEN.md#open-064)). Some platform checks were skipped by decision rather than passed; [acceptance status](docs/reference/ui/acceptance-status.md) lists them.
 
 ## Contributing
 
