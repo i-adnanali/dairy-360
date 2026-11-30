@@ -65,9 +65,11 @@ The earliest day a check's result counts:
 
 Events are taken in canonical order with superseded ones dropped, then any event dated after `as_of` is dropped. With no insemination left there is no view (`null`).
 
-One breeding rule changes the canonical order (`breedingOrder` in `reproduction.ts`): a `heat_observed` on the same calendar day as an `insemination`, where either of the two has no `occurred_time`, goes before that insemination, whatever order they were recorded in. It is the service's heat sign, the same heat `heat_sign_before_service` counts, never a return to heat. When both have a time, the times decide: a heat at 18:00 after a service at 06:00 on the same day is a return (rule 11). The cases (`breedingCases`) take the same order.
+One breeding rule changes the canonical order (`breedingOrder` in `reproduction.ts`): a `heat_observed` on the same calendar day as an `insemination`, where either of the two has no `occurred_time`, goes before that insemination, whatever order they were recorded in. It is the service's heat sign, the same heat `heat_sign_before_service` counts, never a return to heat. When both have a time, the times decide the order. The cases (`breedingCases`) take the same order.
 
-The anchor is the last insemination. An earlier insemination joins the case when no calving, abortion, heat observation or negative check lies between it and the service after it; the walk stops at the first one that does not join. `services_in_case` counts them and `ambiguous_attribution` is true when there is more than one.
+**The same heat, after the service (owner, 30 November 2026).** A heat seen within 36 hours after a service (`HEAT_SIGN.hoursBefore`, mirrored), or on its day or the next when either has no time, is the heat she was served in: it never ends the case, never joins the evidence as a return, and so never makes her `open` by rule 11. A second service given in that heat therefore joins the first service's case. A heat later than that is a return as before.
+
+The anchor is the last insemination. An earlier insemination joins the case when no calving, abortion, heat observation (other than the same heat, above) or negative check lies between it and the service after it; the walk stops at the first one that does not join. `services_in_case` counts them and `ambiguous_attribution` is true when there is more than one.
 
 For one service the earliest conception is its date. The latest is the last day of its month for `month` precision, otherwise its date, plus `exposure_days` for a `bull_exposure`. Across the case, `conception_earliest` is the smallest earliest and `conception_latest` the largest latest. Let W be the days between them and T the days from `conception_earliest` to `as_of`.
 
@@ -79,19 +81,19 @@ The first row that matches wins. Rows 1 to 13 are the thirteen rules; eleven sta
 |---|---|---|---|
 | 1 | a calving follows the first service of the case | `calved` | observed |
 | 2 | an abortion follows it | `lost` | observed |
-| 3 | a reliable negative follows a positive | `lost` | inferred |
+| 3 | a reliable negative follows a positive, at least one of the positives since the last negative being reliable | `lost` | inferred |
 | 4 | a positive is held and it is progesterone, or earlier than its method's positive day, or a heat is dated after it | `recheck` | inferred |
 | 5 | a positive is held and T > W + 325 | `overdue` | inferred |
 | 6 | a positive is held and T >= 285 | `window` | inferred |
 | 7 | a positive is held and T >= 264 | `close` | inferred |
 | 8 | a positive is held, she is in milk, and T >= 248 | `dryoff` | inferred |
 | 9 | a positive is held | `confirmed` | observed |
-| 10 | a reliable negative and no positive | `open` | observed; inferred when the anchor is a `bull_exposure` and the check's day is <= W |
+| 10 | a reliable negative and no positive, or only positives that are never relied on | `open` | observed; inferred when the anchor is a `bull_exposure` and the check's day is <= W |
 | 11 | a heat was observed, unless the anchor is a `bull_exposure` and the heat's day is <= W | `open` | inferred |
 | 12 | T <= W + 24 | `bred` | observed |
 | 13 | otherwise | `unconfirmed` | inferred |
 
-A later positive clears an earlier loss or open finding; a reliable negative after a held positive moves her to `lost`; a negative earlier than its method's negative day is ignored. "In milk" means one of her lactations has no end.
+A later positive clears an earlier loss or open finding; a reliable negative after a held positive moves her to `lost` only when a positive in that run was reliable; after only unreliable positives (progesterone, or earlier than the method's positive day) it moves her to `open`, and `unconfirmed_positive_before_open` names that positive with its date and method, and the `unconfirmed_positive` note says so (owner, 30 November 2026); a negative earlier than its method's negative day is ignored. "In milk" means one of her lactations has no end.
 
 The `window` is null for `calved`, `lost` and `open`; otherwise `opens_on` is `conception_earliest` + 285 and `closes_on` is `conception_latest` + 325. `day_max` is T and `day_min` is the days from `conception_latest` to `as_of`, not below 0. `latest_check` reports the last check with its day and whether it was `reliable`.
 
@@ -105,7 +107,7 @@ Breeding has no switch: since stage 5 it is on for the whole herd. `GET /animals
 
 Tasks are computed on every read from the same `reproduction` view and the same in-milk flag (`breedingForAnimal` in `breeding-board.ts`, which the detail and the board share); nothing is stored. `GET /breeding/board?on=YYYY-MM-DD` (default today on the farm; a bad date is a 400 `invalid_payload` on `on`) answers `{ on, tasks, overdue, due, cases }`. `tasks` holds every animal's tasks, each with `animal_name`, overdue first, then due, each group by `red_on` (none last) then `animal_id`. `cases` has one row per current female with a view: `{ animal_id, animal_name, view, notes, tasks, entry_open }`. `GET /today` always carries the same object as `breeding`. `GET /animals/:id` always carries `breeding_tasks`.
 
-A task is `{ kind, animal_id, standing, day_min, day_max, red_from, red_on }`. `heat_watch` and `pregnancy_check` count from the case's latest service (the anchor, `view.service`): `day_max` is the days from its date to the read date, `day_min` the days from the latest conception it alone allows (the last day of its month at month precision, plus `exposure_days` for a bull exposure), not below 0, and `red_on` is its date plus `red_from`. They open on day 18 and day 28 and are `overdue` from day 24 and day 61, by `day_max`. `dry_off`, `calving_watch` and `overdue_review` count from `conception_earliest`: their `day_min` and `day_max` are the view's, and `red_on` is `conception_earliest` plus `red_from`. `recheck` carries the view's days and no red line. With one service in the case the two counts agree.
+A task is `{ kind, animal_id, standing, day_min, day_max, red_from, red_on }`. `heat_watch` and `pregnancy_check` count from the case's latest service (the anchor, `view.service`): `day_max` is the days from its date to the read date, `day_min` the days from the latest conception it alone allows (the last day of its month at month precision, plus `exposure_days` for a bull exposure), not below 0, and `red_on` is its date plus `red_from`. They open on day 18 and day 28 and are `overdue` from day 24 and day 61, by `day_max`. `heat_watch` closes on day 61, when `pregnancy_check` turns red: checking her is then the task (owner, 30 November 2026). `dry_off`, `calving_watch` and `overdue_review` count from `conception_earliest`: their `day_min` and `day_max` are the view's, and `red_on` is `conception_earliest` plus `red_from`. `recheck` carries the view's days and no red line. With one service in the case the two counts agree.
 
 ## The herd figures: `GET /breeding/figures`
 

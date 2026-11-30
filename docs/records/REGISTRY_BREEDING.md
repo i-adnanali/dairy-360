@@ -197,6 +197,12 @@ Both are worded from `deriveReproduction`'s answer (the case the calving closes)
 
 **Heat watch and Pregnancy check count from the latest service (final review I2, 24 Nov).** Owner decision. In a case of more than one service, the stage 3 rule counted every task from the earliest possible conception, so a cow re-served on day 21 with no heat recorded read Heat watch red 3 days after the re-service. Heat watch and Pregnancy check now count from the case's latest service, the anchor (`view.service`): they open on day 18 and day 28 after its date, turn red on day 24 and day 61 after it, and `red_on` is its date plus `red_from`. The task's `day_max` is the days from the anchor's date and `day_min` the days from the latest conception that service alone allows (the last day of its month at month precision, plus `exposure_days` for a bull exposure), so a month-precision or bull-exposure anchor still shows its range. Dry-off, Calving watch and Overdue review still count from `conception_earliest`, as the state does, and Recheck is unchanged. With one service in the case the two counts are the same. No number changed and no field was renamed; for the two tasks, `day_min`, `day_max`, `red_from` and `red_on` now mean days from the anchor.
 
+**Owner rulings, 30 November 2026.** Three rules changed after a review of the merged code, each pinned by tests:
+
+- A heat within 36 hours after a service (on its day or the next when either has no time) is the heat she was served in, not a return to heat. It replaces the 24 November statement above that a heat timed 18:00 after a 06:00 service is a return. A second service in that heat joins the first one's case.
+- A reliable negative after only unreliable positives (progesterone, or a check before its method's positive day) reads `open`, not `lost`, with a note naming that positive. A run that held a reliable positive still ends `lost`.
+- `heat_watch` closes on day 61 after the anchor, the day `pregnancy_check` turns red.
+
 **Left open for the owner.** OPEN-064 (retraction, "this never happened") is not built. A wrong entry is still corrected by a superseding event.
 
 **No migration, no new number.** The constants stay imported from `reproduction.ts`. `GESTATION_DAYS = 310` in `calving.ts` is not read, changed or reused.

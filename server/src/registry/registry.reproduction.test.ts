@@ -121,6 +121,20 @@ test('a loss is observed when seen and inferred when only checks say so', () => 
   assert.deepEqual([unseen.state, unseen.basis], ['lost', 'inferred']);
 });
 
+// A positive that is never relied on (progesterone, or a check before its
+// method's day) cannot make a later negative a loss (owner, 30 Nov).
+test('an unconfirmed positive followed by a negative reads open, and says so', () => {
+  const p4 = derive([svc('2026-06-01'), check('2026-06-21', 'progesterone', 'positive'), check('2026-07-06', 'ultrasound', 'negative')])!;
+  assert.deepEqual([p4.state, p4.basis], ['open', 'observed']);
+  assert.deepEqual(p4.unconfirmed_positive_before_open, { occurred_on: '2026-06-21', method: 'progesterone' });
+  const early = derive([svc('2026-06-01'), check('2026-06-26', 'ultrasound', 'positive'), check('2026-07-06', 'ultrasound', 'negative')])!;
+  assert.deepEqual([early.state, early.unconfirmed_positive_before_open?.method], ['open', 'ultrasound']);
+  // A relied-on positive earlier in the run still makes it a loss, whatever came after it.
+  const confirmed = derive([svc('2026-06-01'), check('2026-07-21', 'palpation', 'positive'), check('2026-08-10', 'progesterone', 'positive'), check('2026-08-30', 'ultrasound', 'negative')])!;
+  assert.deepEqual([confirmed.state, confirmed.basis, confirmed.unconfirmed_positive_before_open], ['lost', 'inferred', null]);
+  assert.equal(derive([svc('2026-06-01'), check('2026-07-13', 'ultrasound', 'negative')])!.unconfirmed_positive_before_open, null);
+});
+
 test('a return to heat opens the case, except while the bull is in', () => {
   assert.deepEqual(
     ((v) => [v.state, v.basis])(derive([svc('2026-10-01'), heat('2026-10-22')])!),
@@ -230,8 +244,19 @@ test('same day: a service timed 08:00, then an untimed heat, reads bred with the
   assert.deepEqual(sameDay([timed(svc('2026-10-01'), '08:00'), heat('2026-10-01')]), ['bred', 'observed', 'seen', 1]);
 });
 
-test('same day: a service at 06:00 and a heat at 18:00, both timed, is a return to heat as before', () => {
-  assert.deepEqual(sameDay([timed(svc('2026-10-01'), '06:00'), timed(heat('2026-10-01'), '18:00')]), ['open', 'inferred', 'not_seen', 1]);
+// A heat within 36 hours after a service is the heat she was served in, not a
+// return (owner, 30 Nov): HEAT_SIGN.hoursBefore mirrored after the service.
+test('a heat within 36 hours after a service is the same heat, not a return', () => {
+  assert.deepEqual(sameDay([timed(svc('2026-10-01'), '06:00'), timed(heat('2026-10-01'), '18:00')]), ['bred', 'observed', 'not_seen', 1]);
+  assert.deepEqual(sameDay([svc('2026-10-01'), heat('2026-10-02')]).slice(0, 2), ['bred', 'observed']);           // the next day, untimed
+  assert.deepEqual(sameDay([timed(svc('2026-10-01'), '06:00'), timed(heat('2026-10-02'), '18:00')]).slice(0, 2), ['bred', 'observed']); // exactly 36 h
+  assert.deepEqual(sameDay([timed(svc('2026-10-01'), '06:00'), timed(heat('2026-10-02'), '18:01')]).slice(0, 2), ['open', 'inferred']); // 36 h 1 min
+  assert.deepEqual(sameDay([svc('2026-10-01'), heat('2026-10-03')]).slice(0, 2), ['open', 'inferred']);           // two days on
+});
+
+test('a second service in the same heat joins the first service\'s case', () => {
+  const v = derive([timed(svc('2026-10-01'), '06:00'), timed(heat('2026-10-01'), '18:00'), timed(svc('2026-10-02'), '08:00')], false, '2026-10-21')!;
+  assert.deepEqual([v.state, v.services_in_case, v.conception_earliest], ['bred', 2, '2026-10-01']);
 });
 
 test('same day: a re-service recorded before its untimed heat starts a case of its own', () => {

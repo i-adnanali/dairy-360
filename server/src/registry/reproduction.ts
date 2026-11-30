@@ -15,12 +15,17 @@
 // heat_observed on the same calendar day as an insemination, where either of
 // the two has no occurred_time, goes before that insemination, whatever order
 // they were recorded in. It is the service's heat sign (heatBefore counts it),
-// never a return to heat. When both have times, the times decide.
+// never a return to heat. When both have times, the times decide the order.
+//
+// The same heat, after. A heat within HEAT_SIGN.hoursBefore after a service
+// (on its day or the next when either has no time) is the heat she was served
+// in (sameHeatAfter, owner 30 Nov): it neither breaks the case nor counts as
+// heat in the evidence.
 //
 // The case. The anchor is the last insemination. Walking backwards from it, an
 // earlier insemination joins the case when there is no calving, no abortion, no
-// heat_observed and no pregnancy_check with result negative between it and the
-// service after it; stop at the first one that does not join. services_in_case
+// heat_observed (other than the same heat after it) and no pregnancy_check with
+// result negative between it and the service after it; stop at the first one that does not join. services_in_case
 // is the number joined, ambiguous_attribution is services_in_case > 1, and
 // service describes the anchor.
 //
@@ -35,9 +40,11 @@
 // The evidence. Events after the earliest service of the case, in order:
 // calving, abortion, heat_observed, pregnancy_check. Walk the checks in order
 // keeping pos, lostBy, openBy: a positive sets pos and clears the other two; a
-// negative on or after its method's negative day sets lostBy and clears pos
-// when a pos is held, else sets openBy; a negative before that day is ignored.
-// heat is the latest heat_observed. latest_check is the last check walked;
+// negative on or after its method's negative day clears pos and sets lostBy
+// when a pos is held and some positive since the last clear was reliable, else
+// sets openBy (an unreliable pos it answered is unconfirmed_positive_before_open,
+// owner 30 Nov); a negative before that day is ignored. heat is the latest
+// heat_observed that is not the same heat after a case service. latest_check is the last check walked;
 // reliable is whether its day is on or after its method's day for its result
 // (false for a progesterone positive). first_reliable_positive is the first
 // positive walked whose day is on or after its method's positive day; it is
@@ -186,9 +193,28 @@ export function breedingOrder(events: RegistryEvent[]): RegistryEvent[] {
   return out;
 }
 
+/**
+ * Is this heat the one the service was given in, seen after it? Within
+ * HEAT_SIGN.hoursBefore after the service when both have a time, otherwise on
+ * its day or the next (owner, 30 Nov). Never a return to heat.
+ */
+function sameHeatAfter(service: RegistryEvent, heat: RegistryEvent): boolean {
+  if (heat.type !== 'heat_observed' || service.type !== 'insemination') return false;
+  if (heat.occurred_time && service.occurred_time) {
+    const gap = minutesBetween(
+      { on: service.occurred_on, time: service.occurred_time },
+      { on: heat.occurred_on, time: heat.occurred_time },
+    );
+    return gap >= 0 && gap <= HEAT_SIGN.hoursBefore * 60;
+  }
+  const days = daysBetween(service.occurred_on, heat.occurred_on);
+  return days >= 0 && days <= HEAT_SIGN.calendarDaysBack;
+}
+
 /** Does this event rule out that the service before it caused the case? */
-function breaksCase(e: RegistryEvent): boolean {
-  if (e.type === 'calving' || e.type === 'abortion' || e.type === 'heat_observed') return true;
+function breaksCase(e: RegistryEvent, service: RegistryEvent): boolean {
+  if (e.type === 'heat_observed') return !sameHeatAfter(service, e);
+  if (e.type === 'calving' || e.type === 'abortion') return true;
   return e.type === 'pregnancy_check' && checkPayload(e).result === 'negative';
 }
 
@@ -252,7 +278,7 @@ export function deriveReproduction(opts: {
   for (let k = serviceAt.length - 2; k >= 0; k -= 1) {
     const from = serviceAt[k];
     const to = caseAt[caseAt.length - 1];
-    if (ordered.slice(from + 1, to).some(breaksCase)) break;
+    if (ordered.slice(from + 1, to).some((e) => breaksCase(e, ordered[from]))) break;
     caseAt.push(from);
   }
   const anchor = ordered[caseAt[0]];
@@ -288,22 +314,32 @@ export function deriveReproduction(opts: {
   let openBy: RegistryEvent | null = null;
   let lastCheck: RegistryEvent | null = null;
   let firstReliablePositive: RegistryEvent | null = null;
+  // Whether any positive since the last clear was relied on, and the unrelied
+  // positive a negative answered (owner, 30 Nov: that is open, not a loss).
+  let posRelied = false;
+  let unconfirmedBeforeOpen: RegistryEvent | null = null;
+  const caseServices = caseAt.map((i) => ordered[i]);
   for (const e of evidence) {
-    if (e.type === 'heat_observed') heat = e;
+    if (e.type === 'heat_observed' && !caseServices.some((s) => sameHeatAfter(s, e))) heat = e;
     if (e.type !== 'pregnancy_check') continue;
     lastCheck = e;
     if (checkPayload(e).result === 'positive') {
       if (!firstReliablePositive && isReliable(e)) firstReliablePositive = e;
+      if (!pos) posRelied = false;
+      posRelied = posRelied || isReliable(e);
       pos = e;
       lostBy = null;
       openBy = null;
+      unconfirmedBeforeOpen = null;
     } else if (isReliable(e)) {
-      if (pos) {
+      if (pos && posRelied) {
         lostBy = e;
-        pos = null;
       } else {
         openBy = e;
+        unconfirmedBeforeOpen = pos;
       }
+      pos = null;
+      posRelied = false;
     }
   }
 
@@ -407,6 +443,10 @@ export function deriveReproduction(opts: {
       occurred_on: ordered[i].occurred_on,
       date_precision: ordered[i].date_precision,
     })),
+    unconfirmed_positive_before_open:
+      state === 'open' && unconfirmedBeforeOpen
+        ? { occurred_on: unconfirmedBeforeOpen.occurred_on, method: checkPayload(unconfirmedBeforeOpen).method }
+        : null,
     first_reliable_positive: firstReliablePositive
       ? { event_id: firstReliablePositive.id, occurred_on: firstReliablePositive.occurred_on, day: dayOf(firstReliablePositive) }
       : null,

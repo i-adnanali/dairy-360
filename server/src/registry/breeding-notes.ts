@@ -4,13 +4,21 @@
 // from a second copy of a rule. Computed on every read, never stored.
 
 import { GESTATION } from './reproduction';
-import type { ReproductionView } from './types';
+import type { CheckMethod, ReproductionView } from './types';
+
+const METHOD_WORD: Record<CheckMethod, string> = {
+  palpation: 'check by hand',
+  ultrasound: 'ultrasound',
+  pag: 'PAG blood test',
+  progesterone: 'progesterone test',
+};
 
 export type ReproductionNoteCode =
   | 'null_observation'
   | 'negative_inside_exposure'
   | 'dry_off_while_unconfirmed'
   | 'wide_window'
+  | 'unconfirmed_positive'
   | 'attribution_changed';
 
 export interface ReproductionNote {
@@ -43,6 +51,13 @@ export function reproductionNotes(
     notes.push({
       code: 'dry_off_while_unconfirmed',
       text: 'Dry-off would be due now if she is pregnant, but no check has confirmed it.',
+    });
+  }
+  if (view.unconfirmed_positive_before_open) {
+    const { occurred_on, method } = view.unconfirmed_positive_before_open;
+    notes.push({
+      code: 'unconfirmed_positive',
+      text: `The positive ${METHOD_WORD[method]} on ${occurred_on} is not one that is relied on, and a later check found her not pregnant, so she reads Open, not as a loss. If that earlier check really saw a pregnancy, ask the vet whether it was an early loss.`,
     });
   }
   if (view.month_precision_service && view.window) {

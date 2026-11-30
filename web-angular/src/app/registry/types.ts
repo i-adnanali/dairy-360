@@ -144,6 +144,7 @@ export type ReproductionNoteCode =
   | 'negative_inside_exposure'
   | 'dry_off_while_unconfirmed'
   | 'wide_window'
+  | 'unconfirmed_positive'
   | 'attribution_changed';
 
 export interface ReproductionNote {

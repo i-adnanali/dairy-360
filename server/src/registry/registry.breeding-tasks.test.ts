@@ -66,6 +66,10 @@ test('heat_watch: opens day 18, red from day 24, cleared by a heat or a check', 
   assert.equal(find(events, 23, 'heat_watch')?.standing, 'due');
   assert.equal(find(events, 24, 'heat_watch')?.standing, 'overdue');
   assert.equal(find(events, 40, 'heat_watch')?.standing, 'overdue');
+  // Once the pregnancy check is overdue, checking her is the task, not watching (owner, 30 Nov).
+  assert.equal(find(events, 60, 'heat_watch')?.standing, 'overdue');
+  assert.equal(find(events, 61, 'heat_watch'), undefined, 'gone the day the pregnancy check turns red');
+  assert.equal(find(events, 61, 'pregnancy_check')?.standing, 'overdue');
   assert.equal(find([...events, heat(20)], 30, 'heat_watch'), undefined, 'a heat');
   assert.equal(find([...events, check(20, 'palpation', 'negative')], 30, 'heat_watch'), undefined, 'a check');
   const again = [svc(), heat(20), svc(day(22))];

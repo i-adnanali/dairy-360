@@ -82,11 +82,19 @@ export function breedingTasks(view: ReproductionView | null, ctx: { animal_id: s
   };
 
   const sinceAnchor = fromAnchor.day_max;
-  if (sinceAnchor >= BREEDING_TASK_DAYS.heatWatchFrom && UNCONFIRMED_STATES.includes(view.state) && noCheck) {
+  // The heat watch ends the day the pregnancy check turns red: from then on
+  // checking her is the task, not watching her (owner, 30 Nov).
+  const checkRedFrom = BREEDING_TASK_DAYS.checkRedAfter + 1;
+  if (
+    sinceAnchor >= BREEDING_TASK_DAYS.heatWatchFrom &&
+    sinceAnchor < checkRedFrom &&
+    UNCONFIRMED_STATES.includes(view.state) &&
+    noCheck
+  ) {
     add('heat_watch', GESTATION.bredThrough, fromAnchor);
   }
   if (sinceAnchor >= PREGNANCY_CHECK_OPENS && UNCONFIRMED_STATES.includes(view.state) && noCheck) {
-    add('pregnancy_check', BREEDING_TASK_DAYS.checkRedAfter + 1, fromAnchor);
+    add('pregnancy_check', checkRedFrom, fromAnchor);
   }
   if (view.state === 'recheck') add('recheck', null);
   if (T >= DRY_OFF_OPENS && ctx.inMilk && DRY_OFF_STATES.includes(view.state)) {

@@ -98,3 +98,14 @@ test('animal detail: notes ride with the view; none for a plain confirmed pregna
   const unserved = animalDetail(db, 'BD-0001', { asOf: '2020-01-01' });
   assert.deepEqual([unserved?.reproduction, unserved?.reproduction_notes], [null, []]);
 });
+
+test('unconfirmed_positive: a progesterone positive answered by a negative reads open, not lost', () => {
+  const notes = reproductionNotes(
+    view([svc('2026-06-01'), check('2026-06-21', 'progesterone', 'positive'), check('2026-07-06', 'ultrasound', 'negative')], '2026-11-13'),
+    { inMilk: false, attributionChanged: false },
+  );
+  assert.deepEqual(notes, [{
+    code: 'unconfirmed_positive',
+    text: 'The positive progesterone test on 2026-06-21 is not one that is relied on, and a later check found her not pregnant, so she reads Open, not as a loss. If that earlier check really saw a pregnancy, ask the vet whether it was an early loss.',
+  }]);
+});

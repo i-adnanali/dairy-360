@@ -361,6 +361,12 @@ export interface ReproductionView {
   month_precision_service: boolean;  // any service in the case is month-precision
   /** The services of the case (the anchor last), in canonical order. */
   case_services: { event_id: string; occurred_on: string; date_precision: DatePrecision }[];
+  /**
+   * Open because a relied-on negative answered a positive that is never relied
+   * on (progesterone, or a check before its method's positive day): that
+   * positive. Null otherwise. Owner, 30 Nov: open, not a loss.
+   */
+  unconfirmed_positive_before_open: { occurred_on: string; method: CheckMethod } | null;
   /** The first positive check in the evidence on or after its method's CHECK_RELIABLE_FROM positive day. */
   first_reliable_positive: { event_id: string; occurred_on: string; day: number } | null;
 }
