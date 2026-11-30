@@ -797,7 +797,7 @@ test('a type the page does not enter is refused', async () => {
   assert.equal(r.status, 400);
   assert.equal((r.body as { error: string }).error, 'breeding_entry_closed');
   assert.equal((r.body as { field: string }).field, 'type');
-  assert.equal((r.body as { message: string }).message, 'calving is not entered on the page yet; a service, a heat, a pregnancy check, "nothing seen" or a loss is');
+  assert.equal((r.body as { message: string }).message, 'calving is not a breeding entry; this route takes a service, a heat, a pregnancy check, "nothing seen" or a loss (a calving has its own form)');
 });
 
 test('a loss for a female is written and she reads as lost, observed', async () => {

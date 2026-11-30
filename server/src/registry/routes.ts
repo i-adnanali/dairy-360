@@ -708,7 +708,7 @@ export function registryRouter(db: Db): express.Router {
       if (type !== 'insemination' && type !== 'pregnancy_check' && type !== 'heat_observed' && type !== 'null_observation' && type !== 'abortion') {
         throw new RegistryError(
           'breeding_entry_closed',
-          `${type} is not entered on the page yet; a service, a heat, a pregnancy check, "nothing seen" or a loss is`,
+          `${type} is not a breeding entry; this route takes a service, a heat, a pregnancy check, "nothing seen" or a loss (a calving has its own form)`,
           'type',
         );
       }
