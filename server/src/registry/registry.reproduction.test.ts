@@ -191,6 +191,17 @@ test('heat sign: unknowable for a bull exposure or a month-precision service', (
   assert.equal(sign([heat('2026-11-10'), svc('2026-11-01', { date_precision: 'month' })]), 'unknowable');
 });
 
+// A heat known only to the month could have been on any of its days, so it
+// neither shows the sign nor rules it out (final review, minor 9).
+test('heat sign: unknowable when only a month-precision heat could be the sign', () => {
+  const octoberHeat: RegistryEvent = { ...heat('2026-10-01'), date_precision: 'month' };
+  assert.equal(sign([octoberHeat, svc('2026-10-20')]), 'unknowable');
+  assert.equal(sign([octoberHeat, svc('2026-10-02')]), 'unknowable'); // not 'seen' from its stored 1st
+  assert.equal(sign([octoberHeat, svc('2026-11-01')]), 'unknowable'); // 31 Oct is the day before
+  assert.equal(sign([octoberHeat, svc('2026-11-02')]), 'not_seen');   // no October day is in reach
+  assert.equal(sign([octoberHeat, heat('2026-10-19'), svc('2026-10-20')]), 'seen'); // a dated heat decides
+});
+
 // A same-day heat with a time missing on either side is the service's heat
 // sign, never a return, whatever order the two were recorded in (owner, 24 Nov).
 const sameDay = (events: RegistryEvent[], asOf = '2026-10-21') => {

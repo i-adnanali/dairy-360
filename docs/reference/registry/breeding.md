@@ -141,7 +141,7 @@ One refusal comes before the domain function, `breeding_entry_closed`, a 400:
 
 | Field | Message |
 |---|---|
-| `type` | `<type> is not entered on the page yet; a service, a heat, a pregnancy check, "nothing seen" or a loss is` |
+| `type` | `<type> is not a breeding entry; this route takes a service, a heat, a pregnancy check, "nothing seen" or a loss (a calving has its own form)` |
 
 An `abortion` raises no warning, with or without a pregnancy on file. On the page it is dated to the day or the month, with no time. The animal page's Breeding tab offers "Record a loss" when entry is open for her and her state is `lost` with basis `inferred`; it opens the form on a loss with nothing prefilled.
 
@@ -154,7 +154,7 @@ Beyond the refusals, unusual-but-possible cases come back as a 400 whose `error`
 | `ambiguous_service` | `insemination` | `allow_ambiguous_service` | earlier services in this case are not ruled out by a heat, a negative check, a calving or a loss |
 | `early_check` | `pregnancy_check` | `allow_early_check` | the check is earlier than its method is relied on (`CHECK_RELIABLE_FROM`); the message names the day |
 | `check_without_service` | `pregnancy_check` | `allow_check_without_service` | no service is recorded on or before the check |
-| `no_heat_sign` | `insemination` | `allow_no_heat_sign` | no heat sign is recorded close enough before the service |
+| `no_heat_sign` | `insemination` | `allow_no_heat_sign` | no heat sign is recorded close enough before the service. A heat known only to the month that could fall on the service's day or the day before makes the sign unknowable, and no warning fires |
 | `heat_after_positive` | `heat_observed` | `allow_heat_after_positive` | the heat is dated after her latest positive check |
 
 One save can step past more than one warning, so the event's `override_checks` column (a list of names, since migration 12) records every one of them, and `override_reason` is one line for the whole save-over. An override is recorded from the condition, never from the flag: a write that sends `allow_*: true` when the warning did not fire records no override.
@@ -176,7 +176,7 @@ A wrongly entered service, check or heat is corrected by writing a superseding e
 
 - **Same animal, same type.** A service is corrected by a service, a check by a check. The corrected event is written as any other, so the four refusals above still apply to it.
 - **Warnings follow the correction.** The correcting event is the candidate for every stage 2-4 warning, with the event it replaces already left out by `effectiveEvents()`: correcting the only service does not make it an "earlier service in the case". A warning that still fires is saved over by its own flag, and the override is recorded on the correcting row from the condition.
-- **A malformed `supersedes_id`.** Over HTTP a value that is not a non-empty string is `invalid_payload` on `supersedes_id`; the three refusals below answer on the same field as for the CLI.
+- **A malformed `supersedes_id`.** Over HTTP a value that is not a non-empty string is `invalid_payload` on `supersedes_id`; the three refusals above answer on the same field as for the CLI.
 - **Once per event.** An event can be superseded only once. To correct a correction, supersede the replacement, not the original.
 - **No retraction.** There is still no way to say "this never happened": a correction must be an event of the same type on the same animal. That remaining gap is [OPEN-064](../../OPEN.md#open-064).
 

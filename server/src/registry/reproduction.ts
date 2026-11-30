@@ -202,8 +202,23 @@ function minutesBetween(a: { on: string; time: string }, b: { on: string; time: 
   return daysBetween(a.on, b.on) * 1440 + clock(b.time) - clock(a.time);
 }
 
-/** Was a heat seen shortly before this service? Never counts a heat dated after it. */
-function heatBefore(service: RegistryEvent, heats: RegistryEvent[]): boolean {
+/**
+ * Was a heat seen shortly before this service? Never counts a heat dated after
+ * it. A heat known only to the month is never read from its stored 1st: when no
+ * dated heat shows the sign and a month heat has a day on the service's day or
+ * the day before, the answer is 'unknowable', not 'not_seen'.
+ */
+function heatBefore(service: RegistryEvent, heats: RegistryEvent[]): 'seen' | 'not_seen' | 'unknowable' {
+  const dated = heats.filter((h) => h.date_precision !== 'month');
+  if (seenAmong(service, dated)) return 'seen';
+  const dayBefore = addDays(service.occurred_on, -HEAT_SIGN.calendarDaysBack);
+  const monthCovers = heats.some(
+    (h) => h.date_precision === 'month' && h.occurred_on <= service.occurred_on && lastDayOfMonth(h.occurred_on) >= dayBefore,
+  );
+  return monthCovers ? 'unknowable' : 'not_seen';
+}
+
+function seenAmong(service: RegistryEvent, heats: RegistryEvent[]): boolean {
   return heats.some((h) => {
     if (h.occurred_time && service.occurred_time) {
       const gap = minutesBetween(
@@ -356,7 +371,7 @@ export function deriveReproduction(opts: {
   const heatSign: ReproductionView['heat_sign_before_service'] =
     bullIn || anchor.date_precision === 'month'
       ? 'unknowable'
-      : heatBefore(anchor, ordered.filter((e) => e.type === 'heat_observed')) ? 'seen' : 'not_seen';
+      : heatBefore(anchor, ordered.filter((e) => e.type === 'heat_observed'));
 
   return {
     state,
