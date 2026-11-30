@@ -279,15 +279,15 @@ Built when something needs them, not before.
 
 <a id="open-052"></a>
 
-- **OPEN-052** — **`registry.harness.test.ts`'s no-database module list is maintained by hand**,
-  and `milking.ts` was missing from it for a whole cycle. The sales cycle found the omission while adding more modules by
-  hand —
-  [REGISTRY_SALES.md §17.5](records/REGISTRY_SALES.md#175-milkingts-was-never-in-the-harnesss-no-database-list)
+- **OPEN-052** — **Closed.** `registry.harness.test.ts` now follows the imports from
+  `harness.ts` instead of a hand-kept list, so a new module is checked the day it is imported
+  (30 November 2026). The list had missed `milking.ts` for a cycle and, later, every breeding
+  module — [REGISTRY_SALES.md §17.5](records/REGISTRY_SALES.md#175-milkingts-was-never-in-the-harnesss-no-database-list)
 
 <a id="open-053"></a>
 
-- **OPEN-053** — **The local Langfuse Docker stack teardown** is optional; the recorded
-  validation left it running, and current status needs a container check —
+- **OPEN-053** — **Closed.** The local Langfuse Docker stack is not running: a container check
+  on 30 November 2026 found no Langfuse containers —
   [OBSERVABILITY.md § Open items](records/OBSERVABILITY.md#open-items)
 <a id="open-054"></a>
 
@@ -366,6 +366,28 @@ overdue balance, and production-minus-dispatch is not established milk loss.
 <a id="open-060"></a>
 
 - **OPEN-060** — **UI work is closed within the agreed scope.** The October Angular remediation and the November section restructure, selection language and Check rework are delivered. On 9 October 2026 the owner chose to skip alternative print formats, Firefox/additional reports, spoken-reader and native-mobile acceptance; those are exclusions, not passes. Operator and large-data walkthroughs, live assistant and unknown-write acceptance, and further zoom/text-spacing coverage remain open. [Acceptance status](reference/ui/acceptance-status.md).
+
+A "fresh design" concept (v4, prepared outside this repository on 26 November 2026) was
+reviewed against the running app on 30 November 2026 and closed without adoption, by the
+owner's decision. It was drawn for a larger farm with milking staff and phones, and it
+dropped the recording session (who typed, from which source), the session board and
+withdrawals as top-severity work on Today. Two of its ideas are kept as OPEN-068 and
+OPEN-069. Neither is authorized implementation work.
+
+<a id="open-068"></a>
+
+- **OPEN-068** — **A section's actions are offered only in Search.** Each section's actions
+  (Record calving, Add animal, Record feeding, Add crop, Record purchase, Add person) are
+  defined in [navigation.ts](../web-angular/src/app/registry/navigation.ts) and listed by the
+  command palette, but the section bar shows only the section's views, and its right side is
+  empty. Kept from the closed concept: show the actions there —
+  [registry-shell.html](../web-angular/src/app/registry/registry-shell/registry-shell.html)
+<a id="open-069"></a>
+
+- **OPEN-069** — **Today has no fold for low-priority work.** Every open item is listed under
+  "Needs you now" or "Also open". Kept from the closed concept: fold low-priority reminders into
+  a collapsed "This week" group. Build it only if real recording shows the list growing long
+  enough to push urgent items down — [today-board.html](../web-angular/src/app/registry/today-board/today-board.html)
 
 ## Camera finding carried forward
 
