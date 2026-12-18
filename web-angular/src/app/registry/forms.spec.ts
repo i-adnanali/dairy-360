@@ -8,7 +8,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withFetch } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AnimalForm } from "./animal-form/animal-form";
 import { EventForm } from "./event-form/event-form";
@@ -16,6 +16,7 @@ import { CorrectionForm } from "./correction-form/correction-form";
 import { CalvingForm } from "./calving-form/calving-form";
 import { SessionGate } from "./session-gate/session-gate";
 import { Session } from './session';
+import { DraftRegistry } from './draft-registry';
 import { WriteLog } from './after-write';
 import type { TimelineEvent } from './types';
 
@@ -960,6 +961,71 @@ describe('AnimalForm — born here, mother not known', () => {
     click(el, '[data-role="origin-group"] [data-chip="born_here"]');
     fixture.detectChanges();
     expect((el.querySelector('[data-role="submit"]') as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
+describe('AnimalForm — born here, mother is on the farm', () => {
+  function mount() {
+    const { http } = setup();
+    const fixture = TestBed.createComponent(AnimalForm);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    click(el, '[data-role="origin-group"] [data-chip="mother_here"]');
+    fixture.detectChanges();
+    return { http, fixture, el };
+  }
+
+  it('hides every field and the submit button, and explains the calving route', () => {
+    const { el } = mount();
+    expect(el.querySelector('[data-role="mother-here-help"]')).not.toBeNull();
+    expect(el.querySelector('[data-role="name"]')).toBeNull();
+    expect(el.querySelectorAll('app-precision-date').length).toBe(0);
+    expect(el.querySelector('[data-role="submit"]')).toBeNull();
+  });
+
+  it('links to the calving form', () => {
+    const { el } = mount();
+    const a = el.querySelector('[data-role="record-calving"]') as HTMLAnchorElement;
+    expect(a.getAttribute('href')).toBe('/animals/calvings/new');
+  });
+
+  it('"add the mother" switches to Bought in with the fields back', () => {
+    const { fixture, el } = mount();
+    click(el, '[data-role="add-mother"]');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-role="mother-here-help"]')).toBeNull();
+    expect(el.querySelector('[data-role="name"]')).not.toBeNull();
+    expect(el.querySelector('[data-role="submit"]')).not.toBeNull();
+    expect(el.textContent).toContain('When did it arrive on the farm?');
+  });
+
+  it('opens the calving form without a discard prompt when nothing was typed', () => {
+    const { el } = mount();
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    click(el, '[data-role="record-calving"]');
+    expect(nav).toHaveBeenCalledWith('/animals/calvings/new');
+    expect(TestBed.inject(DraftRegistry).hasChanges()).toBe(false);
+  });
+
+  it('still counts a name typed under another choice as unsaved', () => {
+    const { fixture, el } = mount();
+    click(el, '[data-role="add-mother"]');
+    fixture.detectChanges();
+    const name = el.querySelector('[data-role="name"]') as HTMLInputElement;
+    name.value = 'Rani';
+    name.dispatchEvent(new Event('input'));
+    click(el, '[data-role="origin-group"] [data-chip="mother_here"]');
+    fixture.detectChanges();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    click(el, '[data-role="record-calving"]');
+    expect(TestBed.inject(DraftRegistry).hasChanges()).toBe(true);
+  });
+
+  it('writes nothing, even on a submit event', () => {
+    const { http, el } = mount();
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    http.expectNone(`${BASE}/animals`);
+    http.expectNone(`${BASE}/animals/born-here`);
   });
 });
 

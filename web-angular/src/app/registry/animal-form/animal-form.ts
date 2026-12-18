@@ -1,7 +1,9 @@
 import { writerDraft } from "../writer-draft";
 import { WriteLock } from "../write-lock";
 // Add an animal: one that arrived from elsewhere, or one born here whose
-// mother is not known. Pass one of the backfill.
+// mother is not known. Pass one of the backfill. A third choice, born here
+// with the mother on the farm, writes nothing: it sends the operator to the
+// mother's calving, which is what creates that animal.
 
 import {
   ChangeDetectionStrategy,
@@ -34,6 +36,8 @@ import { TextInput } from "../../ui/input";
 import { PageHeading } from "../../ui/heading";
 import { SectionLabel } from "../../ui/text";
 import { Button } from "../../ui/button";
+
+type Origin = 'acquired' | 'born_here' | 'mother_here';
 
 const FIELDS = ['sex', 'occurred_on', 'date_precision', 'birth_on', 'birth_precision'] as const;
 
@@ -91,6 +95,7 @@ export class AnimalForm {
   protected readonly originChips = [
     { value: 'acquired', label: 'Bought in' },
     { value: 'born_here', label: 'Born here, mother not known' },
+    { value: 'mother_here', label: 'Born here, mother is on the farm' },
   ];
   protected readonly sexChips = [
     { value: 'female', label: 'female' },
@@ -102,9 +107,15 @@ export class AnimalForm {
    * Where it came from. Two different records, not one with optional parts:
    * an arrival date is required for one and meaningless for the other, and the
    * birth date flips from optional to required. See addFarmBornAnimal.
+   *
+   * `mother_here` is not a third record. An animal born here whose mother is
+   * on the farm is created by her calving (recordCalving), which keeps the
+   * family line; entered here instead, it could never be linked to her later
+   * (OPEN-061). So that choice hides the fields and points at the calving form.
    */
-  protected readonly origin = signal<'acquired' | 'born_here'>('acquired');
+  protected readonly origin = signal<Origin>('acquired');
   protected readonly bornHere = computed(() => this.origin() === 'born_here');
+  protected readonly motherHere = computed(() => this.origin() === 'mother_here');
   protected readonly sex = signal<RegistrySex>('female');
   protected readonly name = signal('');
   protected readonly from = signal('');
@@ -133,7 +144,9 @@ export class AnimalForm {
    * visible to nobody.
    */
   protected readonly blockedReason = computed(() =>
-    this.bornHere()
+    this.motherHere()
+      ? 'Record its mother’s calving instead.'
+      : this.bornHere()
       ? dateBlocker(this.birth(), { label: 'birth date', required: true })
       : dateBlocker(this.acquired(), { label: 'arrival date', required: true }) ??
         dateBlocker(this.birth(), { label: 'birth date', required: false }),
@@ -145,11 +158,30 @@ export class AnimalForm {
    * date typed under one origin would still be sent from a control showing
    * nothing.
    */
-  protected setOrigin(v: 'acquired' | 'born_here'): void {
+  protected setOrigin(v: Origin): void {
     if (v === this.origin()) return;
     this.origin.set(v);
     this.acquired.set({ status: 'empty' });
     this.birth.set({ status: 'empty' });
+  }
+
+  /**
+   * The mother-on-farm choice's way out. Choosing that origin alone changes
+   * the draft, so a plain link would ask "Discard unsaved changes?" about
+   * nothing. When nothing has been typed for this animal, that change is
+   * accepted first; anything typed still gets the question.
+   */
+  protected openCalving(e: MouseEvent): void {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const typed =
+      [this.name(), this.from(), this.postNo(), this.tagNo(), this.observedBy()].some(
+        (v) => v.trim() !== '',
+      ) ||
+      this.acquired().status !== 'empty' ||
+      this.birth().status !== 'empty';
+    if (!typed) this.writer.accept();
+    void this.router.navigateByUrl('/animals/calvings/new');
   }
 
   protected readonly canSubmit = computed(
@@ -180,6 +212,7 @@ export class AnimalForm {
   }
 
   protected async submit(): Promise<void> {
+    if (this.motherHere()) return;
     if (this.bornHere()) return this.submitBornHere();
     const a = this.acquired();
     const b = this.birth();
