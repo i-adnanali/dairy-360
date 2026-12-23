@@ -55,6 +55,10 @@ const ITEMS: Record<Item, { label: string; unit: string; period: BenefitPeriod }
   other: { label: 'Other', unit: '', period: 'month' },
 };
 
+function isGrain(l: Pick<Line, 'item'>): boolean {
+  return l.item === 'wheat' || l.item === 'flour';
+}
+
 /** The first of `on`'s month, or of the next one. */
 function firstOfMonth(on: string, next = false): string {
   const [y, m] = on.split('-').map(Number);
@@ -141,19 +145,26 @@ export class PayPackageForm implements OnInit {
     return on;
   }
 
-  /** What can still be added. The server allows one line of each kind, except other. */
+  /**
+   * What can still be added. The server allows one regular line of each kind and one
+   * yearly one, except other. Wheat and flour are one kind to it, and milk is never yearly.
+   */
   protected readonly addable = computed(() => {
     const used = new Set(this.lines().map((l) => l.item));
+    const grain = this.lines().filter(isGrain).length;
     return (Object.keys(ITEMS) as Item[]).filter((i) => {
       if (i === 'other') return true;
-      if (i === 'wheat' || i === 'flour') return !used.has('wheat') && !used.has('flour');
+      if (i === 'wheat' || i === 'flour') return grain < 2;
       return !used.has(i);
     });
   });
 
   protected add(item: Item): void {
     if (this.state.locked()) return;
-    const { unit, period } = ITEMS[item];
+    const { unit } = ITEMS[item];
+    // A second grain line can only be the other sort, so it starts as that.
+    const second = isGrain({ item }) && this.lines().some((l) => isGrain(l) && l.period !== 'year');
+    const period = second ? 'year' : ITEMS[item].period;
     const at = this.lines().length;
     this.lines.update((all) => [...all, { item, quantity: '', unit, period, month: '', details: '' }]);
     afterNextRender(
@@ -192,6 +203,10 @@ export class PayPackageForm implements OnInit {
       if (!l.unit.trim()) return `Enter the unit for ${l.item === 'other' ? l.details.trim() : name}, such as kg.`;
       if (l.period === 'year' && !l.month) return `Choose the month ${l.item === 'other' ? l.details.trim() : name} is given in.`;
     }
+    const grain = this.lines().filter(isGrain);
+    const yearly = grain.filter((l) => l.period === 'year').length;
+    if (grain.length - yearly > 1) return 'Only one wheat or flour line can be regular. Make the other once a year, or remove it.';
+    if (yearly > 1) return 'Only one wheat or flour line can be once a year. Make the other every month, or remove it.';
     return null;
   });
 

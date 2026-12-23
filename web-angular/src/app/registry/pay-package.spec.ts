@@ -201,12 +201,14 @@ describe('PayPackageForm', () => {
     expect(f.api.setTerm).not.toHaveBeenCalled();
   });
 
-  it('offers milk once, and wheat or flour once between them, but other many times', async () => {
+  it('offers milk once, wheat or flour twice between them, and other many times', async () => {
     const f = await open();
     await f.click('add-milk');
     await f.click('add-wheat');
     await f.click('add-other');
     expect(f.q('[data-role="add-milk"]')).toBeNull();
+    expect(f.q('[data-role="add-wheat"]')).toBeTruthy();
+    await f.click('add-flour');
     expect(f.q('[data-role="add-wheat"]')).toBeNull();
     expect(f.q('[data-role="add-flour"]')).toBeNull();
     expect(f.q('[data-role="add-other"]')).toBeTruthy();
@@ -226,6 +228,49 @@ describe('PayPackageForm', () => {
     await f.submit();
     expect(f.api.setTerm.mock.calls[0][1].benefits).toEqual([
       { kind: 'other', quantity: 5, unit: 'kg', period: 'month', note: 'ghee' }]);
+  });
+
+  it('takes wheat twice: every month, and once a year at harvest', async () => {
+    const f = await open();
+    await f.type('[name="cash_minor"]', '30000');
+    await f.click('add-wheat');
+    await f.type(line(0, 'quantity'), '2');
+    await f.click('add-wheat');
+    expect(f.q<HTMLSelectElement>(line(1, 'period'))!.value).toBe('year');
+    expect(f.q('[data-role="add-wheat"]')).toBeNull();
+    expect(f.q('[data-role="add-flour"]')).toBeNull();
+    await f.type(line(1, 'quantity'), '5');
+    await f.type(line(1, 'month'), '7');
+    await f.submit();
+    expect(f.api.setTerm.mock.calls[0][1].benefits).toEqual([
+      { kind: 'flour', quantity: 2, unit: 'maund', period: 'month', note: 'wheat' },
+      { kind: 'flour', quantity: 5, unit: 'maund', period: 'year', month: 7, note: 'wheat' }]);
+  });
+
+  it('a second wheat line starts monthly when the first is the yearly one', async () => {
+    const f = await open();
+    await f.click('add-wheat');
+    await f.type(line(0, 'period'), 'year');
+    await f.click('add-wheat');
+    expect(f.q<HTMLSelectElement>(line(1, 'period'))!.value).toBe('month');
+  });
+
+  it('will not save two regular or two yearly lines of grain, and says what to change', async () => {
+    const f = await open();
+    await f.type('[name="cash_minor"]', '30000');
+    await f.click('add-wheat');
+    await f.type(line(0, 'quantity'), '2');
+    await f.click('add-wheat');
+    await f.type(line(1, 'quantity'), '5');
+    await f.type(line(1, 'period'), 'month');
+    expect(f.q('[data-role="package-missing"]')!.textContent).toContain('Make the other once a year');
+    await f.submit();
+    expect(f.api.setTerm).not.toHaveBeenCalled();
+    await f.type(line(0, 'period'), 'year');
+    await f.type(line(0, 'month'), '7');
+    await f.type(line(1, 'period'), 'year');
+    await f.type(line(1, 'month'), '8');
+    expect(f.q('[data-role="package-missing"]')!.textContent).toContain('Make the other every month');
   });
 
   it('records something given once a year, and will not save it without the month', async () => {

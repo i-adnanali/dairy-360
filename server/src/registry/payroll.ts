@@ -148,7 +148,7 @@ export function termsFor(db: Db, engagementId: string): PayTermRow[] {
 
 export function benefitsFor(db: Db, termId: string): PayBenefitRow[] {
   return db
-    .prepare(`SELECT * FROM registry_pay_benefits WHERE term_id = ? ORDER BY kind, id`)
+    .prepare(`SELECT * FROM registry_pay_benefits WHERE term_id = ? ORDER BY kind, period IS 'year', id`)
     .all(termId) as PayBenefitRow[];
 }
 
@@ -247,9 +247,11 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
         'benefits',
       );
     }
-    // One line per kind, except `other` which is distinguished by its note.
+    // One regular line and one yearly line per kind: grain every month AND more at
+    // harvest is one ordinary package. `other` is distinguished by its note.
     if (b.kind !== 'other') {
-      if (seenKinds.has(b.kind)) {
+      const line = b.period === 'year' ? `${b.kind} once a year` : b.kind;
+      if (seenKinds.has(line)) {
         refuse(
           'invalid_payload',
           `the package lists ${b.kind} twice. Two allowances of the same thing is a typo, ` +
@@ -257,7 +259,7 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
           'benefits',
         );
       }
-      seenKinds.add(b.kind);
+      seenKinds.add(line);
     }
 
     const quantity = b.quantity ?? null;

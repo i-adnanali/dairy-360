@@ -339,6 +339,27 @@ test('a package cannot list the same benefit twice', () => {
   assert.match(r.message, /lists milk twice/);
 });
 
+test('the same benefit may be given regularly AND once a year, but not twice either way', () => {
+  const { db, abdulJob } = farm();
+  const set = (benefits: Parameters<typeof setTerm>[1]['benefits']) =>
+    setTerm(db, {
+      engagement_id: abdulJob.id, effective_from: '2027-01-01',
+      cash_minor: 100, cash_period: 'month', recorded_by: 'adnan', benefits,
+    });
+  const monthly = { kind: 'flour', quantity: 20, unit: 'kg', period: 'month', note: 'wheat' } as const;
+  const yearly = { kind: 'flour', quantity: 50, unit: 'kg', period: 'year', month: 7, note: 'wheat' } as const;
+  assert.match(refusal(() => set([monthly, { ...monthly, period: 'day' }])).message, /lists flour twice/);
+  assert.match(refusal(() => set([yearly, { ...yearly, month: 8 }])).message, /lists flour twice/);
+
+  set([yearly, monthly]);
+  const row = payrollRun(db, '2027-07-01', '2027-07-31').permanent.find((r) => r.engagement.id === abdulJob.id);
+  assert.deepEqual(
+    row?.benefits.map((b) => [b.quantity, b.period, b.month]),
+    [[20, 'month', null], [50, 'year', 7]],
+    'both are kept, the regular one first however they were typed',
+  );
+});
+
 test("two 'other' lines are allowed, because the note distinguishes them", () => {
   const { db, abdulJob } = farm();
   assert.doesNotThrow(() =>
