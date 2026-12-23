@@ -228,7 +228,12 @@ async function render<T>(component: Type<T>, api: FakeApi, inputs?: Record<strin
 }
 
 describe('PayrollRunScreen', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    // Spec files share one window, and jsdom has no scrollIntoView of its own. A stub
+    // left on HTMLElement hides one that a later file puts on Element.
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  });
 
   it('retains raw page-one wages and focuses the first unanswered wage across 101 rows', async () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
