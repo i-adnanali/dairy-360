@@ -130,3 +130,20 @@ export function perLitreMinor(priceMinor: number, unitLitres: number): number {
 export function formatPeriodRate(cashMinor: number, period: 'month' | 'day'): string {
   return `${formatMinor(cashMinor)} / ${period}`;
 }
+
+/**
+ * The cash agreed for a wage period starting on `on`: the term's figure, or zero
+ * in the one month the agreement says carries no cash. A LOOKUP, not a
+ * computation from the calendar -- see formatPeriodRate for why none exists.
+ */
+export function agreedCash(
+  term: { cash_minor: number; cash_except_month: number | null },
+  on: string,
+): number {
+  return skipsMonth(term.cash_except_month, on) ? 0 : term.cash_minor;
+}
+
+/** Whether `on` (YYYY-MM-DD) falls in the excepted month. */
+export function skipsMonth(exceptMonth: number | null, on: string): boolean {
+  return exceptMonth !== null && Number(on.slice(5, 7)) === exceptMonth;
+}

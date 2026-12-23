@@ -343,10 +343,12 @@ test("v7 upgrade adds feed while preserving populated milk, animal and payroll r
   // 10 to 12 rebuild it from the shape before them. Put it back to the version-7
   // shape (migration 12 reads override_check, which only an older table has).
   rewindEventsTableToVersion7(f.db);
+  // Migration 15 adds this column; 14 rebuilds the benefits table by itself.
+  f.db.exec('ALTER TABLE registry_pay_terms DROP COLUMN cash_except_month');
   f.db.pragma("user_version = 7");
   const result = applyRegistrySchema(f.db);
-  assert.equal(result.applied, 7);
-  assert.equal(result.to, 14);
+  assert.equal(result.applied, 8);
+  assert.equal(result.to, 15);
   assert.deepEqual(
     tables.map((t) => f.db.prepare("SELECT * FROM " + t).all()),
     before,

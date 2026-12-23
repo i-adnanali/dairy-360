@@ -1,4 +1,4 @@
-import { formatMinor } from './money';
+import { agreedCash, formatMinor } from './money';
 import type { LabourReportLine } from '@dairy/shared';
 export type { LabourReportLine } from '@dairy/shared';
 // Animal registry -- invariant checks, PURE (decision doc §10).
@@ -1111,6 +1111,11 @@ function checkLabour(s: RegistrySnapshot): Violation[] {
         v(25, 'benefit_no_period', `benefit ${b.id} has a quantity but does not say per what`),
       );
     }
+    if (b.except_month !== null && b.period !== 'day' && b.period !== 'month') {
+      out.push(
+        v(25, 'benefit_except_not_regular', `benefit ${b.id} skips a month but is not daily or monthly`),
+      );
+    }
     if ((b.period === 'year') !== (b.month !== null)) {
       out.push(
         v(25, 'benefit_year_and_month', `benefit ${b.id} must name a month exactly when it is yearly`),
@@ -1370,12 +1375,13 @@ export function labourReport(s: RegistrySnapshot, asOf: string): LabourReportLin
     // dispatch billed at a deliberate discount.
     if (w.kind === 'wage') {
       const term = termInForce(termsBy.get(w.engagement_id) ?? [], w.from_on);
-      if (term !== null && term.cash_minor !== w.amount_minor) {
+      const agreed = term === null ? null : agreedCash(term, w.from_on);
+      if (agreed !== null && agreed !== w.amount_minor) {
         line(
           'amount_differs_from_term',
           `${who} has a recorded wage of ${formatMinor(w.amount_minor)} for ${periodWords(w.from_on, w.to_on)} against an agreement ` +
-            `of ${formatMinor(term.cash_minor)}. Expected whenever there was leave or an adjustment.`,
-          { kind: 'amount_differs_from_term', personId: e.person_id, wageId: w.id, engagementId: e.id, amountMinor: w.amount_minor, agreementMinor: term.cash_minor, fromOn: w.from_on, toOn: w.to_on },
+            `of ${formatMinor(agreed)}. Expected whenever there was leave or an adjustment.`,
+          { kind: 'amount_differs_from_term', personId: e.person_id, wageId: w.id, engagementId: e.id, amountMinor: w.amount_minor, agreementMinor: agreed, fromOn: w.from_on, toOn: w.to_on },
         );
       }
     }

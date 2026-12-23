@@ -1,5 +1,5 @@
 import { subjectTitle } from '../page-title';
-import { benefitLabel, dayText, monthText, periodText, stintText } from '../labour-format';
+import { benefitLabel, cashLabel, dayText, monthText, periodText, stintText } from '../labour-format';
 import { PayPackageForm } from '../pay-package-form/pay-package-form';
 import { feedLabel } from '../feed-format';
 import { DestroyRef } from '@angular/core';
@@ -55,7 +55,7 @@ import { RegistryApi } from "../api";
 import { Session } from "../session";
 import { SessionRequired } from "../session-required/session-required";
 import { WriteLog } from "../after-write";
-import { formatMinor, formatPeriodRate, rupeesToMinor, signedRupeesToMinor } from "../money";
+import { formatMinor, rupeesToMinor, signedRupeesToMinor } from "../money";
 import { farmToday } from "../today";
 import type { Engagement, PaymentMethod, PayTermWithBenefits, WageStatement } from "../types";
 import { Card } from "../../ui/surface";
@@ -239,7 +239,7 @@ export class PersonDetail {
     if (!pkg || pkg.term === null) {
       return this.otherTerms(e).length > 0 ? 'No package in force today.' : 'No package agreed yet.';
     }
-    const parts = [formatPeriodRate(pkg.term.cash_minor, pkg.term.cash_period)];
+    const parts = [cashLabel(pkg.term)];
     for (const b of pkg.benefits) parts.push(benefitLabel(b));
     return parts.join(' · ');
   }
@@ -273,7 +273,7 @@ export class PersonDetail {
   }
 
   protected termLabel(t: PayTermWithBenefits): string {
-    return [formatPeriodRate(t.cash_minor, t.cash_period), ...t.benefits.map(benefitLabel)].join(' · ');
+    return [cashLabel(t), ...t.benefits.map(benefitLabel)].join(' · ');
   }
 
   protected takenDates(e: Engagement): string[] {

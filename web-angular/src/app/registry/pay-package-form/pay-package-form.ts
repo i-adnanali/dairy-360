@@ -44,6 +44,8 @@ interface Line {
   period: BenefitPeriod;
   /** 1-12 as text, blank until chosen. Only sent for a yearly line. */
   month: string;
+  /** 1-12 as text, blank for none. Only sent for a daily or monthly line. */
+  except: string;
   details: string;
 }
 
@@ -73,6 +75,7 @@ function toLine(b: PayBenefit): Line {
     unit: b.unit ?? ITEMS[item].unit,
     period: b.period ?? ITEMS[item].period,
     month: b.month === null ? '' : String(b.month),
+    except: b.except_month === null ? '' : String(b.except_month),
     details: item === 'wheat' ? '' : (b.note ?? ''),
   };
 }
@@ -103,12 +106,14 @@ export class PayPackageForm implements OnInit {
   protected readonly months = MONTH_NAMES;
   protected readonly from = signal('');
   protected readonly cash = signal('');
+  /** The month with no cash, 1-12 as text, blank for none. */
+  protected readonly cashExcept = signal('');
   protected readonly note = signal('');
   protected readonly lines = signal<Line[]>([]);
   protected readonly state = new FormState<unknown>();
   protected readonly draft = writerDraft({
     name: 'Pay package',
-    fields: { from: this.from, cash: this.cash, note: this.note, lines: this.lines },
+    fields: { from: this.from, cash: this.cash, cashExcept: this.cashExcept, note: this.note, lines: this.lines },
     states: [this.state],
   });
 
@@ -127,6 +132,7 @@ export class PayPackageForm implements OnInit {
     this.from.set(this.correcting()?.effective_from ?? this.openDate());
     if (source) {
       this.cash.set(minorToRupees(source.cash_minor));
+      this.cashExcept.set(source.cash_except_month === null ? '' : String(source.cash_except_month));
       this.lines.set(source.benefits.map(toLine));
     }
     // A note belongs to the agreement it was written on, so a raise starts without it.
@@ -166,7 +172,7 @@ export class PayPackageForm implements OnInit {
     const second = isGrain({ item }) && this.lines().some((l) => isGrain(l) && l.period !== 'year');
     const period = second ? 'year' : ITEMS[item].period;
     const at = this.lines().length;
-    this.lines.update((all) => [...all, { item, quantity: '', unit, period, month: '', details: '' }]);
+    this.lines.update((all) => [...all, { item, quantity: '', unit, period, month: '', except: '', details: '' }]);
     afterNextRender(
       () => this.host.nativeElement.querySelector<HTMLInputElement>(`[data-line="${at}"] input`)?.focus(),
       { injector: this.injector },
@@ -219,6 +225,7 @@ export class PayPackageForm implements OnInit {
         unit: quantity === null ? null : l.unit.trim(),
         period: quantity === null ? null : l.period,
         ...(quantity !== null && l.period === 'year' ? { month: Number(l.month) } : {}),
+        ...(quantity !== null && l.period !== 'year' && l.except ? { except_month: Number(l.except) } : {}),
         note: l.item === 'wheat' ? WHEAT_NOTE : l.details.trim() || null,
       };
     });
@@ -235,6 +242,7 @@ export class PayPackageForm implements OnInit {
         effective_from: this.from(),
         cash_minor: cash_minor!,
         cash_period: this.period(),
+        ...(this.period() === 'month' && this.cashExcept() ? { cash_except_month: Number(this.cashExcept()) } : {}),
         benefits: this.benefits(),
         note: this.note().trim() || null,
         recorded_by: this.session.provenance().recorded_by,

@@ -10,7 +10,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 
 import { ApiError, RegistryApi } from './api';
-import { benefitLabel, dueIn } from './labour-format';
+import { MONTH_NAMES, benefitLabel, dueIn } from './labour-format';
 import { PayPackageForm } from './pay-package-form/pay-package-form';
 import { PayrollRunScreen } from './payroll-run/payroll-run';
 import { PeopleList } from './people-list/people-list';
@@ -24,11 +24,11 @@ const engagement = (over: Partial<Engagement> = {}): Engagement => ({
   ended_on: null, end_reason: null, note: null, recorded_by: 'a', recorded_at: 't', ...over,
 });
 const benefit = (over: Partial<PayBenefit>): PayBenefit => ({
-  id: 'b', term_id: 'trm_1', kind: 'other', quantity: null, unit: null, period: null, note: null, month: null, ...over,
+  id: 'b', term_id: 'trm_1', kind: 'other', quantity: null, unit: null, period: null, note: null, month: null, except_month: null, ...over,
 });
 const term = (over: Partial<PayTermWithBenefits> = {}): PayTermWithBenefits => ({
   id: 'trm_1', engagement_id: 'eng_1', effective_from: '2026-01-01', cash_minor: 3_000_000,
-  cash_period: 'month', recorded_by: 'a', recorded_at: 't', note: null,
+  cash_period: 'month', cash_except_month: null, recorded_by: 'a', recorded_at: 't', note: null,
   benefits: [
     benefit({ id: 'b1', kind: 'milk', quantity: 1, unit: 'L', period: 'day', note: 'morning' }),
     benefit({ id: 'b2', kind: 'flour', quantity: 1, unit: 'maund', period: 'month', note: 'wheat' }),
@@ -95,6 +95,12 @@ describe('benefitLabel', () => {
   it('says which month a yearly line falls in', () => {
     expect(benefitLabel(benefit({ quantity: 5, unit: 'kg', period: 'year', month: 7, note: 'ghee' }))).toBe('5 kg ghee, every July');
     expect(benefitLabel(benefit({ kind: 'flour', quantity: 5, unit: 'kg', period: 'year', month: 1, note: 'wheat' }))).toBe('5 kg wheat, every January');
+  });
+  it('says which month a regular line stops', () => {
+    expect(benefitLabel(benefit({ kind: 'flour', quantity: 2, unit: 'maund', period: 'month', except_month: 7, note: 'wheat' })))
+      .toBe('2 maund wheat / month, except July');
+    expect(benefitLabel(benefit({ kind: 'milk', quantity: 2, unit: 'L', period: 'day', except_month: 7, note: 'morning' })))
+      .toBe('2 L milk / day, except July (morning)');
   });
   it('knows when a yearly line is due, across a new year too', () => {
     const july = benefit({ quantity: 5, unit: 'kg', period: 'year', month: 7, note: 'ghee' });
@@ -321,6 +327,54 @@ describe('PayPackageForm', () => {
     expect(choices(1)).toEqual(['day', 'month', 'year']);
   });
 
+  it('records pay and monthly wheat for eleven months, and other wheat in the twelfth', async () => {
+    const f = await open();
+    await f.type('[name="cash_minor"]', '30000');
+    await f.type('[name="cash_except_month"]', '7');
+    await f.click('add-wheat');
+    await f.type(line(0, 'quantity'), '2');
+    await f.type(line(0, 'except_month'), '7');
+    await f.click('add-wheat');
+    await f.type(line(1, 'quantity'), '5');
+    await f.type(line(1, 'month'), '7');
+    expect(f.q(line(1, 'except_month'))).toBeNull();
+    await f.submit();
+    const body = f.api.setTerm.mock.calls[0][1];
+    expect(body.cash_except_month).toBe(7);
+    expect(body.benefits).toEqual([
+      { kind: 'flour', quantity: 2, unit: 'maund', period: 'month', except_month: 7, note: 'wheat' },
+      { kind: 'flour', quantity: 5, unit: 'maund', period: 'year', month: 7, note: 'wheat' }]);
+  });
+
+  it('a correction keeps the exception months, and choosing none removes them', async () => {
+    const source = term({ cash_except_month: 7, benefits: [
+      benefit({ kind: 'milk', quantity: 1, unit: 'L', period: 'day', except_month: 7 })] });
+    const f = await open({ correcting: source });
+    expect(f.q<HTMLSelectElement>('[name="cash_except_month"]')!.value).toBe('7');
+    expect(f.q<HTMLSelectElement>(line(0, 'except_month'))!.value).toBe('7');
+    await f.type('[name="cash_except_month"]', '');
+    await f.type(line(0, 'except_month'), '');
+    await f.submit();
+    const body = f.api.correctTerm.mock.calls[0][1];
+    expect(body.cash_except_month ?? null).toBeNull();
+    expect(body.benefits).toEqual([{ kind: 'milk', quantity: 1, unit: 'L', period: 'day', note: null }]);
+  });
+
+  it('drops an exception month from a line that becomes yearly', async () => {
+    const f = await open({ correcting: term({ benefits: [
+      benefit({ quantity: 5, unit: 'kg', period: 'month', except_month: 7, note: 'ghee' })] }) });
+    await f.type(line(0, 'period'), 'year');
+    await f.type(line(0, 'month'), '3');
+    await f.submit();
+    expect(f.api.correctTerm.mock.calls[0][1].benefits).toEqual([
+      { kind: 'other', quantity: 5, unit: 'kg', period: 'year', month: 3, note: 'ghee' }]);
+  });
+
+  it('offers no exception month on a day rate', async () => {
+    const f = await open({ engagement: engagement({ kind: 'daily' }) });
+    expect(f.q('[name="cash_except_month"]')).toBeNull();
+  });
+
   it('removes the chosen line and offers it again', async () => {
     const f = await open();
     await f.click('add-milk');
@@ -504,5 +558,28 @@ describe('getting to the package form', () => {
     const rest = f.q('[data-role="package"]')!.textContent!;
     expect(rest).toContain('5 kg rice, every');
     expect(rest).not.toContain('ghee');
+  });
+
+  it('payroll fills in 0 and says what is not given in the month the pay stops', async () => {
+    const month = Number(farmToday().slice(5, 7));
+    const name = MONTH_NAMES[month - 1];
+    const api = fakeApi();
+    const benefits = [
+      benefit({ id: 'b1', kind: 'flour', quantity: 2, unit: 'maund', period: 'month', except_month: month, note: 'wheat' }),
+      benefit({ id: 'b2', kind: 'milk', quantity: 1, unit: 'L', period: 'day', note: 'morning' })];
+    const row = { engagement: engagement(), person: { id: 'per_1', identifier: 'imran', name: 'Imran' },
+      term: term({ cash_except_month: month }), benefits, suggested_minor: 0, existing: null, milk: null };
+    api.payrollRun.mockResolvedValue({ permanent: [row], daily: [], daily_candidates: [], total_minor: 0, answered: 0, outstanding: 1 });
+    const f = await mount(PayrollRunScreen, api);
+    expect(f.q<HTMLInputElement>('[data-role="amount-imran"]')!.value).toBe('0');
+    expect(f.q('[data-role="agreement"]')!.textContent).toContain(`except ${name}`);
+    expect(f.q('[data-role="not-now"]')!.textContent!.trim()).toBe(`Not given in ${name}: pay · 2 maund wheat`);
+    expect(f.q('[data-role="package"]')!.textContent).not.toContain('wheat');
+    expect(f.q('[data-role="package"]')!.textContent).toContain('morning');
+  });
+
+  it('the person page says which month the pay stops', async () => {
+    const f = await mount(PersonDetail, fakeApi(statement([term({ cash_except_month: 7 })])), { id: 'per_1' });
+    expect(f.q('[data-role="package-eng_1"]')!.textContent).toContain('/ month, except July');
   });
 });

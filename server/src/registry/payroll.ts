@@ -39,6 +39,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { RegistryError } from './errors';
+import { agreedCash, skipsMonth } from './money';
 import { engagedDuring, getEngagement, getPerson } from './people';
 import type { Db } from './schema';
 import type {
@@ -173,6 +174,12 @@ export function packageOn(db: Db, engagementId: string, on: string): PackageOnDa
 // DB shell -- the agreement
 // ---------------------------------------------------------------------------
 
+function assertMonth(month: number | null, what: string, field: string): void {
+  if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) {
+    refuse('invalid_payload', `${what} must be 1 to 12, got ${JSON.stringify(month)}`, field);
+  }
+}
+
 export interface BenefitInput {
   kind: BenefitKind;
   quantity?: number | null;
@@ -180,6 +187,8 @@ export interface BenefitInput {
   period?: BenefitPeriod | null;
   /** 1-12. Required when `period` is 'year', refused otherwise. */
   month?: number | null;
+  /** 1-12: the month a daily or monthly line is not given. */
+  except_month?: number | null;
   note?: string | null;
 }
 
@@ -188,6 +197,8 @@ export interface SetTermInput {
   effective_from: string;
   cash_minor: number;
   cash_period: CashPeriod;
+  /** 1-12: the month in which no cash is agreed. Monthly pay only. */
+  cash_except_month?: number | null;
   /** The whole in-kind package, replacing nothing -- this is a NEW agreement. */
   benefits?: BenefitInput[];
   note?: string | null;
@@ -235,6 +246,12 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
         `${JSON.stringify(input.cash_period)}`,
       'cash_period',
     );
+  }
+
+  const cashExcept = input.cash_except_month ?? null;
+  assertMonth(cashExcept, 'cash_except_month', 'cash_except_month');
+  if (cashExcept !== null && input.cash_period !== 'month') {
+    refuse('invalid_payload', 'only monthly pay can have a month without pay', 'cash_except_month');
   }
 
   const benefits = input.benefits ?? [];
@@ -304,8 +321,11 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
     if (period !== 'year' && month !== null) {
       refuse('invalid_payload', 'only a yearly benefit has a month', 'benefits');
     }
-    if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) {
-      refuse('invalid_payload', `a benefit month must be 1 to 12, got ${JSON.stringify(month)}`, 'benefits');
+    assertMonth(month, 'a benefit month', 'benefits');
+    const except = b.except_month ?? null;
+    assertMonth(except, 'a benefit except_month', 'benefits');
+    if (except !== null && period !== 'day' && period !== 'month') {
+      refuse('invalid_payload', 'only a daily or monthly benefit can have a month it is not given', 'benefits');
     }
     if (b.kind === 'other' && blank(b.note) === null) {
       refuse(
@@ -342,22 +362,23 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
       effective_from: input.effective_from,
       cash_minor: input.cash_minor,
       cash_period: input.cash_period,
+      cash_except_month: cashExcept,
       recorded_by: input.recorded_by,
       recorded_at: recordedAt,
       note: blank(input.note),
     };
     db.prepare(
       `INSERT INTO registry_pay_terms
-         (id, engagement_id, effective_from, cash_minor, cash_period, recorded_by,
+         (id, engagement_id, effective_from, cash_minor, cash_period, cash_except_month, recorded_by,
           recorded_at, note)
        VALUES
-         (@id, @engagement_id, @effective_from, @cash_minor, @cash_period, @recorded_by,
+         (@id, @engagement_id, @effective_from, @cash_minor, @cash_period, @cash_except_month, @recorded_by,
           @recorded_at, @note)`,
     ).run(term);
 
     const ins = db.prepare(
-      `INSERT INTO registry_pay_benefits (id, term_id, kind, quantity, unit, period, month, note)
-       VALUES (@id, @term_id, @kind, @quantity, @unit, @period, @month, @note)`,
+      `INSERT INTO registry_pay_benefits (id, term_id, kind, quantity, unit, period, month, except_month, note)
+       VALUES (@id, @term_id, @kind, @quantity, @unit, @period, @month, @except_month, @note)`,
     );
     const written: PayBenefitRow[] = [];
     for (const b of benefits) {
@@ -369,6 +390,7 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
         unit: blank(b.unit),
         period: b.period ?? null,
         month: b.month ?? null,
+        except_month: b.except_month ?? null,
         note: blank(b.note),
       };
       ins.run(row);
@@ -716,7 +738,8 @@ function daysInclusive(from: string, to: string): number {
  *
  * `suggested_minor` is the TERM'S figure and is only a default. The screen must
  * present it as editable (§12.1): a pre-filled figure that looks read-only is
- * how the leave month gets paid in full by reflex.
+ * how the leave month gets paid in full by reflex. In a month the agreement says
+ * carries no cash it is zero, going by the run's first day as the term itself does.
  */
 export function payrollRun(
   db: Db,
@@ -782,8 +805,9 @@ export function payrollRun(
         allowance_per_day: perDay,
         allowance_period: milkLine.period,
         taken_litres: round2(taken.litres),
-        expected_litres:
-          perDay !== null
+        expected_litres: skipsMonth(milkLine.except_month, fromOn)
+          ? 0
+          : perDay !== null
             ? round2(perDay * daysInclusive(fromOn, throughOn))
             : monthly,
         through_on: throughOn,
@@ -796,7 +820,7 @@ export function payrollRun(
       person: people.get(e.person_id) as PersonRow,
       term,
       benefits,
-      suggested_minor: term ? term.cash_minor : null,
+      suggested_minor: term ? agreedCash(term, fromOn) : null,
       existing,
       milk,
     };

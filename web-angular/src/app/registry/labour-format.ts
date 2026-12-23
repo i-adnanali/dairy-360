@@ -2,7 +2,8 @@
 // "1–15 Nov 2026". Labour printed every one as ISO ("2026-10-01 → 2026-10-31").
 
 import { readableParts } from './precision-display';
-import type { PayBenefit } from './types';
+import { formatPeriodRate } from './money';
+import type { PayBenefit, PayTerm } from './types';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -76,11 +77,29 @@ export function dueIn(b: PayBenefit, from: string, to: string): boolean {
   return (b.month - fm + 12) % 12 <= (ty - fy) * 12 + (tm - fm);
 }
 
+/** Whether a pay period starting on `from` falls in the month something is not given. */
+export function notIn(exceptMonth: number | null, from: string): boolean {
+  return exceptMonth !== null && Number(from.slice(5, 7)) === exceptMonth;
+}
+
+function except(month: number | null): string {
+  return month === null ? '' : `, except ${MONTH_NAMES[month - 1]}`;
+}
+
+/** The cash as agreed: "Rs 25,000.00 / month, except April". */
+export function cashLabel(t: Pick<PayTerm, 'cash_minor' | 'cash_period' | 'cash_except_month'>): string {
+  return formatPeriodRate(t.cash_minor, t.cash_period) + except(t.cash_except_month);
+}
+
+/** What a line is, without how often: "1 maund wheat". */
+export function benefitAmount(b: PayBenefit): string {
+  const name = b.kind === 'other' ? (b.note ?? 'other') : isWheat(b) ? 'wheat' : b.kind;
+  return b.quantity === null ? name : `${b.quantity} ${b.unit} ${name}`;
+}
+
 /** One in-kind line as agreed: "1 L milk / day (morning)". Never a rupee value. */
 export function benefitLabel(b: PayBenefit): string {
-  const wheat = isWheat(b);
-  const name = b.kind === 'other' ? (b.note ?? 'other') : wheat ? 'wheat' : b.kind;
-  const often = b.period === 'year' ? `, every ${MONTH_NAMES[(b.month ?? 0) - 1] ?? 'year'}` : ` / ${b.period}`;
-  const amount = b.quantity === null ? name : `${b.quantity} ${b.unit} ${name}${often}`;
-  return b.note && b.kind !== 'other' && !wheat ? `${amount} (${b.note})` : amount;
+  const often = b.period === 'year' ? `, every ${MONTH_NAMES[(b.month ?? 0) - 1] ?? 'year'}` : ` / ${b.period}${except(b.except_month)}`;
+  const amount = benefitAmount(b) + (b.quantity === null ? '' : often);
+  return b.note && b.kind !== 'other' && !isWheat(b) ? `${amount} (${b.note})` : amount;
 }

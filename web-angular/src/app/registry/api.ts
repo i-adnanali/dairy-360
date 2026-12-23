@@ -594,12 +594,14 @@ export class RegistryApi {
       effective_from: string;
       cash_minor: number;
       cash_period: 'month' | 'day';
+      cash_except_month?: number | null;
       benefits?: {
         kind: string;
         quantity?: number | null;
         unit?: string | null;
         period?: string | null;
         month?: number | null;
+        except_month?: number | null;
         note?: string | null;
       }[];
       note?: string | null;

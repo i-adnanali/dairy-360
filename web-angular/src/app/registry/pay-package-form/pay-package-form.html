@@ -36,6 +36,17 @@
         <span appErrorText size="xs" tone="soft" class="block">{{ msg }}</span>
       }
     </label>
+    @if (period() === 'month') {
+      <label class="space-y-1">
+        <span class="block text-sm font-medium text-content-heading">Except in</span>
+        <select name="cash_except_month" (change)="cashExcept.set($any($event.target).value)" appInput density="comfortable">
+          <option value="" [selected]="!cashExcept()">no month</option>
+          @for (name of months; track name) {
+            <option [value]="$index + 1" [selected]="cashExcept() === '' + ($index + 1)">{{ name }}</option>
+          }
+        </select>
+      </label>
+    }
     <label class="space-y-1">
       <span class="block text-sm font-medium text-content-heading">Starts on</span>
       <input
@@ -123,6 +134,17 @@
                   }
                 </select>
               </label>
+            } @else {
+              <label class="space-y-1">
+                <span class="block text-xs text-content-muted">Except in</span>
+                <select name="except_month" (change)="edit($index, { except: $any($event.target).value })"
+                  appInput density="comfortable">
+                  <option value="" [selected]="!l.except">no month</option>
+                  @for (name of months; track name) {
+                    <option [value]="$index + 1" [selected]="l.except === '' + ($index + 1)">{{ name }}</option>
+                  }
+                </select>
+              </label>
             }
             }
           }
@@ -142,7 +164,7 @@
         <button type="button" appButton variant="secondary" [attr.data-role]="'add-' + item" (click)="add(item)">{{ items[item].label }}</button>
       }
     </div>
-    <p appHelp>These are listed, never priced. For something given at one time of year, such as grain at harvest, choose “once a year”. Wheat can be added twice: every month, and once a year. Payroll points it out in that month, but does not change the pay.</p>
+    <p appHelp>These are listed, never priced. For something given at one time of year, such as grain at harvest, choose “once a year”. Wheat can be added twice: every month, and once a year. If pay or a regular item stops for one month, pick that month under “Except in”.</p>
   </fieldset>
 
   <label class="block space-y-1">

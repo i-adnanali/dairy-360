@@ -845,9 +845,9 @@ function labourSnapshot(): RegistrySnapshot {
   ] as never;
   s.benefits = [
     { id: 'ben_milk', term_id: 'trm_imran', kind: 'milk', quantity: 2, unit: 'L',
-      period: 'day', month: null, note: null },
+      period: 'day', month: null, except_month: null, note: null },
     { id: 'ben_room', term_id: 'trm_imran', kind: 'accommodation', quantity: null,
-      unit: null, period: null, month: null, note: null },
+      unit: null, period: null, month: null, except_month: null, note: null },
   ] as never;
   s.wagePeriods = [
     { id: 'wag_1', engagement_id: 'eng_imran', kind: 'wage', from_on: '2026-09-01',
@@ -948,6 +948,25 @@ test('invariant 25 catches a yearly benefit without a month, and a month without
   const yearly = labourSnapshot();
   Object.assign(yearly.benefits[0], { kind: 'flour', quantity: 40, unit: 'kg', period: 'year', month: 4 });
   assert.equal(firesInvariant(yearly, 25), false);
+});
+
+test('invariant 25 catches an exception month on a line that is not regular', () => {
+  const s = labourSnapshot();
+  s.benefits[0].except_month = 4;
+  assert.equal(firesInvariant(s, 25), false, 'a daily line may skip a month');
+  s.benefits[1].except_month = 4;
+  assert.ok(firesInvariant(s, 25), 'accommodation has no period to skip');
+});
+
+test('the labour report does not call an agreed month without pay a difference', () => {
+  const s = labourSnapshot();
+  const differs = () => labourReport(s, '2026-09-30').some((l) => l.kind === 'amount_differs_from_term');
+  s.wagePeriods[0].amount_minor = 0;
+  assert.equal(differs(), true);
+  s.terms[0].cash_except_month = 9;
+  assert.equal(differs(), false, 'nothing was agreed for September and nothing was recorded');
+  s.wagePeriods[0].amount_minor = 2_500_000;
+  assert.equal(differs(), true, 'a full wage in that month is the thing to look at');
 });
 
 test('invariant 26 catches every dangling labour reference', () => {

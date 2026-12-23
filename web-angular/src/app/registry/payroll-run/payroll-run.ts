@@ -1,5 +1,5 @@
 import { Identifiers } from "../identifiers";
-import { benefitLabel, dayText, dueIn, periodText } from "../labour-format";
+import { MONTH_NAMES, benefitAmount, benefitLabel, cashLabel, dayText, dueIn, notIn, periodText } from "../labour-format";
 import { RouterLink } from "@angular/router";
 import { ElementRef } from '@angular/core';
 import { Pagination } from "../../ui/pagination/pagination";
@@ -58,7 +58,7 @@ import { RegistryApi } from "../api";
 import { Session } from "../session";
 import { SessionRequired } from "../session-required/session-required";
 import { WriteLog } from "../after-write";
-import { formatMinor, formatPeriodRate, minorToRupees, rupeesToMinor } from "../money";
+import { formatMinor, minorToRupees, rupeesToMinor } from "../money";
 import { farmToday } from "../today";
 import { urlParams } from "../url-state";
 import type { PayBenefit, PayrollRun, PayrollRunRow } from "../types";
@@ -265,12 +265,23 @@ export class PayrollRunScreen {
    * thrown, because `row.term` is nullable and the compiler is right to ask.
    */
   protected rate(row: PayrollRunRow): string {
-    return row.term ? formatPeriodRate(row.term.cash_minor, row.term.cash_period) : NO_RECORD;
+    return row.term ? cashLabel(row.term) : NO_RECORD;
   }
 
-  /** Once-a-year lines that fall in this run. A reminder only: the suggested wage does not move. */
+  /** Once-a-year lines that fall in this run. A reminder only: they never change the suggested wage. */
   protected dueLines(row: PayrollRunRow): string {
     return row.benefits.filter((b) => this.isDue(b)).map(benefitLabel).join(' · ');
+  }
+
+  /** What the agreement leaves out this month, so a zero or a missing line is explained. */
+  protected notGiven(row: PayrollRunRow): string {
+    const skipped = row.benefits.filter((b) => this.isSkipped(b)).map(benefitAmount);
+    if (row.term && notIn(row.term.cash_except_month, this.from())) skipped.unshift('pay');
+    return skipped.length ? `Not given in ${MONTH_NAMES[Number(this.from().slice(5, 7)) - 1]}: ${skipped.join(' · ')}` : '';
+  }
+
+  private isSkipped(b: PayBenefit): boolean {
+    return notIn(b.except_month, this.from());
   }
 
   private isDue(b: PayBenefit): boolean {
@@ -281,7 +292,7 @@ export class PayrollRunScreen {
   protected packageLines(row: PayrollRunRow): string[] {
     // The milk AMOUNT has its own line beside what was taken; only its detail is added here.
     return row.benefits
-      .filter((b) => (b.kind !== 'milk' || b.note) && !this.isDue(b))
+      .filter((b) => (b.kind !== 'milk' || b.note) && !this.isDue(b) && !this.isSkipped(b))
       .map((b) => (b.kind === 'milk' ? `milk: ${b.note}` : benefitLabel(b)));
   }
 

@@ -239,6 +239,24 @@ test('a second package on the same date is refused as a typo', async () => {
   assert.match((r.body as { message: string }).message, /it is a typo/);
 });
 
+test('the exception months travel through setting and correcting a package', async () => {
+  const { ctx, abdulJob } = await farm();
+  const body = {
+    effective_from: '2027-01-01', cash_minor: RS_25K, cash_period: 'month', cash_except_month: 7, recorded_by: 'adnan',
+    benefits: [{ kind: 'flour', quantity: 20, unit: 'kg', period: 'month', except_month: 7 }],
+  };
+  type Saved = { term: { id: string; cash_except_month: number | null }; benefits: { except_month: number | null }[] };
+  const set = await post(ctx, `/engagements/${abdulJob.id}/terms`, body);
+  assert.equal(set.status, 201);
+  const saved = set.body as Saved;
+  assert.deepEqual([saved.term.cash_except_month, saved.benefits[0].except_month], [7, 7]);
+
+  const fixed = (await post(ctx, `/terms/${saved.term.id}/correct`, { ...body, cash_except_month: 8 })).body as Saved;
+  assert.equal(fixed.term.cash_except_month, 8);
+  const none = (await post(ctx, `/terms/${saved.term.id}/correct`, { ...body, cash_except_month: undefined })).body as Saved;
+  assert.equal(none.term.cash_except_month, null, 'a correction without it removes it');
+});
+
 test('a benefit array of the wrong shape is refused, not silently dropped', async () => {
   const { ctx, abdulJob } = await farm();
   const r = await post(ctx, `/engagements/${abdulJob.id}/terms`, {

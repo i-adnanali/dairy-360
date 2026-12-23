@@ -324,6 +324,45 @@ test('correcting a package keeps a yearly line and its month', () => {
   assert.deepEqual(row?.benefits.map((b) => [b.kind, b.quantity, b.period, b.month]), [['flour', 40, 'year', 4]]);
 });
 
+test('pay and regular benefits can stop for one month, and the run suggests that', () => {
+  const { db, abdulJob } = farm();
+  setTerm(db, {
+    engagement_id: abdulJob.id, effective_from: '2027-01-01', cash_minor: 100_000, cash_period: 'month',
+    cash_except_month: 7, recorded_by: 'adnan',
+    benefits: [
+      { kind: 'flour', quantity: 20, unit: 'kg', period: 'month', except_month: 7 },
+      { kind: 'milk', quantity: 2, unit: 'L', period: 'day', except_month: 7 },
+    ],
+  });
+  const row = (from: string, to: string) =>
+    payrollRun(db, from, to).permanent.find((r) => r.engagement.id === abdulJob.id)!;
+  const june = row('2027-06-01', '2027-06-30');
+  assert.equal(june.suggested_minor, 100_000);
+  assert.equal(june.milk?.expected_litres, 60);
+  const july = row('2027-07-01', '2027-07-31');
+  assert.equal(july.suggested_minor, 0);
+  assert.equal(july.milk?.expected_litres, 0);
+  assert.equal(july.term?.cash_minor, 100_000, 'the agreement itself is untouched');
+  assert.deepEqual(july.benefits.map((b) => b.except_month), [7, 7]);
+});
+
+test('an exception month is refused where there is nothing regular to stop', () => {
+  const { db, abdulJob } = farm();
+  const bad = (over: object) =>
+    refusal(() =>
+      setTerm(db, {
+        engagement_id: abdulJob.id, effective_from: '2027-01-01',
+        cash_minor: 100, cash_period: 'month', recorded_by: 'adnan', ...over,
+      }),
+    );
+  assert.match(bad({ cash_except_month: 13 }).message, /1 to 12/);
+  assert.match(bad({ cash_except_month: 7, cash_period: 'day' }).message, /only monthly pay/);
+  const flour = { kind: 'flour', quantity: 20, unit: 'kg' };
+  assert.match(bad({ benefits: [{ ...flour, period: 'month', except_month: 0 }] }).message, /1 to 12/);
+  assert.match(bad({ benefits: [{ ...flour, period: 'year', month: 4, except_month: 7 }] }).message, /only a daily or monthly/);
+  assert.match(bad({ benefits: [{ kind: 'accommodation', except_month: 7 }] }).message, /only a daily or monthly/);
+});
+
 test('a package cannot list the same benefit twice', () => {
   const { db, abdulJob } = farm();
   const r = refusal(() =>

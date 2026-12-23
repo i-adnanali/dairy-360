@@ -1656,6 +1656,27 @@ ALTER TABLE registry_pay_benefits_new RENAME TO registry_pay_benefits;
 CREATE INDEX idx_registry_pay_benefits_term ON registry_pay_benefits(term_id);
 `;
 
+// Migration 15: one month a year in which something regular is NOT given. A farm
+// that settles harvest month in grain pays no cash and no monthly grain then, and
+// that is part of the agreement rather than a deviation from it. Two nullable
+// columns with their own CHECKs, so no table is rebuilt and every existing row
+// means what it did. `period IS NOT NULL` is spelled out because a CHECK that
+// evaluates to NULL passes.
+const MIGRATION_15_EXCEPT_MONTH = `
+ALTER TABLE registry_pay_terms ADD COLUMN cash_except_month INTEGER
+  CONSTRAINT pay_skips_a_real_month CHECK (
+    cash_except_month IS NULL
+    OR (typeof(cash_except_month) = 'integer' AND cash_except_month BETWEEN 1 AND 12
+        AND cash_period = 'month')
+  );
+ALTER TABLE registry_pay_benefits ADD COLUMN except_month INTEGER
+  CONSTRAINT benefit_skips_a_real_month CHECK (
+    except_month IS NULL
+    OR (typeof(except_month) = 'integer' AND except_month BETWEEN 1 AND 12
+        AND period IS NOT NULL AND period IN ('day','month'))
+  );
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_1_REGISTRY) },
   { up: (db) => db.exec(MIGRATION_2_ESTIMATED_JAN_FIRST), rebuildsTables: true },
@@ -1693,6 +1714,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_13_CALVING_OVERRIDES) },
   // Rebuilds registry_pay_benefits to widen the `period` CHECK and add `month`.
   { up: (db) => db.exec(MIGRATION_14_YEARLY_BENEFITS), rebuildsTables: true },
+  // Two ADD COLUMNs. No table is rebuilt, so no `rebuildsTables`.
+  { up: (db) => db.exec(MIGRATION_15_EXCEPT_MONTH) },
 ];
 
 /** The version a fully-migrated database reports. */

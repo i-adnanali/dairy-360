@@ -731,6 +731,8 @@ export interface PayTerm {
   effective_from: string;
   cash_minor: number;
   cash_period: CashPeriod;
+  /** 1-12: the month in which no cash is agreed. */
+  cash_except_month: number | null;
   recorded_by: string;
   recorded_at: string;
   note: string | null;
@@ -753,6 +755,8 @@ export interface PayBenefit {
   period: BenefitPeriod | null;
   /** 1-12, set exactly when `period` is 'year'. */
   month: number | null;
+  /** 1-12: the month a daily or monthly line is not given. */
+  except_month: number | null;
   note: string | null;
 }
 
