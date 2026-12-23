@@ -226,6 +226,17 @@ reconciliation gap, in the same month it happened. This is the first place the r
 being a report and starts being load-bearing, and it is an argument for building §11 in the same pass
 rather than after.
 
+**Amended 2026-12-23: a session column now exists, for a narrower fact.** The farm has since
+reported buyers who are *fixed* to one session, morning or evening. For them the pattern is known, so
+storing it is no longer fiction, and `standing` alone made the other sheet demand a "nothing taken"
+for somebody who was never coming. Migration 16 adds `standing_session` (`morning | evening`, NULL =
+both), allowed only on a standing destination. The refusal above still holds for the households whose
+session varies: they stay occasional. In the other session a one-session buyer is *offered* with the
+occasional ones, so a one-off sale can still be recorded. `expectedIn()` in
+[destinations.ts](../../server/src/registry/destinations.ts) is the one rule that every count uses.
+Like `standing`, it has no history: changing it changes how many answers past sessions are counted as
+needing, and never what was recorded.
+
 `standing` is amendable like every other column here. A household that starts coming daily in the
 flush is flipped to standing, and flipped back. **Do not derive it from `kind`** — that is the
 `billable` argument again, and `kind` describes who they are while `standing` describes how the sheet

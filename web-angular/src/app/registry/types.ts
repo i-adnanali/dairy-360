@@ -487,8 +487,10 @@ export interface Destination {
   kind: DestinationKind;
   /** Does money follow the milk. Home never does. */
   billable: boolean;
-  /** Must the sheet account for this destination in EVERY session? */
+  /** Must the sheet account for this destination, in the sessions it is expected in? */
   standing: boolean;
+  /** The only session it is expected in, or null for both. Null unless `standing`. */
+  standing_session: MilkingSession | null;
   contact: string | null;
   started_on: string;
   ended_on: string | null;
@@ -547,6 +549,7 @@ export interface SheetRow {
   name: string;
   kind: DestinationKind;
   billable: boolean;
+  /** Expected in THIS session, so a morning-only buyer is false in the evening. */
   standing: boolean;
   existing: Dispatch | null;
   previous: { occurred_on: string; status: DispatchStatus; litres: number | null } | null;

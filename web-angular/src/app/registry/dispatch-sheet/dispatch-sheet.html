@@ -8,8 +8,8 @@
     <div class="min-w-0">
       <h2 appPageHeading data-role="title">{{ sessionWord() }} dispatch</h2>
       <p appHelp class="mt-1">
-        Where this session's milk went, sold and kept. The dodhi and the house need an answer every
-        session; anyone else only if they came.
+        Where this session's milk went, sold and kept. Everyone expected this session needs an
+        answer; anyone else only if they came.
       </p>
     </div>
     <div class="milk-head-side">
@@ -100,10 +100,16 @@
             </section>
           }
 
-          <!-- MUST be answered -->
+          <!-- MUST be answered. Nobody may be: every buyer can be one who comes to
+               the other session, or only when they like. -->
+          @if (s.standing.length === 0) {
+            <p appHelp data-role="nobody-expected">
+              Nobody is expected this {{ s.session }}. Record anyone who came below.
+            </p>
+          } @else {
           <div appScrollRegion="Standing dispatch quantities" class="milk-table">
             <div class="milk-group-head" data-role="standing-head">
-              <h3>Every session</h3>
+              <h3>Expected this {{ s.session }}</h3>
               <span>leave none of these unanswered</span>
             </div>
             <table class="entry-table w-full text-left text-sm">
@@ -271,6 +277,7 @@
               <p role="alert" class="p-3">{{ pageError() }}</p>
             }
           </div>
+          }
 
           <!-- OFFERED, never required -->
           @if (s.occasional.length > 0) {

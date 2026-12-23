@@ -12,7 +12,7 @@ A destination represents where milk goes, including billable buyers and non-sale
 | `taken` | Recorded positive litres; billable dispatch carries its agreed rate |
 | `none` | Explicit no milk taken |
 
-Standing destinations require explicit session answers according to the sheet's completeness rules. Occasional destinations do not create automatic zero rows. Preserving explicit `none` versus absent is essential to reconciliation coverage.
+Standing destinations require an explicit answer in every session, or only in the one named by `standing_session` (`morning` or `evening`; null means both). In the other session they are offered with the occasional destinations and never required. The Buyers page sets this when a buyer is added and can change it later; the setting has no history, so a change also applies to how past sessions are counted. Occasional destinations do not create automatic zero rows. Preserving explicit `none` versus absent is essential to reconciliation coverage.
 
 ## Rates and money
 

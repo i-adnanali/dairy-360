@@ -268,6 +268,21 @@ describe('DispatchSheetScreen', () => {
     expect(el.querySelector('[data-role="blocked"]')!.textContent).toContain('Bashir');
   });
 
+  it('opens a session where nobody is expected, and still offers whoever came', async () => {
+    const api = new FakeApi();
+    api.sheet.session = 'evening';
+    api.sheet.standing = [];
+    const { fixture, el } = await renderSheet(api);
+    expect(el.querySelector('[data-role="standing-head"]')).toBeNull();
+    expect(el.querySelector('[data-role="nobody-expected"]')!.textContent).toContain(
+      'Nobody is expected',
+    );
+    (el.querySelector('[data-role="add-dst_ali"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-role="litres-dst_ali"]')).not.toBeNull();
+    expect((el.querySelector('[data-role="submit"]') as HTMLButtonElement).getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('says production is a LOWER BOUND when something was not weighed, without alarming', async () => {
     const api = new FakeApi();
     api.sheet.produced = {
@@ -296,6 +311,7 @@ class FakeDestApi {
   rows = [
     {
       id: 'dst_dodhi', name: 'Bashir', kind: 'dodhi' as const, billable: true, standing: true,
+      standing_session: null as 'morning' | 'evening' | null,
       contact: null, started_on: '2026-01-01', ended_on: null, note: null,
       recorded_by: 'a', recorded_at: 't', active: true,
       price: {
@@ -308,6 +324,10 @@ class FakeDestApi {
   list() { return Promise.resolve({items: structuredClone(this.rows),page:1,pageSize:25,totalItems:this.rows.length,totalPages:1,sort:'identifier',direction:'asc'}); }
   destinations(): Promise<unknown[]> {
     return Promise.resolve(structuredClone(this.rows));
+  }
+  updateDestination(id: string, body: unknown): Promise<unknown> {
+    this.saved = { id, body };
+    return Promise.resolve({ ...this.rows[0], ...(body as object) });
   }
   setPrice(_id: string, body: unknown): Promise<unknown> {
     this.saved = body;
@@ -350,6 +370,66 @@ describe('DestinationsList', () => {
     expect(el.querySelector('[data-role="standing-dst_dodhi"]')!.textContent).toContain(
       'must be answered',
     );
+  });
+
+  const chip = (root: Element, label: string) =>
+    [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(label))!;
+
+  it('names the one session a buyer is expected in', async () => {
+    const api = new FakeDestApi();
+    api.rows[0].standing_session = 'morning';
+    const { el } = await renderBuyers(api);
+    const cell = el.querySelector('[data-role="standing-dst_dodhi"]')!.textContent!;
+    expect(cell).toContain('Morning only');
+    expect(cell).toContain('must be answered');
+    expect(cell).not.toContain('Every session');
+  });
+
+  it.each([
+    ['Every session', true, null],
+    ['Morning only', true, 'morning'],
+    ['Evening only', true, 'evening'],
+    ['Only when they come', false, null],
+  ])('adds a buyer as "%s"', async (label, standing, standing_session) => {
+    const api = new FakeDestApi();
+    const { fixture, el } = await renderBuyers(api);
+    (el.querySelector('[data-role="add-open"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const form = el.querySelector('[data-role="add-form"]') as HTMLFormElement;
+    const name = form.querySelector('[data-role="name"]') as HTMLInputElement;
+    name.value = 'Imran';
+    name.dispatchEvent(new Event('input'));
+    chip(form, label).click();
+    fixture.detectChanges();
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(api.saved).toMatchObject({ name: 'Imran', standing, standing_session });
+  });
+
+  it('changes the sheet setting of an existing buyer, starting from what it is now', async () => {
+    const api = new FakeDestApi();
+    api.rows[0].standing_session = 'morning';
+    const { fixture, el } = await renderBuyers(api);
+    (el.querySelector('[data-role="sheet-dst_dodhi"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const form = el.querySelector('[data-role="sheet-form"]') as HTMLFormElement;
+    expect(form.textContent).toContain('Bashir');
+    expect(chip(form, 'Morning only').getAttribute('aria-checked')).toBe('true');
+    const submit = form.querySelector('[data-role="sheet-submit"]') as HTMLButtonElement;
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+
+    chip(form, 'Evening only').click();
+    fixture.detectChanges();
+    expect(submit.getAttribute('aria-disabled')).toBeNull();
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.saved).toEqual({
+      id: 'dst_dodhi',
+      body: { standing: true, standing_session: 'evening', recorded_by: 'adnan' },
+    });
+    expect(el.querySelector('[data-role="sheet-form"]')).toBeNull();
   });
 
   it('PREVIEWS the rate it understood before it will accept it', async () => {

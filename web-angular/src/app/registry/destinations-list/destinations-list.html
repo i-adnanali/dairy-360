@@ -99,11 +99,25 @@
                       }
                     </td>
                     <td appCell tone="secondary" [attr.data-role]="'standing-' + d.id">
-                      @if (d.standing) {
-                        Every session <span class="buyers-kind">must be answered</span>
-                      } @else {
-                        When they come
-                      }
+                      <div class="buyers-sheet">
+                        <span>
+                          {{ choiceLabel(d) }}
+                          @if (d.standing) {
+                            <span class="buyers-kind">must be answered</span>
+                          }
+                        </span>
+                        <button
+                          type="button"
+                          appButton
+                          variant="secondary"
+                          size="sm"
+                          [attr.data-role]="'sheet-' + d.id"
+                          [attr.aria-label]="'Change when ' + d.name + ' is expected'"
+                          (click)="openSheet(d)"
+                        >
+                          Change
+                        </button>
+                      </div>
                     </td>
                     <td appCell tone="secondary" [attr.data-role]="'rate-' + d.id">
                       <!-- Three of §6's states in one cell. A billable buyer with
@@ -161,6 +175,59 @@
             }
           </div>
         }
+      }
+
+      <!-- change who the sheet asks about ------------------------------- -->
+      @if (changingSheet(); as d) {
+        <form
+          [appWriteLock]="sheetState"
+          appCard
+          class="space-y-3"
+          data-role="sheet-form"
+          id="buyer-sheet"
+          (submit)="submitSheet($event)"
+        >
+          <h3 appSectionHeading>When is {{ d.name }} expected?</h3>
+          <app-chip-group
+            name="new-standing"
+            label="When they are expected"
+            [options]="standingChips"
+            [value]="newChoice()"
+            (changed)="newChoice.set($any($event))"
+          />
+          <p appHelp size="xs" data-role="sheet-note">
+            Milk and money already recorded stay as they are. Past sheets are counted by the new
+            setting too, so an old session can become complete or incomplete.
+          </p>
+
+          @if (sheetState.formError([]); as e) {
+            <p appErrorPanel data-role="sheet-error">{{ e }}</p>
+          }
+
+          <div class="flex gap-2">
+            @if (session.ready()) {
+              <button
+                type="submit"
+                data-role="sheet-submit"
+                [appButtonDisabled]="!canChangeSheet()"
+                appButton
+                [busy]="sheetState.submitting()"
+              >
+                Save
+              </button>
+            } @else {
+              <app-session-required what="this change" />
+            }
+            <button
+              type="button"
+              data-role="sheet-cancel"
+              (click)="closeSheet()"
+              class="rounded-xl border border-line px-4 py-2 text-sm text-content-secondary"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
       }
 
       <!-- change a rate ------------------------------------------------- -->
@@ -317,8 +384,10 @@
                about the buyer. -->
           <p appHelp size="xs" class="mt-1" data-role="standing-help">
             <strong>Every session</strong> for someone who is always accounted for — the dodhi, the
-            house. <strong>Only when they come</strong> for a neighbour who takes surplus: they will
-            never be marked absent, so nothing trains anyone to click past the sheet.
+            house. <strong>Morning only</strong> or <strong>evening only</strong> for someone who
+            always comes to that one: the other sheet offers them but never asks.
+            <strong>Only when they come</strong> for a neighbour who takes surplus: they will never
+            be marked absent, so nothing trains anyone to click past the sheet.
           </p>
         </div>
 

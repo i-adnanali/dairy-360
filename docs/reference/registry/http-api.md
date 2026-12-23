@@ -24,7 +24,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | GET | `/destinations?as_of=` | who milk goes to, with the price in force on that date |
 | GET | `/destinations/:id` | one buyer's statement: months, running balance, price history |
 | GET | `/balances` | balances for the billable destinations; home is absent, not zero |
-| GET | `/dispatch/sheet?on=&session=` | the daily sheet, split into standing and occasional |
+| GET | `/dispatch/sheet?on=&session=` | the daily sheet, split into standing (expected in this session) and occasional |
 | GET | `/reconcile?from=&to=` | produced against dispatched; `gap_pct` is null when production is incomplete |
 | GET | `/today?on=` | the day board: which sessions and which payroll month still need recording, and `breeding`, the breeding board |
 | GET | `/breeding/board?on=` | the breeding tasks (overdue first) and one case per breeding female; see [Breeding](breeding.md) |
@@ -43,8 +43,8 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | POST | `/calvings/:eventId/correction` | `correctCalving`; the same calving warnings |
 | POST | `/milking/session` | one whole session, all rows or none |
 | POST | `/milking/session/delete` | remove a session, or one animal's row in it |
-| POST | `/destinations` | `addDestination` |
-| POST | `/destinations/:id` | `updateDestination` — amend in place; `kind`, `billable` and `started_on` are not amendable |
+| POST | `/destinations` | `addDestination` — `standing` is required; optional `standing_session` (`morning`, `evening`, or null for both) needs `standing: true` |
+| POST | `/destinations/:id` | `updateDestination` — amend in place; `kind`, `billable` and `started_on` are not amendable; turning `standing` off clears `standing_session` |
 | POST | `/destinations/:id/prices` | `setPrice` — a new agreement from a date; the lot size is required |
 | POST | `/dispatch/session` | one whole session, all rows or none |
 | POST | `/dispatch/session/delete` | remove a session, or one destination's row in it |

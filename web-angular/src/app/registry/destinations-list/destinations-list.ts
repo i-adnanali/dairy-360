@@ -46,7 +46,7 @@ import { SessionRequired } from "../session-required/session-required";
 import { WriteLog } from "../after-write";
 import { formatMinor, formatRate, minorToRupees, perLitreLabel, rupeesToMinor } from "../money";
 import { farmToday } from "../today";
-import type { DestinationKind, DestinationListRow } from "../types";
+import type { Destination, DestinationKind, DestinationListRow } from "../types";
 import { Card } from "../../ui/surface";
 import { ErrorPanel } from "../../ui/surface";
 import { FieldLabel } from "../../ui/text";
@@ -57,6 +57,20 @@ import { RowDivider } from "../../ui/surface";
 import { SectionHeading } from "../../ui/heading";
 import { TextLink } from "../../ui/text";
 import { Button } from "../../ui/button";
+
+/**
+ * The one question the screen asks, stored as two fields. Four answers rather
+ * than a yes/no and a session, so "never, but mornings" cannot be entered.
+ */
+type SheetChoice = 'yes' | 'morning' | 'evening' | 'no';
+
+function sheetChoice(d: Pick<Destination, 'standing' | 'standing_session'>): SheetChoice {
+  return d.standing ? (d.standing_session ?? 'yes') : 'no';
+}
+
+function sheetFields(c: SheetChoice): Pick<Destination, 'standing' | 'standing_session'> {
+  return { standing: c !== 'no', standing_session: c === 'morning' || c === 'evening' ? c : null };
+}
 
 @Component({
   selector: 'app-destinations-list',
@@ -91,6 +105,11 @@ export class DestinationsList {
     return this.priceDraft.transition(() => this.pricing.set(null));
   }
 
+  protected closeSheet() {
+    return this.sheetDraft.transition(() => this.changingSheet.set(null));
+  }
+
+  protected sheetDraft!: ReturnType<typeof writerDraft>;
   protected addDraft!: ReturnType<typeof writerDraft>;
   protected priceDraft!: ReturnType<typeof writerDraft>;
   protected readonly paging = pagedList<DestinationListRow>('destinations');
@@ -103,11 +122,15 @@ export class DestinationsList {
   protected readonly priceFields = ['price_minor', 'price_unit_litres', 'effective_from'] as const;
   protected readonly addState = new FormState<DestinationListRow>();
   protected readonly priceState = new FormState<unknown>();
+  protected readonly sheetState = new FormState<DestinationListRow>();
 
   protected readonly name = signal('');
   protected readonly kind = signal<DestinationKind>('dodhi');
-  protected readonly standing = signal<'yes' | 'no'>('yes');
+  protected readonly standing = signal<SheetChoice>('yes');
   protected readonly startedOn = signal(farmToday());
+
+  protected readonly changingSheet = signal<DestinationListRow | null>(null);
+  protected readonly newChoice = signal<SheetChoice>('yes');
 
   protected readonly pricing = signal<DestinationListRow | null>(null);
   protected readonly priceAmount = signal('');
@@ -123,8 +146,13 @@ export class DestinationsList {
   ];
   protected readonly standingChips = [
     { value: 'yes', label: 'Every session' },
+    { value: 'morning', label: 'Morning only' },
+    { value: 'evening', label: 'Evening only' },
     { value: 'no', label: 'Only when they come' },
   ];
+  protected choiceLabel(d: DestinationListRow): string {
+    return this.standingChips.find((c) => c.value === sheetChoice(d))!.label;
+  }
 
   constructor() {
     this.addDraft = writerDraft({
@@ -146,6 +174,12 @@ export class DestinationsList {
         priceFrom: this.priceFrom,
       },
       states: [this.priceState],
+    });
+
+    this.sheetDraft = writerDraft({
+      name: 'Buyer sheet setting',
+      fields: { newChoice: this.newChoice },
+      states: [this.sheetState],
     });
 
     void this.load();
@@ -179,6 +213,50 @@ export class DestinationsList {
     () =>
       !this.addState.submitting() && this.name().trim().length > 0 && this.startedOn().length > 0,
   );
+
+  protected async openSheet(d: DestinationListRow): Promise<void> {
+    const opened = await this.sheetDraft.transition(() => {
+      this.changingSheet.set(d);
+      this.newChoice.set(sheetChoice(d));
+      this.sheetState.reset();
+    });
+    // The form opens under the table, which can be below the fold.
+    if (opened) {
+      setTimeout(() => {
+        const form = document.querySelector<HTMLElement>('#buyer-sheet');
+        form?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+        form?.scrollIntoView?.({ block: 'nearest' });
+      }, 0);
+    }
+  }
+
+  protected readonly canChangeSheet = computed(() => {
+    const d = this.changingSheet();
+    return d !== null && !this.sheetState.submitting() && this.newChoice() !== sheetChoice(d);
+  });
+
+  protected async submitSheet(e: Event): Promise<void> {
+    e.preventDefault();
+    const d = this.changingSheet();
+    if (!d || !this.canChangeSheet()) return;
+    const result = await this.sheetState.runRequest(
+      () =>
+        [
+          d.id,
+          {
+            ...sheetFields(this.newChoice()),
+            recorded_by: this.session.provenance().recorded_by,
+          },
+        ] as const,
+      (request, key) => this.api.updateDestination(request[0], request[1], key),
+    );
+    if (result) {
+      this.writeLog.announce(`${d.name}: ${this.choiceLabel(result).toLowerCase()}`);
+      this.changingSheet.set(null);
+      this.sheetDraft.accept();
+      await this.load();
+    }
+  }
 
   protected async openPrice(d: DestinationListRow): Promise<void> {
     await this.priceDraft.transition(() => {
@@ -258,7 +336,7 @@ export class DestinationsList {
           {
             name: this.name().trim(),
             kind,
-            standing: this.standing() === 'yes',
+            ...sheetFields(this.standing()),
             started_on: this.startedOn(),
             // Explicit rather than omitted, so the server never has to infer it.
             billable: kind !== 'home',

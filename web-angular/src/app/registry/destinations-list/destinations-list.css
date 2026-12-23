@@ -15,10 +15,13 @@
 .buyers-table thead { background: rgb(var(--surface-sunken)); }
 .buyers-table thead th { font-size: 0.8125rem; font-weight: 600; color: rgb(var(--text-secondary)); }
 .buyers-table td { vertical-align: middle; }
+.buyers-sheet { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.buyers-sheet > span { min-width: 9rem; }
 .buyers-kind { display: block; margin-top: 0.125rem; font-size: 0.8125rem; color: rgb(var(--text-muted)); }
 
 @media (max-width: 639px) {
   .buyers-find, .buyers-find input { width: 100%; max-width: none; }
+  .buyers-sheet > span { min-width: 0; }
   /* A card per buyer: name and what they owe on top, the rest beneath. A
      five-column table squeezed the rate into one word per line. */
   .buyers-table { border: 0; background: transparent; }
