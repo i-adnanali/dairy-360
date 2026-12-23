@@ -48,6 +48,13 @@ export class Session {
    */
   readonly purpose = signal<string | null>(null);
 
+  /**
+   * True from `clear()` until the next start: a recording was cut off because
+   * the database changed under it. Anything still typed was entered for the old
+   * database, so the gate must not treat the next start as a first one.
+   */
+  readonly interrupted = signal(false);
+
   /** The control that opened the panel: focus goes back there when it closes. */
   private opener: HTMLElement | null = null;
 
@@ -95,12 +102,14 @@ export class Session {
   set(form: SourceForm, who: string): void {
     this.sourceForm.set(form);
     this.recordedBy.set(who.trim());
+    this.interrupted.set(false);
     this.setupOpen.set(false);
     this.purpose.set(null);
     this.restoreFocus();
   }
 
   clear(): void {
+    this.interrupted.set(true);
     this.sourceForm.set(null);
     this.recordedBy.set('');
     // Re-opened, not merely cleared: "Change" is a deliberate act with an

@@ -169,16 +169,25 @@ export class SessionGate {
     void this.target.probe();
   }
 
+  /**
+   * Entries typed under one person and source must not be saved under another,
+   * so changing an active recording asks first. A FIRST start has no earlier
+   * attribution to protect: forms read provenance only when they save, and
+   * asking there left a form filled in beforehand with no way to be saved.
+   * A recording cut off by a database change is not a first start, and a save
+   * that is pending or unresolved blocks every start.
+   */
+  private mustAskAboutDrafts(form: SourceForm, who: string): boolean {
+    if (form === this.session.sourceForm() && who.trim() === this.session.recordedBy()) return false;
+    const replacing = this.session.ready() || this.session.interrupted();
+    return this.drafts.hasChanges((p) => replacing || p.pending());
+  }
+
   protected async start(): Promise<void> {
     const f = this.form();
     const who = this.who();
     if (f === null || !this.canStart()) return;
-    if (
-      (f !== this.session.sourceForm() || this.who().trim() !== this.session.recordedBy()) &&
-      this.drafts.hasChanges() &&
-      !(await this.drafts.request())
-    )
-      return;
+    if (this.mustAskAboutDrafts(f, who) && !(await this.drafts.request())) return;
     if (!this.canStart() || this.form() !== f || this.who() !== who) return;
     this.target.enter();
     const changed = this.session.ready();

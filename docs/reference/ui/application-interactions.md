@@ -16,7 +16,7 @@ The session board in the header shows today's five sessions as answered over exp
 
 ## Browsing, recording and target safeguards
 
-Reads never require recording. To save, the operator starts recording from the header: who is typing (a previously used name or a new one) and where the records come from (Direct entry, Daily herd sheet, Cycle card, Recall, Import; never defaulted). The gate also states the storage target in words. Recording lasts until it is stopped from the header or the page reloads; opening the gate keeps the current draft. The recorder is not automatically the witness, prescriber, administrator or milker, and provenance is evidence about a record, not authentication.
+Reads never require recording. To save, the operator starts recording from the header: who is typing (a previously used name or a new one) and where the records come from (Direct entry, Daily herd sheet, Cycle card, Recall, Import; never defaulted). The gate also states the storage target in words. Recording lasts until it is stopped from the header or the page reloads; opening the gate keeps the current draft, and starting to record keeps it too, so a form filled in beforehand can then be saved. Changing the person or source of an active recording asks before discarding unsaved entries; so does starting again after the database changed under a recording. A pending or unresolved save blocks both. The recorder is not automatically the witness, prescriber, administrator or milker, and provenance is evidence about a record, not authentication.
 
 The storage chip distinguishes the disposable harness, the persistent registry and an unknown target; styling alone is not a storage guarantee.
 
