@@ -77,7 +77,10 @@ function listBuyers(db: Db, args: Args): ReadToolResult {
         // Both flags, because they answer different questions and a model that
         // conflates them will say home "owes nothing" as though it could.
         billable: d.billable,
-        on_every_sheet: d.standing,
+        // Three answers, not two: "expected mornings only" is neither on every
+        // sheet nor only-when-they-come.
+        on_every_sheet: d.standing && d.standing_session === null,
+        expected_only_in: d.standing_session,
         active: d.active,
         buying_since: d.started_on,
         stopped_on: d.ended_on,

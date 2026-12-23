@@ -19,7 +19,7 @@ import { addSalesDestinations, cleanHerd, tradingHerd } from '../registry/fixtur
 import { saveMilkingSession } from '../registry/milking';
 import { recordPayment } from '../registry/ledger';
 import { saveDispatchSession } from '../registry/dispatch';
-import { setPrice } from '../registry/destinations';
+import { addDestination, setPrice } from '../registry/destinations';
 
 const AS_OF = '2026-09-01';
 
@@ -313,4 +313,17 @@ test('an off-agreement rate is counted, not hidden', () => {
   });
   const d = digest(run.get_milk_reconciliation({ from: '2026-08-19', to: AS_OF }));
   assert.ok((d.billed_off_agreed_rate as unknown as number) > 0);
+});
+
+test('list_buyers does not call a one-session buyer "on every sheet"', () => {
+  const db = cleanHerd();
+  addDestination(db, {
+    name: 'Imran', kind: 'household', standing: true, standing_session: 'morning',
+    started_on: '2026-01-01', recorded_by: 'adnan',
+  });
+  const d = digest(salesReadExecutors(db).list_buyers({ as_of: '2026-02-01' }));
+  const row = (d.destinations as unknown as Record<string, unknown>[]).find((x) => x.name === 'Imran')!;
+  assert.equal(row.on_every_sheet, false);
+  assert.equal(row.expected_only_in, 'morning');
+  db.close();
 });

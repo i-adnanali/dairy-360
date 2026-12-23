@@ -345,10 +345,12 @@ test("v7 upgrade adds feed while preserving populated milk, animal and payroll r
   rewindEventsTableToVersion7(f.db);
   // Migration 15 adds this column; 14 rebuilds the benefits table by itself.
   f.db.exec('ALTER TABLE registry_pay_terms DROP COLUMN cash_except_month');
+  // And migration 16 this one.
+  f.db.exec('ALTER TABLE registry_destinations DROP COLUMN standing_session');
   f.db.pragma("user_version = 7");
   const result = applyRegistrySchema(f.db);
-  assert.equal(result.applied, 8);
-  assert.equal(result.to, 15);
+  assert.equal(result.applied, 9);
+  assert.equal(result.to, 16);
   assert.deepEqual(
     tables.map((t) => f.db.prepare("SELECT * FROM " + t).all()),
     before,

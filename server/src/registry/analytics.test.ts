@@ -190,6 +190,15 @@ test("signed difference includes staff/home and suppresses missing dispatch perc
   r = calc(d);
   assert.equal(r.metrics.difference, -15);
 });
+test("a morning-only buyer is not missing from the evening", () => {
+  const d = data();
+  dispatches(d);
+  d.dispatch = d.dispatch.filter((x) => x.id !== "2");
+  d.destinations[0].standing_session = "morning";
+  const r = calc(d);
+  assert.equal(r.metrics.dispatchExpected, 1);
+  assert.equal(r.metrics.dispatchMissing, 0);
+});
 test("explicit not-milked slots account for zero; no records never become zero", () => {
   const d = data();
   dispatches(d);

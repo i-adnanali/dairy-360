@@ -603,11 +603,13 @@ export type DestinationKind = (typeof DESTINATION_KINDS)[number];
  *
  *   - `billable` -- does money follow the milk. Home is never billable, which
  *     the schema enforces.
- *   - `standing` -- must the daily sheet account for this destination in EVERY
- *     session (the dodhi, home), or is it only a row when it took something
- *     (the households, who take surplus and whose pattern varies with the
- *     season)? See docs/records/REGISTRY_SALES.md §4.1a for why this exists instead of the
- *     morning/evening column it replaced.
+ *   - `standing` -- must the daily sheet account for this destination (the
+ *     dodhi, home), or is it only a row when it took something (the households
+ *     who take surplus)? See docs/records/REGISTRY_SALES.md §4.1a.
+ *
+ * `standing_session` narrows `standing` to ONE session, for a buyer who only
+ * ever comes in the morning or the evening. Null means both. Never read the two
+ * apart: `expectedIn()` in destinations.ts is the one rule.
  *
  * `started_on` / `ended_on` are an ACTIVE RANGE rather than a status flag, so
  * the sheet can open a past date and show who was buying then.
@@ -618,6 +620,8 @@ export interface DestinationRow {
   kind: DestinationKind;
   billable: boolean;
   standing: boolean;
+  /** The only session it is expected in, or null for both. Null unless `standing`. */
+  standing_session: MilkingSession | null;
   contact: string | null;
   started_on: string;
   ended_on: string | null;

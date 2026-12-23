@@ -51,7 +51,7 @@ export interface DayBoard {
   feed: ReturnType<typeof feedStanding>;
   /** Per-animal yield. `expected` is the milking roster, derived from lactations. */
   milking: SessionStanding[];
-  /** Milk leaving the bulk. `expected` counts STANDING destinations only. */
+  /** Milk leaving the bulk. `expected` counts those the session's sheet must answer. */
   dispatch: SessionStanding[];
   payroll: {
     /** The month `on` falls in. */
@@ -115,7 +115,7 @@ export function dayBoard(db: Db, on: string): DayBoard {
 
   const dispatch: SessionStanding[] = SESSIONS.map((session) => {
     const sheet = dispatchSheet(db, { occurred_on: on, session });
-    // STANDING only. An occasional destination that took nothing is not a gap
+    // Those EXPECTED this session only. An occasional destination that took nothing is not a gap
     // -- absence is its normal state -- so counting it would make the sheet
     // permanently incomplete and the line permanently ignorable.
     const recorded = sheet.standing.filter((r) => r.existing !== null).length;

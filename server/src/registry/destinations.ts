@@ -35,9 +35,10 @@ import type {
   DestinationKind,
   DestinationPriceRow,
   DestinationRow,
+  MilkingSession,
   Provenance,
 } from './types';
-import { DESTINATION_KINDS } from './types';
+import { DESTINATION_KINDS, MILKING_SESSIONS } from './types';
 
 export const DESTINATION_ID_PREFIX = 'dst_';
 export const PRICE_ID_PREFIX = 'prc_';
@@ -88,6 +89,45 @@ function assertDate(value: string, field: string): string {
 export function activeOn(d: DestinationRow, on: string): boolean {
   if (d.started_on > on) return false;
   return d.ended_on === null || on <= d.ended_on;
+}
+
+/**
+ * Must the sheet for `session` have an answer about this destination?
+ *
+ * THE ONE RULE for who is expected: the sheet, the save, the day tiles, the
+ * reconciliation and analytics all ask here, so they cannot disagree. False
+ * means "offered, not required" -- a morning-only buyer can still be given milk
+ * one evening. Combine with activeOn(), which answers for the date.
+ */
+export function expectedIn(
+  d: Pick<DestinationRow, 'standing' | 'standing_session'>,
+  session: MilkingSession,
+): boolean {
+  return d.standing && (d.standing_session ?? session) === session;
+}
+
+/** Refuse a session that is not one, or one on a destination nobody expects. */
+function assertStandingSession(
+  standing: boolean,
+  session: MilkingSession | null,
+): MilkingSession | null {
+  if (session === null) return null;
+  if (!(MILKING_SESSIONS as readonly unknown[]).includes(session)) {
+    refuse(
+      'invalid_payload',
+      `standing_session must be ${MILKING_SESSIONS.join(' | ')}, or null for both, got ` +
+        JSON.stringify(session),
+      'standing_session',
+    );
+  }
+  if (!standing) {
+    refuse(
+      'invalid_payload',
+      `standing_session says which sheet must have an answer, so it needs standing: true`,
+      'standing_session',
+    );
+  }
+  return session;
 }
 
 /**
@@ -168,6 +208,8 @@ export interface AddDestinationInput {
   /** Defaulted from `kind` only for `home`, where the schema forbids anything else. */
   billable?: boolean;
   standing: boolean;
+  /** Only with `standing`. Omitted or null means every session. */
+  standing_session?: MilkingSession | null;
   contact?: string | null;
   started_on: string;
   ended_on?: string | null;
@@ -268,6 +310,7 @@ export function addDestination(db: Db, input: AddDestinationInput): DestinationR
     kind: input.kind,
     billable,
     standing: input.standing,
+    standing_session: assertStandingSession(input.standing, input.standing_session ?? null),
     contact: blank(input.contact),
     started_on: input.started_on,
     ended_on: endedOn,
@@ -279,11 +322,11 @@ export function addDestination(db: Db, input: AddDestinationInput): DestinationR
 
   db.prepare(
     `INSERT INTO registry_destinations
-       (id, name, kind, billable, standing, contact, started_on, ended_on, note,
-        recorded_by, recorded_at, person_id)
+       (id, name, kind, billable, standing, standing_session, contact, started_on, ended_on,
+        note, recorded_by, recorded_at, person_id)
      VALUES
-       (@id, @name, @kind, @billable, @standing, @contact, @started_on, @ended_on, @note,
-        @recorded_by, @recorded_at, @person_id)`,
+       (@id, @name, @kind, @billable, @standing, @standing_session, @contact, @started_on,
+        @ended_on, @note, @recorded_by, @recorded_at, @person_id)`,
   ).run({ ...row, billable: row.billable ? 1 : 0, standing: row.standing ? 1 : 0 });
 
   return row;
@@ -292,6 +335,8 @@ export function addDestination(db: Db, input: AddDestinationInput): DestinationR
 export interface UpdateDestinationInput {
   name?: string;
   standing?: boolean;
+  /** Left out: unchanged, or cleared when `standing` is turned off. */
+  standing_session?: MilkingSession | null;
   contact?: string | null;
   ended_on?: string | null;
   note?: string | null;
@@ -311,7 +356,8 @@ export interface UpdateDestinationInput {
  *
  * `standing` IS amendable, because it is the one flag that legitimately moves:
  * a household that starts coming daily in the flush becomes standing and goes
- * back afterwards.
+ * back afterwards. `standing_session` moves with it. Neither has a history, so a
+ * change also changes how many answers PAST sessions are counted as needing.
  */
 export function updateDestination(
   db: Db,
@@ -336,10 +382,19 @@ export function updateDestination(
     }
   }
 
+  const standing = patch.standing ?? existing.standing;
+  const session =
+    patch.standing_session !== undefined
+      ? patch.standing_session
+      : standing
+        ? existing.standing_session
+        : null;
+
   const row: DestinationRow = {
     ...existing,
     name,
-    standing: patch.standing ?? existing.standing,
+    standing,
+    standing_session: assertStandingSession(standing, session),
     contact: patch.contact === undefined ? existing.contact : blank(patch.contact),
     ended_on: endedOn,
     note: patch.note === undefined ? existing.note : blank(patch.note),
@@ -349,8 +404,9 @@ export function updateDestination(
 
   db.prepare(
     `UPDATE registry_destinations
-        SET name = @name, standing = @standing, contact = @contact, ended_on = @ended_on,
-            note = @note, recorded_by = @recorded_by, recorded_at = @recorded_at
+        SET name = @name, standing = @standing, standing_session = @standing_session,
+            contact = @contact, ended_on = @ended_on, note = @note,
+            recorded_by = @recorded_by, recorded_at = @recorded_at
       WHERE id = @id`,
   ).run({ ...row, billable: row.billable ? 1 : 0, standing: row.standing ? 1 : 0 });
 

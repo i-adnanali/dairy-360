@@ -20,6 +20,7 @@ import {
   activeOn,
   addDestination,
   destinationList,
+  expectedIn,
   getDestination,
   priceInForce,
   setPrice,
@@ -29,6 +30,7 @@ import {
   dispatchSheet,
   deleteDispatches,
   reconcile,
+  reconcileRange,
   saveDispatchSession,
   sessionProduction,
   previousSession,
@@ -36,6 +38,7 @@ import {
 } from './dispatch';
 import { balanceMinor, balances, recordPayment, statement } from './ledger';
 import { formatMinor } from './money';
+import { dayBoard } from './overview';
 import { applyRegistrySchema } from './schema';
 import { isRegistryError } from './errors';
 import type { Db } from './schema';
@@ -807,4 +810,152 @@ test('the interpretation travels WITH the numbers, as a field', () => {
   assert.match(r.interpretation, /NEGATIVE GAP IS NORMAL/);
   assert.match(r.interpretation, /unrecorded household/);
   assert.equal(r.gap_pct, null, 'no production means no denominator');
+});
+
+// ---------------------------------------------------------------------------
+// A buyer who comes to one session only
+// ---------------------------------------------------------------------------
+
+/** farm(), plus one household that is expected in the morning and never in the evening. */
+function morningFarm() {
+  const f = farm();
+  const imran = addDestination(f.db, {
+    name: 'Imran (mornings)', kind: 'household', standing: true, standing_session: 'morning',
+    started_on: '2026-01-01', recorded_by: 'adnan',
+  });
+  setPrice(f.db, {
+    destination_id: imran.id, effective_from: '2026-01-01',
+    price_minor: RS_9000_PER_40L, price_unit_litres: 40, recorded_by: 'adnan',
+  });
+  const regulars = [
+    { destination_id: f.dodhi.id, status: 'taken' as const, litres: 40 },
+    { destination_id: f.home.id, status: 'taken' as const, litres: 2 },
+  ];
+  return { ...f, imran, regulars };
+}
+
+test('expectedIn: every session, one session, or never', () => {
+  const both = { standing: true, standing_session: null };
+  const morning = { standing: true, standing_session: 'morning' as const };
+  const never = { standing: false, standing_session: null };
+  assert.deepEqual(
+    [both, morning, never].map((d) => [expectedIn(d, 'morning'), expectedIn(d, 'evening')]),
+    [[true, true], [true, false], [false, false]],
+  );
+});
+
+test('a morning-only buyer is required in the morning and only OFFERED in the evening', () => {
+  const { db, imran } = morningFarm();
+  const morning = dispatchSheet(db, { occurred_on: '2026-02-01', session: 'morning' });
+  const evening = dispatchSheet(db, { occurred_on: '2026-02-01', session: 'evening' });
+  const has = (rows: { destination_id: string }[]) => rows.some((r) => r.destination_id === imran.id);
+  assert.deepEqual([has(morning.standing), has(morning.occasional)], [true, false]);
+  assert.deepEqual([has(evening.standing), has(evening.occasional)], [false, true]);
+  assert.equal(evening.occasional.find((r) => r.destination_id === imran.id)!.standing, false);
+  db.close();
+});
+
+test('the save demands a morning-only buyer in the morning and not in the evening', () => {
+  const { db, regulars } = morningFarm();
+  assert.throws(
+    () => saveDispatchSession(db, {
+      occurred_on: '2026-02-01', session: 'morning', entries: regulars, provenance: PROV,
+    }),
+    (e: unknown) =>
+      isRegistryError(e) && e.code === 'untouched_standing_destination' &&
+      /Imran \(mornings\) is expected on the morning sheet/.test(e.message),
+  );
+  const evening = saveDispatchSession(db, {
+    occurred_on: '2026-02-01', session: 'evening', entries: regulars, provenance: PROV,
+  });
+  assert.equal(evening.written, 2);
+  db.close();
+});
+
+test('a one-off evening sale to a morning-only buyer is saved and billed', () => {
+  const { db, imran, regulars } = morningFarm();
+  saveDispatchSession(db, {
+    occurred_on: '2026-02-01', session: 'evening',
+    entries: [...regulars, { destination_id: imran.id, status: 'taken', litres: 4 }],
+    provenance: PROV,
+  });
+  assert.equal(balances(db).find((b) => b.destination_id === imran.id)!.balance_minor, 90_000);
+  db.close();
+});
+
+test('the evening with only one-session morning buyers can still save an occasional sale', () => {
+  const db = new Database(':memory:');
+  applyRegistrySchema(db);
+  const imran = addDestination(db, {
+    name: 'Imran', kind: 'household', billable: false, standing: true, standing_session: 'morning',
+    started_on: '2026-01-01', recorded_by: 'adnan',
+  });
+  assert.equal(dispatchSheet(db, { occurred_on: '2026-02-01', session: 'evening' }).standing.length, 0);
+  const saved = saveDispatchSession(db, {
+    occurred_on: '2026-02-01', session: 'evening',
+    entries: [{ destination_id: imran.id, status: 'taken', litres: 1 }], provenance: PROV,
+  });
+  assert.equal(saved.written, 1);
+  db.close();
+});
+
+test('a session needs a buyer who is expected, and has to be a real session', () => {
+  const { db, ali } = farm();
+  const add = (standing: boolean, session: unknown) => () =>
+    addDestination(db, {
+      name: 'X', kind: 'household', standing, standing_session: session as never,
+      started_on: '2026-01-01', recorded_by: 'adnan',
+    });
+  assert.equal(code(add(false, 'morning')), 'invalid_payload');
+  assert.equal(code(add(true, 'noon')), 'invalid_payload');
+  assert.equal(
+    code(() => updateDestination(db, ali.id, { standing_session: 'evening', recorded_by: 'adnan' })),
+    'invalid_payload',
+    'ali is only there when he comes, so a session alone is not enough',
+  );
+  db.close();
+});
+
+test('the sheet setting can be changed, and turning it off clears the session', () => {
+  const { db, ali } = farm();
+  assert.equal(ali.standing_session, null, 'omitted means no single session');
+  const evening = updateDestination(db, ali.id, {
+    standing: true, standing_session: 'evening', recorded_by: 'adnan',
+  });
+  assert.deepEqual([evening.standing, evening.standing_session], [true, 'evening']);
+  const renamed = updateDestination(db, ali.id, { name: 'Ali', recorded_by: 'adnan' });
+  assert.equal(renamed.standing_session, 'evening', 'an unrelated edit leaves it alone');
+  const off = updateDestination(db, ali.id, { standing: false, recorded_by: 'adnan' });
+  assert.deepEqual([off.standing, off.standing_session], [false, null]);
+  assert.deepEqual(getDestination(db, ali.id), off);
+  db.close();
+});
+
+test('reconciliation expects a morning-only buyer in mornings, and a one-off fills no gap', () => {
+  const { db, dodhi, home: house, imran, regulars } = morningFarm();
+  saveDispatchSession(db, {
+    occurred_on: '2026-02-01', session: 'morning',
+    entries: [...regulars, { destination_id: imran.id, status: 'none' }], provenance: PROV,
+  });
+  saveDispatchSession(db, {
+    occurred_on: '2026-02-01', session: 'evening',
+    entries: [...regulars, { destination_id: imran.id, status: 'taken', litres: 1 }], provenance: PROV,
+  });
+  const read = () => reconcileRange(db, '2026-02-01', '2026-02-01');
+  assert.deepEqual([read().sessions, read().complete_sessions], [2, 2]);
+  // Take the house off the evening: imran's one-off must not stand in for it.
+  db.prepare(`DELETE FROM registry_dispatches WHERE destination_id = ? AND session = 'evening'`).run(house.id);
+  assert.deepEqual(read().incomplete, [
+    { occurred_on: '2026-02-01', session: 'evening', expected_standing: 2, recorded_standing: 1 },
+  ]);
+  assert.ok(dodhi);
+  db.close();
+});
+
+test('the day board expects a morning-only buyer in the morning tile only', () => {
+  const { db } = morningFarm();
+  assert.deepEqual(dayBoard(db, '2026-02-01').dispatch.map((d) => [d.session, d.expected]), [
+    ['morning', 3], ['evening', 2],
+  ]);
+  db.close();
 });

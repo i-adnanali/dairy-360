@@ -17,7 +17,8 @@
 //      unweighed milking. Here the litres IS the transaction, so an unmeasured
 //      dispatch is not a thing that happens.
 //   2. The roster is SPLIT. Standing destinations (the dodhi, home) must be
-//      accounted for in every session and block the save when untouched;
+//      accounted for in every session they are expected in (both, or the one
+//      `standing_session` names) and block the save when untouched;
 //      occasional ones (the households, who take surplus) are not rows until
 //      they took something. See §4.1a -- and note the cost, which is real:
 //      an occasional sale nobody records leaves no hole here to find. The
@@ -31,7 +32,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { RegistryError } from './errors';
-import { activeOn, getDestination, priceInForce } from './destinations';
+import { activeOn, allDestinations, expectedIn, getDestination, priceInForce } from './destinations';
 import { lactationCovering } from './milking';
 import { amountMinor } from './money';
 import type { Db } from './schema';
@@ -244,22 +245,18 @@ export function saveDispatchSession(
   const recordedAt = new Date().toISOString();
 
   const run = db.transaction((): SaveDispatchSessionResult => {
-    // Every standing destination active on this date has to have an answer.
-    const standing = (
-      db.prepare(`SELECT * FROM registry_destinations WHERE standing = 1`).all() as {
-        id: string;
-        name: string;
-        started_on: string;
-        ended_on: string | null;
-      }[]
-    ).filter((d) => activeOn(d as unknown as DestinationRow, input.occurred_on));
+    // Everyone expected in this session on this date has to have an answer.
+    const standing = allDestinations(db).filter(
+      (d) => expectedIn(d, input.session) && activeOn(d, input.occurred_on),
+    );
 
     const missing = standing.filter((d) => !seen.has(d.id));
     if (missing.length > 0) {
       refuse(
         'untouched_standing_destination',
-        `${missing.map((d) => d.name).join(', ')} ${missing.length === 1 ? 'is' : 'are'} on ` +
-          `every sheet and ${missing.length === 1 ? 'has' : 'have'} no answer for this session. ` +
+        `${missing.map((d) => d.name).join(', ')} ${missing.length === 1 ? 'is' : 'are'} ` +
+          `expected on the ${input.session} sheet and ${missing.length === 1 ? 'has' : 'have'} ` +
+          `no answer. ` +
           `If nothing was taken, say so -- that is a real answer and an omission is not.`,
         'entries',
       );
@@ -440,6 +437,7 @@ export interface SheetRow {
   name: string;
   kind: DestinationRow['kind'];
   billable: boolean;
+  /** Expected in THIS session, so a morning-only buyer is false in the evening. */
   standing: boolean;
   /** This destination's row for THIS session, when one has been saved. */
   existing: DispatchRow | null;
@@ -555,14 +553,7 @@ export function dispatchSheet(
 
   const prev = previousSession(opts.occurred_on, opts.session);
 
-  const destinations = (
-    db.prepare(`SELECT * FROM registry_destinations ORDER BY name, id`).all() as (Omit<
-      DestinationRow,
-      'billable' | 'standing'
-    > & { billable: number; standing: number })[]
-  )
-    .map((d) => ({ ...d, billable: d.billable === 1, standing: d.standing === 1 }))
-    .filter((d) => activeOn(d, opts.occurred_on));
+  const destinations = allDestinations(db).filter((d) => activeOn(d, opts.occurred_on));
 
   const prices = db
     .prepare(`SELECT * FROM registry_destination_prices ORDER BY destination_id, effective_from`)
@@ -596,7 +587,7 @@ export function dispatchSheet(
       name: d.name,
       kind: d.kind,
       billable: d.billable,
-      standing: d.standing,
+      standing: expectedIn(d, opts.session),
       existing,
       previous,
       price: d.billable ? priceInForce(pricesBy.get(d.id) ?? [], opts.occurred_on) : null,
@@ -654,7 +645,7 @@ export interface OffSchedule {
 export interface SessionCompleteness {
   occurred_on: string;
   session: MilkingSession;
-  /** Standing destinations active that day -- who MUST have a row. */
+  /** Destinations expected in this session that day -- who MUST have a row. */
   expected_standing: number;
   recorded_standing: number;
 }
@@ -785,13 +776,17 @@ export function reconcile(
       row = {
         occurred_on: d.occurred_on,
         session: d.session,
-        expected_standing: destinations.filter((x) => x.standing && activeOn(x, d.occurred_on))
-          .length,
+        expected_standing: destinations.filter(
+          (x) => expectedIn(x, d.session) && activeOn(x, d.occurred_on),
+        ).length,
         recorded_standing: 0,
       };
       sessions.set(key, row);
     }
-    if (byId.get(d.destination_id)?.standing === true) row.recorded_standing++;
+    // A one-off sale in the other session is not an answer anybody was owed, so
+    // it must not make up for one that is missing.
+    const destination = byId.get(d.destination_id);
+    if (destination && expectedIn(destination, d.session)) row.recorded_standing++;
   }
   const sessionRows = [...sessions.values()].sort((a, b) =>
     a.occurred_on === b.occurred_on
@@ -899,12 +894,7 @@ export function reconcileRange(db: Db, from: string, to: string): Reconciliation
   const dispatches = db
     .prepare(`SELECT * FROM registry_dispatches WHERE occurred_on BETWEEN ? AND ?`)
     .all(from, to) as DispatchRow[];
-  const destinations = (
-    db.prepare(`SELECT * FROM registry_destinations`).all() as (Omit<
-      DestinationRow,
-      'billable' | 'standing'
-    > & { billable: number; standing: number })[]
-  ).map((d) => ({ ...d, billable: d.billable === 1, standing: d.standing === 1 }));
+  const destinations = allDestinations(db);
   const prices = db
     .prepare(`SELECT * FROM registry_destination_prices`)
     .all() as DestinationPriceRow[];

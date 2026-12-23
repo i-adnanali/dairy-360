@@ -270,6 +270,17 @@ function optBool(b: Body, key: string): boolean | undefined {
   return v;
 }
 
+/** Absent, null, or a session. A blank or a wrong word is refused, never read as "both". */
+function optStandingSession(b: Body): 'morning' | 'evening' | null | undefined {
+  const v = b.standing_session;
+  if (v === undefined || v === null || v === 'morning' || v === 'evening') return v;
+  throw new RegistryError(
+    'invalid_payload',
+    `standing_session must be morning | evening, or null for both, got ${JSON.stringify(v)}`,
+    'standing_session',
+  );
+}
+
 function sessionOf(v: unknown): 'morning' | 'evening' {
   if (v !== 'morning' && v !== 'evening') {
     throw new RegistryError(
@@ -918,6 +929,7 @@ export function registryRouter(db: Db): express.Router {
           // the farm works rather than a fact about the buyer.
           billable: optBool(b, 'billable'),
           standing: requireBool(b, 'standing'),
+          standing_session: optStandingSession(b),
           contact: str(b, 'contact'),
           started_on: requireStr(b, 'started_on'),
           ended_on: str(b, 'ended_on'),
@@ -950,6 +962,7 @@ export function registryRouter(db: Db): express.Router {
         updateDestination(db, req.params.id, {
           name: str(b, 'name') ?? undefined,
           standing: optBool(b, 'standing'),
+          standing_session: optStandingSession(b),
           contact: b.contact === undefined ? undefined : str(b, 'contact'),
           ended_on: b.ended_on === undefined ? undefined : str(b, 'ended_on'),
           note: b.note === undefined ? undefined : str(b, 'note'),

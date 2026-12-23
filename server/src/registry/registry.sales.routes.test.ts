@@ -330,3 +330,23 @@ test('a session can be deleted and re-entered on the right date', async () => {
   });
   assert.equal(again.status, 201);
 });
+
+test('a one-session buyer round-trips over HTTP, and a wrong session is a readable 400', async () => {
+  const ctx = await serve(freshDb());
+  const base = { name: 'Imran', kind: 'household', started_on: '2026-01-01', recorded_by: 'adnan' };
+  const made = await post(ctx, '/destinations', { ...base, standing: true, standing_session: 'morning' });
+  assert.equal(made.status, 201);
+  const { id, standing_session } = made.body as { id: string; standing_session: string };
+  assert.equal(standing_session, 'morning');
+
+  const both = await post(ctx, `/destinations/${id}`, {
+    standing: true, standing_session: null, recorded_by: 'adnan',
+  });
+  assert.equal((both.body as { standing_session: unknown }).standing_session, null);
+
+  for (const bad of ['noon', '', 7]) {
+    const r = await post(ctx, '/destinations', { ...base, standing: true, standing_session: bad });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.match(JSON.stringify(r.body), /standing_session/);
+  }
+});

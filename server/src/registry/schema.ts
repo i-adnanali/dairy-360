@@ -1677,6 +1677,18 @@ ALTER TABLE registry_pay_benefits ADD COLUMN except_month INTEGER
   );
 `;
 
+// Migration 16: a destination expected in ONE session. NULL means both, so every
+// existing row keeps its meaning and no table is rebuilt. Only a standing
+// destination can name one: an occasional destination is expected in neither. See
+// docs/records/REGISTRY_SALES.md §4.1a, which first refused this column, and why it changed.
+const MIGRATION_16_ONE_SESSION = `
+ALTER TABLE registry_destinations ADD COLUMN standing_session TEXT
+  CONSTRAINT one_session_needs_standing CHECK (
+    standing_session IS NULL
+    OR (standing_session IN ('morning','evening') AND standing = 1)
+  );
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_1_REGISTRY) },
   { up: (db) => db.exec(MIGRATION_2_ESTIMATED_JAN_FIRST), rebuildsTables: true },
@@ -1716,6 +1728,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_14_YEARLY_BENEFITS), rebuildsTables: true },
   // Two ADD COLUMNs. No table is rebuilt, so no `rebuildsTables`.
   { up: (db) => db.exec(MIGRATION_15_EXCEPT_MONTH) },
+  // One ADD COLUMN. No table is rebuilt, so no `rebuildsTables`.
+  { up: (db) => db.exec(MIGRATION_16_ONE_SESSION) },
 ];
 
 /** The version a fully-migrated database reports. */

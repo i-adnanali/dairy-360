@@ -14,7 +14,7 @@ import type {
   DestinationRow,
 } from "./types";
 import { lactationCovering } from "./milking";
-import { activeOn } from "./destinations";
+import { activeOn, expectedIn } from "./destinations";
 import { farmToday, FARM_TZ } from "./time";
 import { invalid, pageRows, scalar } from "./pagination";
 
@@ -204,7 +204,7 @@ export function calculate(
           ? 0
           : null;
       const standing = data.destinations.filter(
-        (d) => d.standing && activeOn(d, on),
+        (d) => expectedIn(d, s) && activeOn(d, on),
       );
       const answered = new Set(out.map((d) => d.destination_id));
       const dispatchRecorded = standing.filter((d) =>
