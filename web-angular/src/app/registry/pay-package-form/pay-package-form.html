@@ -1,0 +1,155 @@
+<form data-page-layout="entry"
+  [appWriteLock]="state"
+  class="space-y-5 rounded-xl border border-line bg-surface-raised p-4"
+  (submit)="submit($event)"
+  data-role="package-form"
+  novalidate
+>
+  <div class="space-y-1">
+    <h3 appSectionHeading>{{ heading() }}</h3>
+    <p appHelp data-role="package-help">
+      @if (correcting()) {
+        This fixes a package that was typed wrong. If the agreement itself changed, cancel and use "Change from a date", so the old one stays on record. Wages already saved do not change.
+      } @else if (startFrom()) {
+        This starts as a copy of the package in force. Edit what is changing. The old package stays on record for earlier months.
+      } @else {
+        What was agreed, in cash and in kind. This does not record a payment.
+      }
+    </p>
+  </div>
+
+  <div class="flex flex-wrap gap-4">
+    <label class="space-y-1">
+      <span class="block text-sm font-medium text-content-heading">Pay for each {{ period() }} (Rs)</span>
+      <span class="input-group"><input
+        name="cash_minor"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        [value]="cash()"
+        (input)="cash.set($any($event.target).value)"
+        appInput
+        density="comfortable"
+        class="w-36 text-right font-mono tabular-nums"
+      /><span class="input-unit" aria-hidden="true">Rs</span></span>
+      @if (state.fieldError('cash_minor'); as msg) {
+        <span appErrorText size="xs" tone="soft" class="block">{{ msg }}</span>
+      }
+    </label>
+    <label class="space-y-1">
+      <span class="block text-sm font-medium text-content-heading">Starts on</span>
+      <input
+        name="effective_from"
+        type="date"
+        [value]="from()"
+        (input)="from.set($any($event.target).value)"
+        appInput
+        density="comfortable"
+      />
+      @if (state.fieldError('effective_from'); as msg) {
+        <span appErrorText size="xs" tone="soft" class="block" data-role="error-effective-from">{{ msg }}</span>
+      }
+    </label>
+  </div>
+  @if (period() === 'month') {
+    <p appHelp>Use the first of a month. Payroll goes by the package in force on the first day it covers.</p>
+  }
+
+  <fieldset class="space-y-3">
+    <legend appSubHeading>Also given</legend>
+    @for (l of lines(); track $index) {
+      <div
+        class="space-y-2 rounded-lg border border-line-subtle p-3"
+        role="group"
+        [attr.aria-label]="items[l.item].label"
+        [attr.data-line]="$index"
+      >
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-sm font-medium text-content-primary">{{ items[l.item].label }}</span>
+          <button
+            type="button"
+            class="text-xs text-content-muted underline"
+            data-role="remove-line"
+            [attr.aria-label]="'Remove ' + items[l.item].label.toLowerCase()"
+            (click)="remove($index)"
+          >Remove</button>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          @if (l.item === 'other') {
+            <label class="w-full space-y-1">
+              <span class="block text-xs text-content-muted">What it is</span>
+              <input name="details" [value]="l.details" (input)="edit($index, { details: $any($event.target).value })"
+                appInput density="comfortable" class="w-full" placeholder="medical care" />
+            </label>
+          }
+          @if (l.item !== 'accommodation') {
+            <label class="space-y-1">
+              <span class="block text-xs text-content-muted">Amount{{ l.item === 'other' ? ' (optional)' : '' }}</span>
+              <input name="quantity" type="text" inputmode="decimal" autocomplete="off" [value]="l.quantity"
+                (input)="edit($index, { quantity: $any($event.target).value })"
+                appInput density="comfortable" class="w-20 text-right font-mono tabular-nums" />
+            </label>
+            @if (l.item === 'other' && !l.quantity.trim()) {
+              <!-- Most "other" lines are words only, so unit and frequency wait for an amount. -->
+            } @else if (l.item === 'milk') {
+              <span class="self-end pb-2 text-sm text-content-secondary">litres</span>
+            } @else {
+              <label class="space-y-1">
+                <span class="block text-xs text-content-muted">Unit</span>
+                <input name="unit" [value]="l.unit" (input)="edit($index, { unit: $any($event.target).value })"
+                  appInput density="comfortable" class="w-24" placeholder="kg" />
+              </label>
+            }
+            @if (l.item !== 'other' || l.quantity.trim()) {
+            <label class="space-y-1">
+              <span class="block text-xs text-content-muted">How often</span>
+              <select name="period" [value]="l.period" (change)="edit($index, { period: $any($event.target).value })"
+                appInput density="comfortable">
+                <option value="day" [selected]="l.period === 'day'">every day</option>
+                <option value="month" [selected]="l.period === 'month'">every month</option>
+              </select>
+            </label>
+            }
+          }
+          @if (l.item !== 'other' && l.item !== 'wheat') {
+            <label class="min-w-48 flex-1 space-y-1">
+              <span class="block text-xs text-content-muted">Details (optional)</span>
+              <input name="details" [value]="l.details" (input)="edit($index, { details: $any($event.target).value })"
+                appInput density="comfortable" class="w-full" [attr.placeholder]="l.item === 'milk' ? 'morning' : null" />
+            </label>
+          }
+        </div>
+      </div>
+    }
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-sm text-content-secondary">Add</span>
+      @for (item of addable(); track item) {
+        <button type="button" appButton variant="secondary" [attr.data-role]="'add-' + item" (click)="add(item)">{{ items[item].label }}</button>
+      }
+    </div>
+    <p appHelp>These are listed, never priced. For something that changes in one month, such as extra wheat at harvest, add Other and say so in words.</p>
+  </fieldset>
+
+  <label class="block space-y-1">
+    <span appSubHeading>Note <span class="text-content-subtle">(optional)</span></span>
+    <input name="note" [value]="note()" (input)="note.set($any($event.target).value)" appInput density="comfortable" class="w-full" />
+  </label>
+
+  @if (state.formError(['cash_minor', 'effective_from']); as msg) {
+    <p appErrorPanel data-role="package-error">{{ msg }}</p>
+  }
+  @if (missing(); as msg) {
+    <p appHelp id="package-missing" data-role="package-missing">{{ msg }}</p>
+  }
+  <div class="flex flex-wrap gap-2">
+    @if (session.ready()) {
+      <button type="submit" appButton [busy]="state.submitting()"
+        [appButtonDisabled]="missing() !== null && !state.uncertain()" reason="package-missing">
+        {{ correcting() ? 'Save correction' : 'Save package' }}
+      </button>
+    } @else {
+      <app-session-required what="a pay package" />
+    }
+    <button type="button" appButton variant="secondary" data-role="cancel-package" (click)="cancel()">Cancel</button>
+  </div>
+</form>

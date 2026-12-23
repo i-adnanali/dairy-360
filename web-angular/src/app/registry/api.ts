@@ -611,6 +611,20 @@ export class RegistryApi {
     )));
   }
 
+  /**
+   * Rewrite a package that was typed wrong. The lines are replaced as a whole.
+   * An agreement that CHANGED is setTerm with a later date, which keeps the old one.
+   */
+  correctTerm(
+    termId: string,
+    body: Parameters<RegistryApi['setTerm']>[1],
+    idempotencyKey: string,
+  ): Promise<PayTermWithBenefits> {
+    return unwrap(firstValueFrom(this.http.post<PayTermWithBenefits>(
+      `${BASE}/terms/${termId}/correct`, body, RegistryApi.keyed(idempotencyKey),
+    )));
+  }
+
   saveRun(body: Record<string, unknown>, idempotencyKey: string): Promise<{
     from_on: string; to_on: string; written: number; updated: number; total_minor: number;
   }> {

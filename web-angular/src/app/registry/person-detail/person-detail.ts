@@ -1,5 +1,6 @@
 import { subjectTitle } from '../page-title';
-import { dayText, monthText, periodText, stintText } from '../labour-format';
+import { benefitLabel, dayText, monthText, periodText, stintText } from '../labour-format';
+import { PayPackageForm } from '../pay-package-form/pay-package-form';
 import { feedLabel } from '../feed-format';
 import { DestroyRef } from '@angular/core';
 import { writerDraft } from "../writer-draft";
@@ -56,7 +57,7 @@ import { SessionRequired } from "../session-required/session-required";
 import { WriteLog } from "../after-write";
 import { formatMinor, formatPeriodRate, rupeesToMinor, signedRupeesToMinor } from "../money";
 import { farmToday } from "../today";
-import type { Engagement, PaymentMethod, PayBenefit, WageStatement } from "../types";
+import type { Engagement, PaymentMethod, PayTermWithBenefits, WageStatement } from "../types";
 import { Card } from "../../ui/surface";
 import { ErrorPanel } from "../../ui/surface";
 import { ErrorText } from "../../ui/surface";
@@ -81,6 +82,7 @@ import { Button } from "../../ui/button";
     HelpText,
     IdentifierInput,
     PageHeading,
+    PayPackageForm,
     RouterLink,
     SectionHeading,
     SessionRequired,
@@ -163,7 +165,9 @@ export class PersonDetail {
   }
   constructor() {
     subjectTitle(() => this.statement()?.name ?? null);
-    if (inject(ActivatedRoute).snapshot.fragment === 'person-payment') this.openPayment();
+    const fragment = inject(ActivatedRoute).snapshot.fragment;
+    if (fragment === 'person-payment') this.openPayment();
+    this.packageWanted = fragment === 'pay-package';
     inject(DestroyRef).onDestroy(() => ++this.loadSequence);
     this.closeDraft = writerDraft({
       name: 'Close engagement',
@@ -198,6 +202,7 @@ export class PersonDetail {
     if (this.loadedId !== id) {
       this.statement.set(null);
       this.closing.set(null);
+      this.packaging.set(null);
     }
     this.loadedId = null;
     this.loadError.set(null);
@@ -206,6 +211,7 @@ export class PersonDetail {
       if (sequence !== this.loadSequence || id !== this.id()) return;
       this.loadedId = id;
       this.statement.set(statement);
+      if (statement) this.openWantedPackage(statement);
     } catch (e) {
       if (sequence !== this.loadSequence || id !== this.id()) return;
       this.statement.set(null);
@@ -230,15 +236,69 @@ export class PersonDetail {
   /** The package as prose. Never totalled -- see the module comment. */
   protected packageLabel(e: Engagement): string {
     const pkg = this.statement()?.packages.find((p) => p.engagement_id === e.id)?.current;
-    if (!pkg || pkg.term === null) return 'No package agreed yet.';
+    if (!pkg || pkg.term === null) {
+      return this.otherTerms(e).length > 0 ? 'No package in force today.' : 'No package agreed yet.';
+    }
     const parts = [formatPeriodRate(pkg.term.cash_minor, pkg.term.cash_period)];
-    for (const b of pkg.benefits) parts.push(this.benefitLabel(b));
+    for (const b of pkg.benefits) parts.push(benefitLabel(b));
     return parts.join(' · ');
   }
 
-  private benefitLabel(b: PayBenefit): string {
-    if (b.quantity === null) return b.kind === 'other' ? (b.note ?? 'other') : b.kind;
-    return `${b.quantity} ${b.unit} ${b.kind} / ${b.period}`;
+  // -------------------------------------------------------------------------
+  // The package form. Like the payment form it opens on demand, and the rest of
+  // the page steps aside while it is open.
+  // -------------------------------------------------------------------------
+
+  protected readonly packaging = signal<{
+    engagement: Engagement;
+    correcting: PayTermWithBenefits | null;
+    startFrom: PayTermWithBenefits | null;
+  } | null>(null);
+  /** Set by the #pay-package link; acted on once, when the statement arrives. */
+  private packageWanted = false;
+
+  private packageOf(e: Engagement) {
+    return this.statement()?.packages.find((p) => p.engagement_id === e.id) ?? null;
+  }
+
+  protected currentTerm(e: Engagement): PayTermWithBenefits | null {
+    const current = this.packageOf(e)?.current;
+    return current?.term ? { ...current.term, benefits: current.benefits } : null;
+  }
+
+  /** Packages not in force today: a raise already agreed, and the ones before this. */
+  protected otherTerms(e: Engagement): PayTermWithBenefits[] {
+    const current = this.currentTerm(e)?.id;
+    return (this.packageOf(e)?.terms ?? []).filter((t) => t.id !== current);
+  }
+
+  protected termLabel(t: PayTermWithBenefits): string {
+    return [formatPeriodRate(t.cash_minor, t.cash_period), ...t.benefits.map(benefitLabel)].join(' · ');
+  }
+
+  protected takenDates(e: Engagement): string[] {
+    return (this.packageOf(e)?.terms ?? []).map((t) => t.effective_from);
+  }
+
+  protected openPackage(
+    engagement: Engagement,
+    how: { correcting?: PayTermWithBenefits | null; startFrom?: PayTermWithBenefits | null } = {},
+  ): void {
+    this.packaging.set({ engagement, correcting: how.correcting ?? null, startFrom: how.startFrom ?? null });
+  }
+
+  protected async packageSaved(): Promise<void> {
+    this.packaging.set(null);
+    await this.load(this.id());
+  }
+
+  private openWantedPackage(s: WageStatement): void {
+    if (!this.packageWanted) return;
+    this.packageWanted = false;
+    const bare = s.engagements
+      .filter((e) => e.ended_on === null && !this.currentTerm(e) && this.otherTerms(e).length === 0)
+      .sort((a, b) => b.started_on.localeCompare(a.started_on))[0];
+    if (bare) this.openPackage(bare);
   }
 
   protected async openClose(e: Engagement): Promise<void> {

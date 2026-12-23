@@ -1,5 +1,6 @@
 import { Identifiers } from "../identifiers";
-import { dayText, periodText } from "../labour-format";
+import { benefitLabel, dayText, periodText } from "../labour-format";
+import { RouterLink } from "@angular/router";
 import { ElementRef } from '@angular/core';
 import { Pagination } from "../../ui/pagination/pagination";
 import { ScrollRegion } from "../../ui/scroll-region";
@@ -92,6 +93,7 @@ interface DihariDraft {
     FieldLabel,
     Pagination,
     ScrollRegion,
+    RouterLink,
     RowDivider,
     WriteLock,
     SummaryBar,
@@ -268,15 +270,10 @@ export class PayrollRunScreen {
 
   /** The in-kind lines, as prose. Never totalled -- see §4.5. */
   protected packageLines(row: PayrollRunRow): string[] {
+    // The milk AMOUNT has its own line beside what was taken; only its detail is added here.
     return row.benefits
-      .filter((b) => b.kind !== 'milk')
-      .map((b) =>
-        b.quantity === null
-          ? b.kind === 'other'
-            ? (b.note ?? 'other')
-            : b.kind
-          : `${b.quantity} ${b.unit} ${b.kind} / ${b.period}`,
-      );
+      .filter((b) => b.kind !== 'milk' || b.note)
+      .map((b) => (b.kind === 'milk' ? `milk: ${b.note}` : benefitLabel(b)));
   }
 
   protected differs(expected: number | null, taken: number): boolean {

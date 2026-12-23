@@ -116,7 +116,7 @@
               >
                 <option value="">Choose…</option>
                 @for (p of matchingPeople(list); track p.person_id) {
-                  <option [value]="p.person_id">{{ p.identifier }}{{ p.name ? " · " + p.name : "" }}</option>
+                  <option [value]="p.person_id" [selected]="p.person_id === engagePerson()">{{ p.identifier }}{{ p.name ? " · " + p.name : "" }}</option>
                 }
               </select>
             </label>

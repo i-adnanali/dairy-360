@@ -24,6 +24,14 @@ Excess taken is not automatically charged as a buyer sale. Any agreed wage adjus
 
 ## Workflows and persistence
 
+A pay package is entered on the person's page (`/labour/people/:id`), on the stint it belongs to. Opening a stint goes straight to it, and a payroll row with no package links to it. There are three actions:
+
+- **Add pay package** records the first agreement. It starts on the first of the month, because a payroll run uses the package in force on its first day.
+- **Change from a date** records a new agreement, such as a raise. The form starts as a copy of the package in force, and the old one stays on record.
+- **Correct a mistake** rewrites the same agreement (`POST /terms/:id/correct`). Saved wages do not change.
+
+Pay is monthly for a salaried stint and daily for a dihari. Zero pay is accepted. Wheat and flour share the stored kind `flour`; the note `wheat` tells them apart, so one package lists one or the other. An arrangement for a single month, such as extra wheat at harvest, is an `other` line in words: Payroll shows it but does not calculate it.
+
 People lists prioritize identity, engagement and balance; person detail makes payment actions available before lengthy history. Payroll recording and payment are clearly separate actions. Session forms retain drafts and hidden-page validation, and refusals retain values.
 
 Migrations 6–7 introduced the labour tables and staff-destination link. Older mutable wage/payment records do not have Feed/Health-style immutable revision history. Corrections/removals and process-local retry handling retain their existing domain boundaries. Source/witness fields are not identical on wage periods and payments; do not invent missing provenance columns.

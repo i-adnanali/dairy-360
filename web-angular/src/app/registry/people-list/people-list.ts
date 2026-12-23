@@ -39,7 +39,7 @@ import { IdentifierLink, RowLink } from "../../ui/navigation";
 // concrete to disagree with.
 
 import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ChipGroup } from "../chip-group/chip-group";
 import { Cell } from "../../ui/cell";
@@ -138,6 +138,7 @@ export class PeopleList {
   protected engageDraft!: ReturnType<typeof writerDraft>;
   protected readonly paging = pagedList<WageBalanceRow>('people');
   private readonly api = inject(RegistryApi);
+  private readonly router = inject(Router);
   protected readonly session = inject(Session);
   private readonly writeLog = inject(WriteLog);
 
@@ -277,12 +278,13 @@ export class PeopleList {
     if (result) {
       this.writeLog.announce(
         `${who}: ${this.engageKind() === 'daily' ? 'dihari' : 'salaried'} stint from ` +
-          `${this.engageFrom()} — record the package next`,
+          `${this.engageFrom()} — add the pay package next`,
       );
       this.engageRole.set('');
       this.engageDraft.accept();
       this.panel.set('none');
-      await this.load();
+      // A stint with no package blocks the whole payroll run, so go straight on to it.
+      await this.router.navigate(['/labour/people', personId], { fragment: 'pay-package' });
     }
   }
 }

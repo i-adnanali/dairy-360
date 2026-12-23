@@ -2,6 +2,7 @@
 // "1–15 Nov 2026". Labour printed every one as ISO ("2026-10-01 → 2026-10-31").
 
 import { readableParts } from './precision-display';
+import type { PayBenefit } from './types';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -49,4 +50,22 @@ export function personLabel(p: { identifier: string; name?: string | null }): { 
   const name = p.name?.trim();
   if (!name) return { name: p.identifier, id: null };
   return { name, id: name.toLocaleLowerCase() === p.identifier.toLocaleLowerCase() ? null : p.identifier };
+}
+
+/**
+ * Wheat and flour share one stored kind: the farm named them as one thing, "flour
+ * or wheat". This note is what tells them apart, so nobody given wheat reads flour.
+ */
+export const WHEAT_NOTE = 'wheat';
+
+export function isWheat(b: Pick<PayBenefit, 'kind' | 'note'>): boolean {
+  return b.kind === 'flour' && b.note?.trim().toLowerCase() === WHEAT_NOTE;
+}
+
+/** One in-kind line as agreed: "1 L milk / day (morning)". Never a rupee value. */
+export function benefitLabel(b: PayBenefit): string {
+  const wheat = isWheat(b);
+  const name = b.kind === 'other' ? (b.note ?? 'other') : wheat ? 'wheat' : b.kind;
+  const amount = b.quantity === null ? name : `${b.quantity} ${b.unit} ${name} / ${b.period}`;
+  return b.note && b.kind !== 'other' && !wheat ? `${amount} (${b.note})` : amount;
 }

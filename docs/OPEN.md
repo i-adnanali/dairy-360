@@ -389,6 +389,13 @@ OPEN-069. Neither is authorized implementation work.
   a collapsed "This week" group. Build it only if real recording shows the list growing long
   enough to push urgent items down — [today-board.html](../web-angular/src/app/registry/today-board/today-board.html)
 
+<a id="open-070"></a>
+
+- **OPEN-070** — **No screen creates a staff milk destination.** The server accepts a destination
+  of kind `staff` linked to a person, but the Buyers form does not offer that kind. Until it does,
+  Payroll reports 0 L taken against a milk allowance —
+  [payroll.md](reference/registry/payroll.md#milk-allowances)
+
 ## Camera finding carried forward
 
 <a id="camera-fu-5"></a>

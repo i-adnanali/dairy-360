@@ -99,8 +99,8 @@
                           @if (row.term) {
                             agreed {{ rate(row) }}
                           } @else {
-                            <span class="text-danger-soft"
-                              >no package agreed — record one first</span
+                            <a class="text-danger-soft underline" [routerLink]="['/labour/people', row.person.id]" fragment="pay-package"
+                              >no package agreed — add it</a
                             >
                           }
                         </span>

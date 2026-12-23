@@ -12,6 +12,7 @@ import { DispatchSheetScreen } from "./dispatch-sheet/dispatch-sheet";
 import { PayrollRunScreen } from "./payroll-run/payroll-run";
 import { PeopleList } from "./people-list/people-list";
 import { PersonDetail } from "./person-detail/person-detail";
+import { PayPackageForm } from "./pay-package-form/pay-package-form";
 import { DestinationsList } from "./destinations-list/destinations-list";
 import { DestinationDetail } from "./destination-detail/destination-detail";
 
@@ -29,6 +30,7 @@ const matrix: [string, Type<any>, string, string, Record<string, unknown>][] = [
   ['engagement', PeopleList, 'engageRole', 'Worker', {}],
   ['person payment', PersonDetail, 'note', 'Payment draft', { id: 'person-fixture' }],
   ['close engagement', PersonDetail, 'endReason', 'Closing draft', { id: 'person-fixture' }],
+  ['pay package', PayPackageForm, 'cash', '30000', { engagement: { id: 'eng-fixture', kind: 'permanent' } }],
   ['destination', DestinationsList, 'name', 'Buyer draft', {}],
   ['price', DestinationsList, 'priceAmount', '7100', {}],
   ['buyer payment', DestinationDetail, 'note', 'Buyer payment draft', { id: 'buyer-fixture' }],

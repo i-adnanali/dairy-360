@@ -25,11 +25,13 @@
             {{ balanceLabel(s) }}
           </p>
           <p appHelp>{{ openStints(s) }} open employment {{ openStints(s) === 1 ? 'stint' : 'stints' }}</p>
+          @if (!packaging()) {
           <div class="flex flex-wrap gap-2 pt-3">
             <button type="button" appButton variant="secondary" data-role="show-payment"
               aria-controls="person-payment" [attr.aria-expanded]="paying()" (click)="openPayment()">Record payment or adjustment</button
             ><a appButton variant="secondary" routerLink="/labour/payroll" data-role="to-payroll">Payroll this month</a>
           </div>
+          }
         </header>
 
         @if (paying()) {
@@ -165,8 +167,19 @@
         </form>
         }
 
-        <!-- While a payment is being entered the rest of the statement steps aside. -->
-        @if (!paying()) {
+        @if (packaging(); as p) {
+          <app-pay-package-form
+            [engagement]="p.engagement"
+            [correcting]="p.correcting"
+            [startFrom]="p.startFrom"
+            [takenDates]="takenDates(p.engagement)"
+            (saved)="packageSaved()"
+            (cancelled)="packaging.set(null)"
+          />
+        }
+
+        <!-- While a payment or package is being entered the rest of the statement steps aside. -->
+        @if (!paying() && !packaging()) {
         <!-- Stints. Overlapping and multiple-open are LEGITIMATE and are
              rendered plainly -- the screen must not mark them as a problem. -->
         <section class="space-y-2" data-role="engagements">
@@ -210,6 +223,23 @@
                   >
                     {{ packageLabel(e) }}
                   </p>
+                  @if (currentTerm(e); as t) {
+                    <p appHelp size="xs" tone="subtle" class="mt-1">
+                      In force since {{ day(t.effective_from) }}@if (t.note) {<span> · {{ t.note }}</span>}
+                    </p>
+                    <div class="mt-2 flex flex-wrap gap-4 text-xs text-content-muted">
+                      <button type="button" class="underline" data-role="change-package" (click)="openPackage(e, { startFrom: t })">Change from a date</button>
+                      <button type="button" class="underline" data-role="correct-package" (click)="openPackage(e, { correcting: t })">Correct a mistake</button>
+                    </div>
+                  } @else {
+                    <button type="button" appButton variant="secondary" class="mt-2" data-role="add-package" (click)="openPackage(e)">Add pay package</button>
+                  }
+                  @for (t of otherTerms(e); track t.id) {
+                    <p class="mt-2 text-xs text-content-muted" [attr.data-term]="t.id">
+                      From {{ day(t.effective_from) }}: {{ termLabel(t) }}
+                      <button type="button" class="ml-2 underline" [attr.aria-label]="'Correct the package from ' + day(t.effective_from)" (click)="openPackage(e, { correcting: t })">Correct</button>
+                    </p>
+                  }
 
                   @if (e.ended_on === null) {
                     <button
