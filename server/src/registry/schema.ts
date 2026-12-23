@@ -1609,6 +1609,53 @@ BEGIN
 END;
 `;
 
+// Migration 14: a benefit given ONCE A YEAR, in a named month -- the grain a
+// farm gives at harvest. `period` gains 'year', and `month` (1-12) says when. It
+// is a column and not a word in the note because payroll has to know which run it
+// falls in. SQLite cannot alter a CHECK, so the table is rebuilt; the other
+// constraints are those of migration 6, verbatim. Every existing row is kept with
+// an empty month. Nothing references this table.
+const MIGRATION_14_YEARLY_BENEFITS = `
+CREATE TABLE registry_pay_benefits_new (
+  id       TEXT PRIMARY KEY,
+  term_id  TEXT NOT NULL REFERENCES registry_pay_terms(id),
+  kind     TEXT NOT NULL CHECK (
+             kind IN ('milk','flour','accommodation','other')
+           ),
+  quantity REAL,
+  unit     TEXT,
+  period   TEXT CHECK (period IS NULL OR period IN ('day','month','year')),
+  month    INTEGER,
+  note     TEXT,
+
+  CONSTRAINT quantity_is_positive
+    CHECK (quantity IS NULL OR quantity > 0),
+  CONSTRAINT a_quantity_has_a_unit
+    CHECK ((quantity IS NULL) = (unit IS NULL)),
+  CONSTRAINT a_quantity_has_a_period
+    CHECK (quantity IS NULL OR period IS NOT NULL),
+  CONSTRAINT other_says_what_it_is
+    CHECK (kind <> 'other' OR (note IS NOT NULL AND length(trim(note)) > 0)),
+  -- NEW. IS, not =, so a null period is compared rather than passed over.
+  CONSTRAINT a_year_names_its_month
+    CHECK ((period IS 'year') = (month IS NOT NULL)),
+  CONSTRAINT month_is_a_month
+    CHECK (month IS NULL OR (typeof(month) = 'integer' AND month BETWEEN 1 AND 12)),
+  -- NEW. Milk is compared with what was dispatched, per day or per month.
+  CONSTRAINT milk_is_never_yearly
+    CHECK (kind <> 'milk' OR period IS NOT 'year')
+);
+
+INSERT INTO registry_pay_benefits_new (id, term_id, kind, quantity, unit, period, month, note)
+  SELECT id, term_id, kind, quantity, unit, period, NULL, note
+    FROM registry_pay_benefits;
+
+DROP TABLE registry_pay_benefits;
+ALTER TABLE registry_pay_benefits_new RENAME TO registry_pay_benefits;
+
+CREATE INDEX idx_registry_pay_benefits_term ON registry_pay_benefits(term_id);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_1_REGISTRY) },
   { up: (db) => db.exec(MIGRATION_2_ESTIMATED_JAN_FIRST), rebuildsTables: true },
@@ -1644,6 +1691,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // Drops and recreates one trigger to widen override_check_is_known to nine
   // names. No table is touched, so no `rebuildsTables`.
   { up: (db) => db.exec(MIGRATION_13_CALVING_OVERRIDES) },
+  // Rebuilds registry_pay_benefits to widen the `period` CHECK and add `month`.
+  { up: (db) => db.exec(MIGRATION_14_YEARLY_BENEFITS), rebuildsTables: true },
 ];
 
 /** The version a fully-migrated database reports. */

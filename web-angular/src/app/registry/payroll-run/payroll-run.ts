@@ -1,5 +1,5 @@
 import { Identifiers } from "../identifiers";
-import { benefitLabel, dayText, periodText } from "../labour-format";
+import { benefitLabel, dayText, dueIn, periodText } from "../labour-format";
 import { RouterLink } from "@angular/router";
 import { ElementRef } from '@angular/core';
 import { Pagination } from "../../ui/pagination/pagination";
@@ -61,7 +61,7 @@ import { WriteLog } from "../after-write";
 import { formatMinor, formatPeriodRate, minorToRupees, rupeesToMinor } from "../money";
 import { farmToday } from "../today";
 import { urlParams } from "../url-state";
-import type { PayrollRun, PayrollRunRow } from "../types";
+import type { PayBenefit, PayrollRun, PayrollRunRow } from "../types";
 import { Card } from "../../ui/surface";
 import { Certainty } from "../../ui/certainty";
 import { NO_RECORD } from "../precision-display";
@@ -268,11 +268,20 @@ export class PayrollRunScreen {
     return row.term ? formatPeriodRate(row.term.cash_minor, row.term.cash_period) : NO_RECORD;
   }
 
+  /** Once-a-year lines that fall in this run. A reminder only: the suggested wage does not move. */
+  protected dueLines(row: PayrollRunRow): string {
+    return row.benefits.filter((b) => this.isDue(b)).map(benefitLabel).join(' · ');
+  }
+
+  private isDue(b: PayBenefit): boolean {
+    return dueIn(b, this.from(), this.to());
+  }
+
   /** The in-kind lines, as prose. Never totalled -- see §4.5. */
   protected packageLines(row: PayrollRunRow): string[] {
     // The milk AMOUNT has its own line beside what was taken; only its detail is added here.
     return row.benefits
-      .filter((b) => b.kind !== 'milk' || b.note)
+      .filter((b) => (b.kind !== 'milk' || b.note) && !this.isDue(b))
       .map((b) => (b.kind === 'milk' ? `milk: ${b.note}` : benefitLabel(b)));
   }
 

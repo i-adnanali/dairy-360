@@ -677,7 +677,7 @@ export interface Reconciliation {
 export type EngagementKind = 'permanent' | 'daily';
 export type CashPeriod = 'month' | 'day';
 export type BenefitKind = 'milk' | 'flour' | 'accommodation' | 'other';
-export type BenefitPeriod = 'day' | 'month';
+export type BenefitPeriod = 'day' | 'month' | 'year';
 export type WagePeriodKind = 'wage' | 'bonus';
 
 /**
@@ -751,6 +751,8 @@ export interface PayBenefit {
   quantity: number | null;
   unit: string | null;
   period: BenefitPeriod | null;
+  /** 1-12, set exactly when `period` is 'year'. */
+  month: number | null;
   note: string | null;
 }
 

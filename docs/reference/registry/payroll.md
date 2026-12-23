@@ -30,7 +30,7 @@ A pay package is entered on the person's page (`/labour/people/:id`), on the sti
 - **Change from a date** records a new agreement, such as a raise. The form starts as a copy of the package in force, and the old one stays on record.
 - **Correct a mistake** rewrites the same agreement (`POST /terms/:id/correct`). Saved wages do not change.
 
-Pay is monthly for a salaried stint and daily for a dihari. Zero pay is accepted. Wheat and flour share the stored kind `flour`; the note `wheat` tells them apart, so one package lists one or the other. An arrangement for a single month, such as extra wheat at harvest, is an `other` line in words: Payroll shows it but does not calculate it.
+Pay is monthly for a salaried stint and daily for a dihari. Zero pay is accepted. Wheat and flour share the stored kind `flour`; the note `wheat` tells them apart, so one package lists one or the other. A benefit given once a year, such as grain at harvest, has period `year` and a `month` (migration 14); each requires the other. Milk cannot be yearly, because Payroll compares it with the milk taken. Payroll shows a yearly line as due when the run touches that month. It never changes the suggested wage, so an agreement that replaces that month's pay needs the figure changed by hand.
 
 People lists prioritize identity, engagement and balance; person detail makes payment actions available before lengthy history. Payroll recording and payment are clearly separate actions. Session forms retain drafts and hidden-page validation, and refusals retain values.
 

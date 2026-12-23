@@ -25,7 +25,7 @@ import { HelpText } from '../../ui/text';
 import { WriteLog } from '../after-write';
 import { RegistryApi } from '../api';
 import { FormState } from '../form-state';
-import { WHEAT_NOTE, dayText, isWheat } from '../labour-format';
+import { MONTH_NAMES, WHEAT_NOTE, dayText, isWheat } from '../labour-format';
 import { minorToRupees, rupeesToMinor } from '../money';
 import { Session } from '../session';
 import { SessionRequired } from '../session-required/session-required';
@@ -42,6 +42,8 @@ interface Line {
   quantity: string;
   unit: string;
   period: BenefitPeriod;
+  /** 1-12 as text, blank until chosen. Only sent for a yearly line. */
+  month: string;
   details: string;
 }
 
@@ -66,6 +68,7 @@ function toLine(b: PayBenefit): Line {
     quantity: b.quantity === null ? '' : String(b.quantity),
     unit: b.unit ?? ITEMS[item].unit,
     period: b.period ?? ITEMS[item].period,
+    month: b.month === null ? '' : String(b.month),
     details: item === 'wheat' ? '' : (b.note ?? ''),
   };
 }
@@ -93,6 +96,7 @@ export class PayPackageForm implements OnInit {
   protected readonly session = inject(Session);
 
   protected readonly items = ITEMS;
+  protected readonly months = MONTH_NAMES;
   protected readonly from = signal('');
   protected readonly cash = signal('');
   protected readonly note = signal('');
@@ -151,7 +155,7 @@ export class PayPackageForm implements OnInit {
     if (this.state.locked()) return;
     const { unit, period } = ITEMS[item];
     const at = this.lines().length;
-    this.lines.update((all) => [...all, { item, quantity: '', unit, period, details: '' }]);
+    this.lines.update((all) => [...all, { item, quantity: '', unit, period, month: '', details: '' }]);
     afterNextRender(
       () => this.host.nativeElement.querySelector<HTMLInputElement>(`[data-line="${at}"] input`)?.focus(),
       { injector: this.injector },
@@ -186,6 +190,7 @@ export class PayPackageForm implements OnInit {
       }
       if (this.amount(l) === null) return `Enter how much ${name}, as a number above zero, or remove the line.`;
       if (!l.unit.trim()) return `Enter the unit for ${l.item === 'other' ? l.details.trim() : name}, such as kg.`;
+      if (l.period === 'year' && !l.month) return `Choose the month ${l.item === 'other' ? l.details.trim() : name} is given in.`;
     }
     return null;
   });
@@ -198,6 +203,7 @@ export class PayPackageForm implements OnInit {
         quantity,
         unit: quantity === null ? null : l.unit.trim(),
         period: quantity === null ? null : l.period,
+        ...(quantity !== null && l.period === 'year' ? { month: Number(l.month) } : {}),
         note: l.item === 'wheat' ? WHEAT_NOTE : l.details.trim() || null,
       };
     });

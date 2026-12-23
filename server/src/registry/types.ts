@@ -833,7 +833,7 @@ export const BENEFIT_KINDS = ['milk', 'flour', 'accommodation', 'other'] as cons
 
 export type BenefitKind = (typeof BENEFIT_KINDS)[number];
 
-export const BENEFIT_PERIODS = ['day', 'month'] as const;
+export const BENEFIT_PERIODS = ['day', 'month', 'year'] as const;
 
 export type BenefitPeriod = (typeof BENEFIT_PERIODS)[number];
 
@@ -843,7 +843,8 @@ export type BenefitPeriod = (typeof BENEFIT_PERIODS)[number];
  * unit keeps the parts from drifting out of step with the whole.
  *
  * `quantity`, `unit` and `period` stand or fall together, and accommodation is
- * the case with none of the three.
+ * the case with none of the three. `month` (1-12) is set exactly when `period` is
+ * 'year': something given once a year, in that month.
  *
  * THERE IS NO VALUE FIELD, deliberately. A rupee figure for milk or flour needs
  * a reference price with no transaction behind it; the value of a package is a
@@ -857,6 +858,7 @@ export interface PayBenefitRow {
   quantity: number | null;
   unit: string | null;
   period: BenefitPeriod | null;
+  month: number | null;
   note: string | null;
 }
 

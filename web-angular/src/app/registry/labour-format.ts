@@ -62,10 +62,25 @@ export function isWheat(b: Pick<PayBenefit, 'kind' | 'note'>): boolean {
   return b.kind === 'flour' && b.note?.trim().toLowerCase() === WHEAT_NOTE;
 }
 
+export const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/** Whether a once-a-year line falls in a month that `from`..`to` touches. */
+export function dueIn(b: PayBenefit, from: string, to: string): boolean {
+  if (b.period !== 'year' || b.month === null) return false;
+  const [fy, fm] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  // Months from the start of the range to the next time this line is due.
+  return (b.month - fm + 12) % 12 <= (ty - fy) * 12 + (tm - fm);
+}
+
 /** One in-kind line as agreed: "1 L milk / day (morning)". Never a rupee value. */
 export function benefitLabel(b: PayBenefit): string {
   const wheat = isWheat(b);
   const name = b.kind === 'other' ? (b.note ?? 'other') : wheat ? 'wheat' : b.kind;
-  const amount = b.quantity === null ? name : `${b.quantity} ${b.unit} ${name} / ${b.period}`;
+  const often = b.period === 'year' ? `, every ${MONTH_NAMES[(b.month ?? 0) - 1] ?? 'year'}` : ` / ${b.period}`;
+  const amount = b.quantity === null ? name : `${b.quantity} ${b.unit} ${name}${often}`;
   return b.note && b.kind !== 'other' && !wheat ? `${amount} (${b.note})` : amount;
 }

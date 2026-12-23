@@ -178,6 +178,8 @@ export interface BenefitInput {
   quantity?: number | null;
   unit?: string | null;
   period?: BenefitPeriod | null;
+  /** 1-12. Required when `period` is 'year', refused otherwise. */
+  month?: number | null;
   note?: string | null;
 }
 
@@ -275,7 +277,7 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
     if (quantity !== null && period === null) {
       refuse(
         'invalid_payload',
-        `a ${b.kind} allowance needs to say whether it is per day or per month`,
+        `a ${b.kind} allowance needs to say whether it is per day or per month, or once a year`,
         'benefits',
       );
     }
@@ -285,6 +287,23 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
         `benefit period must be one of ${BENEFIT_PERIODS.join(' | ')}`,
         'benefits',
       );
+    }
+    const month = b.month ?? null;
+    if (b.kind === 'milk' && period === 'year') {
+      refuse(
+        'invalid_payload',
+        'a milk allowance is per day or per month, because payroll compares it with the milk taken',
+        'benefits',
+      );
+    }
+    if (period === 'year' && month === null) {
+      refuse('invalid_payload', `a yearly ${b.kind} benefit has to say which month it is given in`, 'benefits');
+    }
+    if (period !== 'year' && month !== null) {
+      refuse('invalid_payload', 'only a yearly benefit has a month', 'benefits');
+    }
+    if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) {
+      refuse('invalid_payload', `a benefit month must be 1 to 12, got ${JSON.stringify(month)}`, 'benefits');
     }
     if (b.kind === 'other' && blank(b.note) === null) {
       refuse(
@@ -335,8 +354,8 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
     ).run(term);
 
     const ins = db.prepare(
-      `INSERT INTO registry_pay_benefits (id, term_id, kind, quantity, unit, period, note)
-       VALUES (@id, @term_id, @kind, @quantity, @unit, @period, @note)`,
+      `INSERT INTO registry_pay_benefits (id, term_id, kind, quantity, unit, period, month, note)
+       VALUES (@id, @term_id, @kind, @quantity, @unit, @period, @month, @note)`,
     );
     const written: PayBenefitRow[] = [];
     for (const b of benefits) {
@@ -347,6 +366,7 @@ export function setTerm(db: Db, input: SetTermInput): SetTermResult {
         quantity: b.quantity ?? null,
         unit: blank(b.unit),
         period: b.period ?? null,
+        month: b.month ?? null,
         note: blank(b.note),
       };
       ins.run(row);

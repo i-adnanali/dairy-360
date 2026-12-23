@@ -1111,6 +1111,11 @@ function checkLabour(s: RegistrySnapshot): Violation[] {
         v(25, 'benefit_no_period', `benefit ${b.id} has a quantity but does not say per what`),
       );
     }
+    if ((b.period === 'year') !== (b.month !== null)) {
+      out.push(
+        v(25, 'benefit_year_and_month', `benefit ${b.id} must name a month exactly when it is yearly`),
+      );
+    }
     if (b.quantity !== null && b.quantity <= 0) {
       out.push(v(25, 'benefit_not_positive', `benefit ${b.id} has quantity ${b.quantity}`));
     }

@@ -107,8 +107,23 @@
                 appInput density="comfortable">
                 <option value="day" [selected]="l.period === 'day'">every day</option>
                 <option value="month" [selected]="l.period === 'month'">every month</option>
+                @if (l.item !== 'milk') {
+                  <option value="year" [selected]="l.period === 'year'">once a year</option>
+                }
               </select>
             </label>
+            @if (l.period === 'year') {
+              <label class="space-y-1">
+                <span class="block text-xs text-content-muted">In</span>
+                <select name="month" (change)="edit($index, { month: $any($event.target).value })"
+                  appInput density="comfortable">
+                  <option value="" [selected]="!l.month">Choose month</option>
+                  @for (name of months; track name) {
+                    <option [value]="$index + 1" [selected]="l.month === '' + ($index + 1)">{{ name }}</option>
+                  }
+                </select>
+              </label>
+            }
             }
           }
           @if (l.item !== 'other' && l.item !== 'wheat') {
@@ -127,7 +142,7 @@
         <button type="button" appButton variant="secondary" [attr.data-role]="'add-' + item" (click)="add(item)">{{ items[item].label }}</button>
       }
     </div>
-    <p appHelp>These are listed, never priced. For something that changes in one month, such as extra wheat at harvest, add Other and say so in words.</p>
+    <p appHelp>These are listed, never priced. For something given at one time of year, such as grain at harvest, add Other with an amount and choose “once a year”. Payroll points it out in that month, but does not change the pay.</p>
   </fieldset>
 
   <label class="block space-y-1">

@@ -599,6 +599,7 @@ export class RegistryApi {
         quantity?: number | null;
         unit?: string | null;
         period?: string | null;
+        month?: number | null;
         note?: string | null;
       }[];
       note?: string | null;

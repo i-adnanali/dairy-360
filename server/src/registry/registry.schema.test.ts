@@ -538,17 +538,17 @@ function dbAtVersion1(): ReturnType<typeof freshDb> {
   return db;
 }
 
-test('a fresh database lands on the current target version, now 13', () => {
+test('a fresh database lands on the current target version, now 14', () => {
   // The literal is deliberate and this test is meant to fail when a migration is
   // added: it forces whoever adds one to state the new number here rather than
   // letting TARGET_VERSION verify itself against itself.
   const db = freshDb();
   assert.equal(db.pragma('user_version', { simple: true }), TARGET_VERSION);
-  assert.equal(TARGET_VERSION, 13);
+  assert.equal(TARGET_VERSION, 14);
   db.close();
 });
 
-test('migrations 2 through 13 upgrade a v1 database and PRESERVE its rows', () => {
+test('migrations 2 through 14 upgrade a v1 database and PRESERVE its rows', () => {
   // The rebuild is create-copy-drop-rename. The copy is the part that would
   // silently lose data if it were wrong, so it is tested with data present --
   // even though the real database was empty when this shipped.
@@ -570,13 +570,13 @@ test('migrations 2 through 13 upgrade a v1 database and PRESERVE its rows', () =
 
   const result = runMigrations(db);
   assert.equal(result.from, 1);
-  assert.equal(result.to, 13);
+  assert.equal(result.to, 14);
   assert.equal(
     result.applied,
-    12,
+    13,
     'the estimated-convention rebuild, the milking table, the override columns, ' +
       'the four sales tables, the six labour tables, the staff-destination rebuild, ' +
-      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild AND the calving-override trigger',
+      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger AND the yearly-benefit rebuild',
   );
 
   const rows = db
@@ -674,12 +674,12 @@ test('migration 4 MOVES a payload override into the columns, and out of the payl
 
   const result = runMigrations(db);
   assert.equal(result.from, 3);
-  assert.equal(result.to, 13);
+  assert.equal(result.to, 14);
   assert.equal(
     result.applied,
-    10,
+    11,
     'the override rebuild, the sales tables, the labour tables, the staff rebuild, ' +
-      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild and the calving-override trigger',
+      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger and the yearly-benefit rebuild',
   );
 
   const rows = db
@@ -1393,8 +1393,8 @@ test('migration 10: every existing row survives unchanged, with its triggers and
 
   const result = runMigrations(db);
   assert.equal(result.from, 9);
-  assert.equal(result.to, 13);
-  assert.equal(result.applied, 4);
+  assert.equal(result.to, 14);
+  assert.equal(result.applied, 5);
 
   assert.deepEqual(snapshot(), before, 'every column of every row is unchanged');
 
@@ -1433,8 +1433,8 @@ test('migration 10: every existing row survives unchanged, with its triggers and
   db.close();
 });
 
-test('the schema version is 13', () => {
-  assert.equal(TARGET_VERSION, 13);
+test('the schema version is 14', () => {
+  assert.equal(TARGET_VERSION, 14);
 });
 
 // ---------------------------------------------------------------------------
@@ -1472,7 +1472,7 @@ test('migration 11 keeps every row of a version-10 database', () => {
 
   const result = runMigrations(db);
   assert.equal(result.from, 10);
-  assert.equal(result.to, 13);
+  assert.equal(result.to, 14);
 
   assert.deepEqual(snapshot(), before, 'same ids, types and payloads');
   assert.throws(
@@ -1519,7 +1519,7 @@ test('migration 12 turns one override into a one-element list', () => {
 
   const result = runMigrations(db);
   assert.equal(result.from, 11);
-  assert.equal(result.to, 13);
+  assert.equal(result.to, 14);
 
   const rows = db
     .prepare(`SELECT id, override_checks, override_reason FROM registry_animal_events ORDER BY id`)
@@ -1617,8 +1617,8 @@ test('migration 12 keeps the append-only triggers and every index', () => {
 // Migration 13 -- two calving window names join the override vocabulary
 // ---------------------------------------------------------------------------
 
-test('TARGET_VERSION is 13', () => {
-  assert.equal(TARGET_VERSION, 13);
+test('TARGET_VERSION is 14', () => {
+  assert.equal(TARGET_VERSION, 14);
 });
 
 test('migration 13 accepts the calving window names', () => {
@@ -1668,14 +1668,81 @@ test('migration 13 keeps every row of a version-12 database', () => {
 
   const result = runMigrations(db);
   assert.equal(result.from, 12);
-  assert.equal(result.to, 13);
-  assert.equal(result.applied, 1);
+  assert.equal(result.to, 14);
+  assert.equal(result.applied, 2);
 
   assert.deepEqual(snapshot(), before, 'every column of every row is identical');
   assert.deepEqual(db.pragma('foreign_key_check'), []);
   assert.throws(
     () => db.prepare(`DELETE FROM registry_animal_events WHERE id = 'aevt_01'`).run(),
     /append-only/,
+  );
+  db.close();
+});
+
+// ---------------------------------------------------------------------------
+// Migration 14: a benefit given once a year, in a named month
+// ---------------------------------------------------------------------------
+
+test('migration 14 stores a yearly benefit with its month, and neither without the other', () => {
+  const db = freshDb();
+  labourFixture(db);
+  const ins = db.prepare(
+    `INSERT INTO registry_pay_benefits (id,term_id,kind,quantity,unit,period,month,note)
+     VALUES (?,'trm_1',?,?,?,?,?,?)`,
+  );
+  assert.doesNotThrow(() => ins.run('ben_1', 'other', 5, 'kg', 'year', 7, 'ghee'));
+  assert.throws(() => ins.run('ben_2', 'other', 5, 'kg', 'year', null, 'ghee'), /a_year_names_its_month/);
+  assert.throws(() => ins.run('ben_3', 'other', 5, 'kg', 'month', 7, 'ghee'), /a_year_names_its_month/);
+  assert.throws(() => ins.run('ben_4', 'accommodation', null, null, null, 7, null), /a_year_names_its_month/);
+  assert.throws(() => ins.run('ben_5', 'other', 5, 'kg', 'year', 13, 'ghee'), /month_is_a_month/);
+  assert.throws(() => ins.run('ben_6', 'other', 5, 'kg', 'year', 0, 'ghee'), /month_is_a_month/);
+  assert.throws(() => ins.run('ben_7', 'other', 5, 'kg', 'year', 7.5, 'ghee'), /month_is_a_month/);
+  // Milk is compared with what was dispatched, per day or per month.
+  assert.throws(() => ins.run('ben_8', 'milk', 5, 'L', 'year', 7, null), /milk_is_never_yearly/);
+  assert.throws(() => ins.run('ben_9', 'flour', 5, 'kg', 'week', null, null), /CHECK constraint failed/);
+  db.close();
+});
+
+test('migration 14 keeps every benefit row of a version-13 database', () => {
+  const db = new Database(':memory:');
+  applyRegistryPragmas(db);
+  // One at a time: a rebuild needs foreign_keys off, as runMigrations does.
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    for (let i = 0; i < 13; i++) MIGRATIONS[i].up(db);
+    db.exec('PRAGMA user_version = 13');
+  })();
+  db.pragma('foreign_keys = ON');
+  labourFixture(db);
+  const ins = db.prepare(
+    `INSERT INTO registry_pay_benefits (id,term_id,kind,quantity,unit,period,note)
+     VALUES (?,'trm_1',?,?,?,?,?)`,
+  );
+  ins.run('ben_1', 'milk', 1.5, 'L', 'day', 'morning');
+  ins.run('ben_2', 'flour', 1, 'maund', 'month', 'wheat');
+  ins.run('ben_3', 'accommodation', null, null, null, null);
+  ins.run('ben_4', 'other', null, null, null, 'medical care');
+  const rows = () => db.prepare(`SELECT * FROM registry_pay_benefits ORDER BY id`).all() as object[];
+  const before = rows();
+  const terms = db.prepare(`SELECT * FROM registry_pay_terms`).all();
+
+  const result = runMigrations(db);
+  assert.equal(result.from, 13);
+  assert.equal(result.to, 14);
+  assert.equal(result.applied, 1);
+
+  assert.deepEqual(rows(), before.map((r) => ({ ...r, month: null })), 'only an empty month is added');
+  assert.deepEqual(db.prepare(`SELECT * FROM registry_pay_terms`).all(), terms);
+  assert.deepEqual(db.pragma('foreign_key_check'), []);
+  assert.equal(db.pragma('foreign_keys', { simple: true }), 1, 'foreign keys are back on');
+  assert.ok(
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_registry_pay_benefits_term'`).get(),
+    'the index survives the rebuild',
+  );
+  assert.throws(
+    () => db.prepare(`INSERT INTO registry_pay_benefits (id,term_id,kind) VALUES ('ben_9','trm_ghost','accommodation')`).run(),
+    /FOREIGN KEY/,
   );
   db.close();
 });

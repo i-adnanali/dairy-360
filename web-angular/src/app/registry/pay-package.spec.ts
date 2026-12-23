@@ -10,7 +10,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 
 import { ApiError, RegistryApi } from './api';
-import { benefitLabel } from './labour-format';
+import { benefitLabel, dueIn } from './labour-format';
 import { PayPackageForm } from './pay-package-form/pay-package-form';
 import { PayrollRunScreen } from './payroll-run/payroll-run';
 import { PeopleList } from './people-list/people-list';
@@ -24,7 +24,7 @@ const engagement = (over: Partial<Engagement> = {}): Engagement => ({
   ended_on: null, end_reason: null, note: null, recorded_by: 'a', recorded_at: 't', ...over,
 });
 const benefit = (over: Partial<PayBenefit>): PayBenefit => ({
-  id: 'b', term_id: 'trm_1', kind: 'other', quantity: null, unit: null, period: null, note: null, ...over,
+  id: 'b', term_id: 'trm_1', kind: 'other', quantity: null, unit: null, period: null, note: null, month: null, ...over,
 });
 const term = (over: Partial<PayTermWithBenefits> = {}): PayTermWithBenefits => ({
   id: 'trm_1', engagement_id: 'eng_1', effective_from: '2026-01-01', cash_minor: 3_000_000,
@@ -91,6 +91,21 @@ describe('benefitLabel', () => {
   it('keeps what an "other" amount is, instead of printing "other"', () => {
     expect(benefitLabel(benefit({ quantity: 5, unit: 'kg', period: 'month', note: 'ghee' }))).toBe('5 kg ghee / month');
     expect(benefitLabel(benefit({ note: 'medical care' }))).toBe('medical care');
+  });
+  it('says which month a yearly line falls in', () => {
+    expect(benefitLabel(benefit({ quantity: 5, unit: 'kg', period: 'year', month: 7, note: 'ghee' }))).toBe('5 kg ghee, every July');
+    expect(benefitLabel(benefit({ kind: 'flour', quantity: 5, unit: 'kg', period: 'year', month: 1, note: 'wheat' }))).toBe('5 kg wheat, every January');
+  });
+  it('knows when a yearly line is due, across a new year too', () => {
+    const july = benefit({ quantity: 5, unit: 'kg', period: 'year', month: 7, note: 'ghee' });
+    expect(dueIn(july, '2027-07-01', '2027-07-31')).toBe(true);
+    expect(dueIn(july, '2027-06-01', '2027-06-30')).toBe(false);
+    expect(dueIn(july, '2027-06-15', '2027-07-01')).toBe(true);
+    const january = { ...july, month: 1 };
+    expect(dueIn(january, '2026-12-15', '2027-01-14')).toBe(true);
+    expect(dueIn(july, '2026-12-15', '2027-01-14')).toBe(false);
+    expect(dueIn(july, '2026-08-01', '2027-07-31')).toBe(true);
+    expect(dueIn(benefit({ quantity: 5, unit: 'kg', period: 'month', note: 'ghee' }), '2027-07-01', '2027-07-31')).toBe(false);
   });
   it('shows the detail of a milk line', () => {
     expect(benefitLabel(benefit({ kind: 'milk', quantity: 1, unit: 'L', period: 'day', note: 'morning' }))).toBe('1 L milk / day (morning)');
@@ -211,6 +226,54 @@ describe('PayPackageForm', () => {
     await f.submit();
     expect(f.api.setTerm.mock.calls[0][1].benefits).toEqual([
       { kind: 'other', quantity: 5, unit: 'kg', period: 'month', note: 'ghee' }]);
+  });
+
+  it('records something given once a year, and will not save it without the month', async () => {
+    const f = await open();
+    await f.type('[name="cash_minor"]', '30000');
+    await f.click('add-other');
+    await f.type(line(0, 'details'), 'ghee');
+    await f.type(line(0, 'quantity'), '5');
+    await f.type(line(0, 'unit'), 'kg');
+    expect(f.q(line(0, 'month'))).toBeNull();
+    await f.type(line(0, 'period'), 'year');
+    expect(f.q('[data-role="package-missing"]')!.textContent).toContain('month');
+    await f.submit();
+    expect(f.api.setTerm).not.toHaveBeenCalled();
+    await f.type(line(0, 'month'), '7');
+    await f.submit();
+    expect(f.api.setTerm.mock.calls[0][1].benefits).toEqual([
+      { kind: 'other', quantity: 5, unit: 'kg', period: 'year', month: 7, note: 'ghee' }]);
+  });
+
+  it('sends no month once a line is no longer yearly, or has no amount', async () => {
+    const yearly = benefit({ quantity: 5, unit: 'kg', period: 'year', month: 7, note: 'ghee' });
+    const f = await open({ correcting: term({ benefits: [yearly, { ...yearly, id: 'b9', note: 'rice' }] }) });
+    await f.type(line(0, 'period'), 'month');
+    await f.type(line(1, 'quantity'), '');
+    await f.submit();
+    expect(f.api.correctTerm.mock.calls[0][1].benefits).toEqual([
+      { kind: 'other', quantity: 5, unit: 'kg', period: 'month', note: 'ghee' },
+      { kind: 'other', quantity: null, unit: null, period: null, note: 'rice' }]);
+  });
+
+  it('a correction opens a yearly line on its own month and keeps it', async () => {
+    const f = await open({ correcting: term({ benefits: [
+      benefit({ quantity: 5, unit: 'kg', period: 'year', month: 7, note: 'ghee' })] }) });
+    expect(f.q<HTMLSelectElement>(line(0, 'period'))!.value).toBe('year');
+    expect(f.q<HTMLSelectElement>(line(0, 'month'))!.value).toBe('7');
+    await f.submit();
+    expect(f.api.correctTerm.mock.calls[0][1].benefits).toEqual([
+      { kind: 'other', quantity: 5, unit: 'kg', period: 'year', month: 7, note: 'ghee' }]);
+  });
+
+  it('does not offer milk once a year, because payroll compares it with litres taken', async () => {
+    const f = await open();
+    await f.click('add-milk');
+    await f.click('add-wheat');
+    const choices = (n: number) => [...f.q<HTMLSelectElement>(line(n, 'period'))!.options].map((o) => o.value);
+    expect(choices(0)).toEqual(['day', 'month']);
+    expect(choices(1)).toEqual(['day', 'month', 'year']);
   });
 
   it('removes the chosen line and offers it again', async () => {
@@ -380,5 +443,21 @@ describe('getting to the package form', () => {
     api.payrollRun.mockResolvedValue({ permanent: [row], daily: [], daily_candidates: [], total_minor: 0, answered: 0, outstanding: 1 });
     const f = await mount(PayrollRunScreen, api);
     expect(f.q('[data-role="package"]')!.textContent).toContain('pays Rs 500 a month');
+  });
+
+  it('payroll points out a yearly line in the month it is due, and lists it quietly otherwise', async () => {
+    const month = Number(farmToday().slice(5, 7));
+    const yearly = (m: number, note: string) => benefit({ id: note, quantity: 5, unit: 'kg', period: 'year', month: m, note });
+    const api = fakeApi();
+    const row = { engagement: engagement(), person: { id: 'per_1', identifier: 'imran', name: 'Imran' }, term: term(),
+      benefits: [yearly(month, 'ghee'), yearly((month % 12) + 1, 'rice')], suggested_minor: 2_200_000, existing: null, milk: null };
+    api.payrollRun.mockResolvedValue({ permanent: [row], daily: [], daily_candidates: [], total_minor: 0, answered: 0, outstanding: 1 });
+    const f = await mount(PayrollRunScreen, api);
+    const due = f.q('[data-role="due-now"]')!.textContent!;
+    expect(due).toContain('5 kg ghee');
+    expect(due).not.toContain('rice');
+    const rest = f.q('[data-role="package"]')!.textContent!;
+    expect(rest).toContain('5 kg rice, every');
+    expect(rest).not.toContain('ghee');
   });
 });

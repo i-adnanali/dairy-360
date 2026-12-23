@@ -97,6 +97,7 @@ const RUN: PayrollRun = {
           quantity: 2,
           unit: 'L',
           period: 'day',
+          month: null,
           note: null,
         },
         {
@@ -106,6 +107,7 @@ const RUN: PayrollRun = {
           quantity: null,
           unit: null,
           period: null,
+          month: null,
           note: null,
         },
       ],
@@ -566,6 +568,7 @@ describe('PersonDetail', () => {
               quantity: 2,
               unit: 'L',
               period: 'day',
+              month: null,
               note: null,
             },
             {
@@ -575,6 +578,7 @@ describe('PersonDetail', () => {
               quantity: 20,
               unit: 'kg',
               period: 'month',
+              month: null,
               note: null,
             },
             {
@@ -584,6 +588,7 @@ describe('PersonDetail', () => {
               quantity: null,
               unit: null,
               period: null,
+              month: null,
               note: null,
             },
           ],

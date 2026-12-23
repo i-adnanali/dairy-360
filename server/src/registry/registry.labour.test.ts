@@ -34,6 +34,7 @@ import {
 import {
   deleteWagePeriods,
   packageOn,
+  correctTerm,
   payrollRun,
   rangesOverlap,
   saveRun,
@@ -286,6 +287,41 @@ test('a benefit needs its unit and its period, and accommodation needs neither',
       benefits: [{ kind: 'accommodation' }],
     }),
   );
+});
+
+test('a yearly benefit needs its month, and only a yearly one has a month', () => {
+  const { db, abdulJob } = farm();
+  const set = (benefits: Parameters<typeof setTerm>[1]['benefits']) =>
+    setTerm(db, {
+      engagement_id: abdulJob.id, effective_from: '2027-01-01',
+      cash_minor: 100, cash_period: 'month', recorded_by: 'adnan', benefits,
+    });
+  const ghee = { kind: 'other', quantity: 5, unit: 'kg', note: 'ghee' } as const;
+  const bad = (b: object) => refusal(() => set([{ ...ghee, ...b }])).message;
+  assert.match(bad({ period: 'year' }), /which month/);
+  assert.match(bad({ period: 'year', month: 13 }), /1 to 12/);
+  assert.match(bad({ period: 'year', month: 7.5 }), /1 to 12/);
+  assert.match(bad({ period: 'year', month: '7' }), /1 to 12/);
+  assert.match(bad({ period: 'month', month: 7 }), /only a yearly/i);
+  assert.match(
+    refusal(() => set([{ kind: 'milk', quantity: 5, unit: 'L', period: 'year', month: 7 }])).message,
+    /milk .*per day or per month/,
+  );
+  const saved = set([{ ...ghee, period: 'year', month: 7 }]);
+  assert.equal(saved.benefits[0].period, 'year');
+  assert.equal(saved.benefits[0].month, 7);
+});
+
+test('correcting a package keeps a yearly line and its month', () => {
+  const { db, abdulJob } = farm();
+  const base = { effective_from: '2027-01-01', cash_minor: 100, cash_period: 'month', recorded_by: 'adnan' } as const;
+  const { term } = setTerm(db, { ...base, engagement_id: abdulJob.id });
+  correctTerm(db, term.id, {
+    ...base, benefits: [{ kind: 'flour', quantity: 40, unit: 'kg', period: 'year', month: 4 }],
+  });
+  const run = payrollRun(db, '2027-04-01', '2027-04-30');
+  const row = run.permanent.find((r) => r.engagement.id === abdulJob.id);
+  assert.deepEqual(row?.benefits.map((b) => [b.kind, b.quantity, b.period, b.month]), [['flour', 40, 'year', 4]]);
 });
 
 test('a package cannot list the same benefit twice', () => {

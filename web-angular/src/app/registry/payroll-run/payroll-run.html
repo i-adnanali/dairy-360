@@ -154,6 +154,9 @@
                             }
                           </p>
                         }
+                        @if (dueLines(row); as due) {
+                          <p class="mt-1 text-sm font-medium text-content-primary" data-role="due-now">Due this period: {{ due }}</p>
+                        }
                         @if (packageLines(row); as lines) {
                           @if (lines.length > 0) {
                             <p appHelp size="xs" tone="subtle" class="mt-1" data-role="package">

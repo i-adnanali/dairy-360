@@ -845,9 +845,9 @@ function labourSnapshot(): RegistrySnapshot {
   ] as never;
   s.benefits = [
     { id: 'ben_milk', term_id: 'trm_imran', kind: 'milk', quantity: 2, unit: 'L',
-      period: 'day', note: null },
+      period: 'day', month: null, note: null },
     { id: 'ben_room', term_id: 'trm_imran', kind: 'accommodation', quantity: null,
-      unit: null, period: null, note: null },
+      unit: null, period: null, month: null, note: null },
   ] as never;
   s.wagePeriods = [
     { id: 'wag_1', engagement_id: 'eng_imran', kind: 'wage', from_on: '2026-09-01',
@@ -934,6 +934,20 @@ test('invariant 25 catches a half-specified benefit', () => {
   const unlabelled = labourSnapshot();
   unlabelled.benefits[1].kind = 'other';
   assert.ok(firesInvariant(unlabelled, 25));
+});
+
+test('invariant 25 catches a yearly benefit without a month, and a month without a year', () => {
+  const noMonth = labourSnapshot();
+  noMonth.benefits[1].period = 'year';
+  assert.ok(firesInvariant(noMonth, 25));
+
+  const strayMonth = labourSnapshot();
+  strayMonth.benefits[0].month = 4;
+  assert.ok(firesInvariant(strayMonth, 25));
+
+  const yearly = labourSnapshot();
+  Object.assign(yearly.benefits[0], { kind: 'flour', quantity: 40, unit: 'kg', period: 'year', month: 4 });
+  assert.equal(firesInvariant(yearly, 25), false);
 });
 
 test('invariant 26 catches every dangling labour reference', () => {
