@@ -146,6 +146,8 @@ export class FeedDailyScreen {
     const generation = ++this.loadGeneration;
     ++this.latestGeneration; ++this.revisionsGeneration;
     this.latest.set(null); this.revisions.set([]); this.historyOpen = false;
+    // It was asked about the day that is leaving the page, never the one arriving.
+    this.removing = false;
     this.localError = '';
     this.loaded.set(false);
     try {

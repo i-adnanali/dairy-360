@@ -1,7 +1,7 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { provideZonelessChangeDetection } from '@angular/core';
+import { ChangeDetectorRef, provideZonelessChangeDetection } from '@angular/core';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { FeedEditor } from "./feed-editor/feed-editor";
 import { FeedDailyScreen } from "./feed-daily/feed-daily";
 import { RegistryApi, ApiError } from './api';
@@ -374,4 +374,46 @@ it('preserves an adopted crop date before date controls emit', async () => {
   await c.save();
   expect(feedWrite.mock.calls[0][1].sowing_on).toBe('2026-09-01');
   expect(feedWrite.mock.calls[0][1].sowing_precision).toBe('month');
+});
+
+it('an open removal closes when the day changes, so it cannot remove the other day', async () => {
+  const days: Record<string, unknown> = {};
+  for (const day of ['2026-09-16', '2026-09-17'])
+    days[day] = { ...blankFeed(), id: 'feed-' + day, on: day, revision: 1, recorded_by: 'a', source_form: 'recall',
+      fresh_status: 'unknown', additional_status: 'unknown', assessment: 'unknown' };
+  let day = '2026-09-17';
+  const params = new BehaviorSubject({});
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      provideRouter([]),
+      { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { paramMap: { get: () => day } } } },
+      {
+        provide: RegistryApi,
+        useValue: {
+          feedGet: (path: string) =>
+            Promise.resolve(
+              path.startsWith('daily/on/') ? days[path.slice('daily/on/'.length)]
+                : path.startsWith('recipients') ? { herd: [], milking: [] } : [],
+            ),
+          feedWrite: vi.fn(),
+        },
+      },
+    ],
+  });
+  const f = TestBed.createComponent(FeedDailyScreen);
+  await settle(f);
+  await settle(f);
+  expect(f.nativeElement.textContent).toContain('Saved account');
+  f.componentInstance.removing = true;
+  f.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+  await settle(f);
+  expect(f.nativeElement.querySelector('[data-role="feed-removal"]')).not.toBeNull();
+
+  day = '2026-09-16';
+  params.next({});
+  await settle(f);
+  await settle(f);
+  expect(f.componentInstance.originalId).toBe('feed-2026-09-16');
+  expect(f.nativeElement.querySelector('[data-role="feed-removal"]')).toBeNull();
 });
