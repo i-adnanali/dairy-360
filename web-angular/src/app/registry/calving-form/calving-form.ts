@@ -401,6 +401,9 @@ export class CalvingForm {
       for (const c of this.dateControls()) c.reset();
       this.when.set({ status: 'empty' });
       this.calfSex.set(null);
+      // Back to live with it. This is a fact about THIS calf: left on "died" it
+      // would record the next one as dead, and died -> live cannot be repaired.
+      this.outcome.set('live');
       this.candidates.set([]);
       this.sireRef.set('');
       this.observedBy.set('');

@@ -281,3 +281,26 @@ describe('CorrectionForm over a calving-window warning', () => {
     });
   });
 });
+
+describe('CalvingForm after a save', () => {
+  const chosen = (el: HTMLElement) =>
+    el.querySelector('[data-role="outcome-group"] [aria-checked="true"]')?.getAttribute('data-chip');
+
+  // The next calving is a different calf. An outcome carried over saves a live
+  // calf as dead, and that direction cannot be repaired from the log.
+  it('puts the outcome back to live, so the next calf is not saved as dead', async () => {
+    const { http, fixture, el } = await readyCalving();
+    click(el, '[data-role="outcome-group"] [data-chip="died_within_24h"]');
+    fixture.detectChanges();
+    click(el, '[data-role="submit"]');
+    const saved = http.expectOne(`${BASE}/calvings`);
+    expect(saved.request.body.outcome).toBe('died_within_24h');
+    saved.flush({
+      calf_id: 'BD-0002', calving_event_id: 'aevt_1', birth_event_id: 'aevt_2',
+      departure_event_id: 'aevt_3', linked: false, superseded_origin_event_id: null,
+      dam: { status: null }, calf: { status: null },
+    });
+    await settle(fixture);
+    expect(chosen(el)).toBe('live');
+  });
+});
