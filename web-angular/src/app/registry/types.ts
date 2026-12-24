@@ -378,6 +378,8 @@ export interface MilkingReport {
   first_on: string | null;
   last_on: string | null;
   recent: MilkingSessionCompleteness[];
+  /** Sessions still owed an answer, however far back; capped like `recent`. */
+  unanswered: MilkingSessionCompleteness[];
   caveat: string;
 }
 

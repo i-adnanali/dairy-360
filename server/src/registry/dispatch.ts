@@ -35,6 +35,7 @@ import { RegistryError } from './errors';
 import { activeOn, allDestinations, expectedIn, getDestination, priceInForce } from './destinations';
 import { lactationCovering } from './milking';
 import { amountMinor } from './money';
+import { addDays } from './reproduction';
 import { given, keep, sameFacts } from './resave';
 import type { Db } from './schema';
 import type {
@@ -754,6 +755,11 @@ export const RECENT_INCOMPLETE = 14;
  * nobody weighed it. Nothing here styles it as an alert, and nothing downstream
  * may either: an alarm that fires every day for months is trained away, taking
  * the real signal with it.
+ *
+ * `finished` is the last day whose sessions are all over (finishedThrough()).
+ * Up to it, a session a regular buyer was expected in counts even when it has no
+ * row at all: that is the gap most worth naming. After it, a session with no row
+ * is not due yet, so only one that was started counts.
  */
 export function reconcile(
   milkings: readonly RegistryMilkingRow[],
@@ -763,6 +769,7 @@ export function reconcile(
   prices: readonly DestinationPriceRow[],
   from: string,
   to: string,
+  finished: string,
 ): Reconciliation {
   const inRange = <T extends { occurred_on: string }>(rows: readonly T[]): T[] =>
     rows.filter((r) => r.occurred_on >= from && r.occurred_on <= to);
@@ -790,9 +797,8 @@ export function reconcile(
   const notMeasured = milk.filter((m) => m.status === 'milked_not_measured');
   const notMilked = milk.filter((m) => m.status === 'not_milked');
 
-  // `expected` is recomputed per milking SESSION that has any row, for the same
-  // reason milkingReport() does it: counting every session in the range would
-  // measure how long the range is rather than how complete the record is.
+  // `expected` is recomputed per milking SESSION that has any row. A milking
+  // nobody entered at all is milkingReport()'s to name; it is not counted here.
   const milkSessions = new Set(milk.map((m) => `${m.occurred_on}\0${m.session}`));
   let expectedMilkingRows = 0;
   for (const key of milkSessions) {
@@ -814,24 +820,40 @@ export function reconcile(
 
   // --- completeness of the dispatch sheet ---------------------------------
   const sessions = new Map<string, SessionCompleteness>();
-  for (const d of out) {
-    const key = `${d.occurred_on}\0${d.session}`;
+  const sessionOn = (on: string, session: MilkingSession): SessionCompleteness => {
+    const key = `${on}\0${session}`;
     let row = sessions.get(key);
     if (!row) {
       row = {
-        occurred_on: d.occurred_on,
-        session: d.session,
-        expected_standing: destinations.filter(
-          (x) => expectedIn(x, d.session) && activeOn(x, d.occurred_on),
-        ).length,
+        occurred_on: on,
+        session,
+        expected_standing: destinations.filter((x) => expectedIn(x, session) && activeOn(x, on))
+          .length,
         recorded_standing: 0,
       };
       sessions.set(key, row);
     }
+    return row;
+  };
+  for (const d of out) {
+    const row = sessionOn(d.occurred_on, d.session);
     // A one-off sale in the other session is not an answer anybody was owed, so
     // it must not make up for one that is missing.
     const destination = byId.get(d.destination_id);
     if (destination && expectedIn(destination, d.session)) row.recorded_standing++;
+  }
+  // Then the sessions nobody ever entered, from the first day a regular buyer
+  // was expected: the same rule Analytics counts "still to record" by.
+  const regularSince = destinations
+    .filter((x) => x.standing)
+    .reduce<string | null>((min, x) => (min === null || x.started_on < min ? x.started_on : min), null);
+  if (regularSince !== null) {
+    const last = finished < to ? finished : to;
+    for (let on = regularSince > from ? regularSince : from; on <= last; on = addDays(on, 1)) {
+      for (const session of MILKING_SESSIONS) {
+        if (destinations.some((x) => expectedIn(x, session) && activeOn(x, on))) sessionOn(on, session);
+      }
+    }
   }
   const sessionRows = [...sessions.values()].sort((a, b) =>
     a.occurred_on === b.occurred_on
@@ -926,7 +948,12 @@ export function reconcile(
 }
 
 /** Reconciliation over the live tables. The shell around the pure function. */
-export function reconcileRange(db: Db, from: string, to: string): Reconciliation {
+export function reconcileRange(
+  db: Db,
+  from: string,
+  to: string,
+  finished: string,
+): Reconciliation {
   if (!DATE_RE.test(from)) refuse('invalid_payload', `from must be YYYY-MM-DD, got '${from}'`, 'from');
   if (!DATE_RE.test(to)) refuse('invalid_payload', `to must be YYYY-MM-DD, got '${to}'`, 'to');
 
@@ -944,7 +971,7 @@ export function reconcileRange(db: Db, from: string, to: string): Reconciliation
     .prepare(`SELECT * FROM registry_destination_prices`)
     .all() as DestinationPriceRow[];
 
-  return reconcile(milkings, lactations, dispatches, destinations, prices, from, to);
+  return reconcile(milkings, lactations, dispatches, destinations, prices, from, to, finished);
 }
 
 /** "1 milking was", "5 milkings were": a count in words, never "milking(s)". */

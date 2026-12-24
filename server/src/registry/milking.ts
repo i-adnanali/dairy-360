@@ -34,6 +34,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { RegistryError } from './errors';
+import { addDays } from './reproduction';
 import { given, keep, sameFacts } from './resave';
 import { getAnimal } from './store';
 import type { Db } from './schema';
@@ -626,6 +627,8 @@ export interface MilkingReport {
   last_on: string | null;
   /** Most recent first, capped -- this is a diagnostic, not a data export. */
   recent: SessionCompleteness[];
+  /** The sessions still owed an answer, most recent first, capped the same way. */
+  unanswered: SessionCompleteness[];
   caveat: string;
 }
 
@@ -647,10 +650,16 @@ export const RECENT_SESSIONS = 14;
  * COVERAGE FIGURE. A session where every animal has a row is complete as a
  * record; if most of those rows are `milked_not_measured` it is still nearly
  * empty as data, and one blended percentage would hide exactly that.
+ *
+ * A SESSION NOBODY ENTERED COUNTS TOO, from the first one ever recorded up to
+ * `finished`, the last day whose sessions are all over (finishedThrough()).
+ * Skipping them hid the largest gaps there are. Before the first record nothing
+ * is owed: a farm that does not weigh milk is not behind on it.
  */
 export function milkingReport(
   milkings: readonly RegistryMilkingRow[],
   lactations: readonly LactationRow[],
+  finished: string,
 ): MilkingReport {
   const byAnimal = new Map<string, LactationRow[]>();
   for (const l of lactations) {
@@ -668,14 +677,14 @@ export function milkingReport(
   };
 
   const bySession = new Map<string, SessionCompleteness>();
-  for (const m of milkings) {
-    const key = `${m.occurred_on}|${m.session}`;
+  const sessionOn = (on: string, session: MilkingSession): SessionCompleteness => {
+    const key = `${on}|${session}`;
     let row = bySession.get(key);
     if (!row) {
       row = {
-        occurred_on: m.occurred_on,
-        session: m.session,
-        expected: expectedOn(m.occurred_on),
+        occurred_on: on,
+        session,
+        expected: expectedOn(on),
         recorded: 0,
         measured: 0,
         milked_not_measured: 0,
@@ -683,8 +692,25 @@ export function milkingReport(
       };
       bySession.set(key, row);
     }
+    return row;
+  };
+  for (const m of milkings) {
+    const row = sessionOn(m.occurred_on, m.session);
     row.recorded++;
     row[m.status]++;
+  }
+
+  const dates = milkings.map((m) => m.occurred_on).sort();
+  const first = dates[0] ?? null;
+  if (first !== null) {
+    const beganInTheEvening = !bySession.has(`${first}|morning`);
+    for (let on = first; on <= finished; on = addDays(on, 1)) {
+      if (expectedOn(on) === 0) continue;
+      for (const session of MILKING_SESSIONS) {
+        if (on === first && session === 'morning' && beganInTheEvening) continue;
+        sessionOn(on, session);
+      }
+    }
   }
 
   const sessions = [...bySession.values()].sort((a, b) => {
@@ -693,7 +719,6 @@ export function milkingReport(
   });
 
   const count = (s: MilkingStatus) => milkings.filter((m) => m.status === s).length;
-  const dates = milkings.map((m) => m.occurred_on).sort();
 
   return {
     rows: milkings.length,
@@ -702,9 +727,10 @@ export function milkingReport(
     not_milked: count('not_milked'),
     sessions: sessions.length,
     complete_sessions: sessions.filter((s) => s.recorded >= s.expected).length,
-    first_on: dates[0] ?? null,
+    first_on: first,
     last_on: dates[dates.length - 1] ?? null,
     recent: sessions.slice(0, RECENT_SESSIONS),
+    unanswered: sessions.filter((x) => x.recorded < x.expected).slice(0, RECENT_SESSIONS),
     caveat:
       'A complete session means every animal in milk has a row, not that every row carries a ' +
       'number. The two are reported separately and never blended: a session of all ' +

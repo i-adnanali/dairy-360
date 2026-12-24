@@ -197,24 +197,64 @@ export class VerificationPanel {
     const data = this.v();
     const r = this.reconciliation();
     const items: { text: string; link: { path: string; query?: Record<string, string> } | null; label: string }[] = [];
-    for (const s of data?.milking?.recent ?? []) {
-      const missing = s.expected - s.recorded;
-      if (missing > 0)
+    // "Not entered" and "2 animals not answered" are different jobs: one opens an
+    // empty sheet, the other finishes one.
+    const owed = (recorded: number, missing: number, noun: string) =>
+      recorded === 0 ? 'not entered' : `${this.count(missing, noun)} not answered`;
+    const older = (n: number, kind: string) => {
+      if (n > 0)
         items.push({
-          text: `${this.day(s.occurred_on)} ${this.word(s.session).toLowerCase()} milking: ${this.count(missing, 'animal')} not answered`,
+          text: `${this.count(n, `older ${kind} session`)} ${n === 1 ? 'is' : 'are'} waiting too`,
+          link: null,
+          label: '',
+        });
+    };
+    if (data?.milking) {
+      const m = data.milking;
+      for (const s of m.unanswered)
+        items.push({
+          text: `${this.day(s.occurred_on)} ${this.word(s.session).toLowerCase()} milking: ${owed(s.recorded, s.expected - s.recorded, 'animal')}`,
           link: { path: '/milk/milking', query: { on: s.occurred_on, session: s.session } },
           label: 'Open the sheet',
         });
+      older(m.sessions - m.complete_sessions - m.unanswered.length, 'milking');
     }
-    for (const s of r?.incomplete ?? []) {
-      const missing = s.expected_standing - s.recorded_standing;
-      items.push({
-        text: `${this.day(s.occurred_on)} ${this.word(s.session).toLowerCase()} dispatch: ${this.count(missing, 'buyer')} not answered`,
-        link: { path: '/milk/dispatch', query: { on: s.occurred_on, session: s.session } },
-        label: 'Open the sheet',
-      });
+    if (r) {
+      for (const s of r.incomplete)
+        items.push({
+          text: `${this.day(s.occurred_on)} ${this.word(s.session).toLowerCase()} dispatch: ${owed(s.recorded_standing, s.expected_standing - s.recorded_standing, 'buyer')}`,
+          link: { path: '/milk/dispatch', query: { on: s.occurred_on, session: s.session } },
+          label: 'Open the sheet',
+        });
+      older(r.sessions - r.complete_sessions - r.incomplete.length, 'dispatch');
     }
     return items;
+  });
+
+  /**
+   * The all-clear, worded to claim only what was checked: which days, which of
+   * the two records, and not today, whose sessions may still be open. "Nothing is
+   * waiting" over a gap nobody looked for is worse than no sentence at all.
+   */
+  protected readonly allClear = computed(() => {
+    const data = this.v();
+    if (!data) return '';
+    const r = this.reconciliation();
+    const milked = data.milking.rows > 0;
+    const unmilked = milked ? '' : ' No milking has been recorded yet.';
+    if (!r)
+      return (
+        (milked ? 'No milking session is waiting for an answer.' : unmilked.trim()) +
+        ' Dispatch could not be checked.'
+      );
+    const today = farmToday();
+    const open = r.to >= today;
+    return (
+      `No ${milked ? 'milking or dispatch' : 'dispatch'} session from ${this.day(r.from)} to ` +
+      `${this.day(open ? dayBefore(today) : r.to)} is waiting for an answer.` +
+      unmilked +
+      (open ? " Today's sessions are on the Today page." : '')
+    );
   });
 
   /** Where a contradiction can be fixed, from the server's structured target. */
@@ -273,6 +313,11 @@ export class VerificationPanel {
   protected rate(minor: number, unit: number): string {
     return formatRate(minor, unit);
   }
+}
+
+function dayBefore(on: string): string {
+  const [y, m, d] = on.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
 /** Trailing days the /check reconciliation covers. A diagnostic window. */

@@ -41,6 +41,7 @@ import { formatMinor } from './money';
 import { dayBoard } from './overview';
 import { applyRegistrySchema } from './schema';
 import { isRegistryError } from './errors';
+import { finishedThrough } from './time';
 import type { Db } from './schema';
 import type { DispatchEntryInput } from './dispatch';
 import type { DestinationPriceRow, DestinationRow, DispatchRow } from './types';
@@ -796,6 +797,7 @@ test('with everything measured, the gap IS a percentage', () => {
     [],
     '2026-02-01',
     '2026-02-01',
+    '2026-01-31',
   );
   assert.equal(r.produced_measured, 50);
   assert.equal(r.dispatched_sold, 40);
@@ -817,6 +819,7 @@ test('ONE UNWEIGHED MILKING WITHHOLDS THE PERCENTAGE ENTIRELY', () => {
     [],
     '2026-02-01',
     '2026-02-01',
+    '2026-01-31',
   );
   assert.equal(r.not_measured_rows, 1);
   assert.equal(r.gap_pct, null, 'production is a LOWER BOUND, so a percentage of it is false');
@@ -833,6 +836,7 @@ test('an animal in milk with no row at all also withholds it', () => {
     [],
     '2026-02-01',
     '2026-02-01',
+    '2026-01-31',
   );
   assert.equal(r.expected_milking_rows, 2);
   assert.equal(r.missing_milking_rows, 1);
@@ -850,6 +854,7 @@ test('not_milked does NOT withhold the percentage -- it is a real zero, not miss
     [],
     '2026-02-01',
     '2026-02-01',
+    '2026-01-31',
   );
   assert.equal(r.not_milked_rows, 1);
   assert.equal(r.gap_pct, 0, 'nothing is missing, so the number is sayable');
@@ -871,6 +876,7 @@ test('an off-schedule price is REPORTED, never treated as a violation', () => {
     prices,
     '2026-02-01',
     '2026-02-01',
+    '2026-01-31',
   );
   assert.equal(r.off_schedule.length, 1);
   assert.deepEqual(
@@ -888,6 +894,7 @@ test('session completeness counts STANDING destinations only', () => {
     [],
     '2026-02-01',
     '2026-02-01',
+    '2026-01-31',
   );
   assert.equal(r.sessions, 1);
   assert.equal(r.complete_sessions, 0);
@@ -898,7 +905,7 @@ test('session completeness counts STANDING destinations only', () => {
 });
 
 test('the interpretation travels WITH the numbers, as a field', () => {
-  const r = reconcile([], [], [], [], [], '2026-02-01', '2026-02-01');
+  const r = reconcile([], [], [], [], [], '2026-02-01', '2026-02-01', '2026-01-31');
   assert.match(r.interpretation, /NEGATIVE GAP IS NORMAL/);
   assert.match(r.interpretation, /unrecorded household/);
   assert.equal(r.gap_pct, null, 'no production means no denominator');
@@ -1033,7 +1040,7 @@ test('reconciliation expects a morning-only buyer in mornings, and a one-off fil
     occurred_on: '2026-02-01', session: 'evening',
     entries: [...regulars, { destination_id: imran.id, status: 'taken', litres: 1 }], provenance: PROV,
   });
-  const read = () => reconcileRange(db, '2026-02-01', '2026-02-01');
+  const read = () => reconcileRange(db, '2026-02-01', '2026-02-01', '2026-01-31');
   assert.deepEqual([read().sessions, read().complete_sessions], [2, 2]);
   // Take the house off the evening: imran's one-off must not stand in for it.
   db.prepare(`DELETE FROM registry_dispatches WHERE destination_id = ? AND session = 'evening'`).run(house.id);
@@ -1044,10 +1051,54 @@ test('reconciliation expects a morning-only buyer in mornings, and a one-off fil
   db.close();
 });
 
+test('a session nobody ever entered is unanswered, not absent', () => {
+  // Counting only sessions with a row made a skipped evening invisible, and
+  // /check then said nothing was waiting.
+  const { db, regulars, imran } = morningFarm();
+  const save = (occurred_on: string, session: 'morning' | 'evening') =>
+    saveDispatchSession(db, {
+      occurred_on, session,
+      entries: session === 'morning'
+        ? [...regulars, { destination_id: imran.id, status: 'none' }]
+        : regulars,
+      provenance: PROV,
+    });
+  save('2026-02-01', 'morning'); save('2026-02-01', 'evening');
+  save('2026-02-02', 'morning'); // the evening was never entered
+  save('2026-02-03', 'morning'); // today: the evening is not due yet
+  const r = reconcileRange(db, '2026-02-01', '2026-02-03', '2026-02-02');
+  assert.deepEqual(r.incomplete, [
+    { occurred_on: '2026-02-02', session: 'evening', expected_standing: 2, recorded_standing: 0 },
+  ]);
+  assert.deepEqual([r.sessions, r.complete_sessions], [5, 4]);
+  db.close();
+});
+
+test('a never-entered session is only owed while a regular buyer is expected in it', () => {
+  // Bashir starts on the 2nd and comes in the mornings; he leaves on the 3rd.
+  const bashir = {
+    ...(DEST('dst_dodhi', 'Bashir', true, true) as object),
+    standing_session: 'morning', started_on: '2026-02-02', ended_on: '2026-02-03',
+  } as never;
+  const r = reconcile([], [], [], [bashir], [], '2026-02-01', '2026-02-05', '2026-02-05');
+  assert.deepEqual(r.incomplete.map((s) => [s.occurred_on, s.session]), [
+    ['2026-02-03', 'morning'], ['2026-02-02', 'morning'],
+  ]);
+  // No regular buyer: nobody is owed an answer on any day.
+  const none = reconcile([], [], [], [DEST('dst_ali', 'Ali', true, false)], [], '2026-02-01', '2026-02-05', '2026-02-05');
+  assert.equal(none.sessions, 0);
+});
+
 test('the day board expects a morning-only buyer in the morning tile only', () => {
   const { db } = morningFarm();
   assert.deepEqual(dayBoard(db, '2026-02-01').dispatch.map((d) => [d.session, d.expected]), [
     ['morning', 3], ['evening', 2],
   ]);
   db.close();
+});
+
+test('today is never a finished day, and an earlier check stops at its own date', () => {
+  assert.equal(finishedThrough('2026-02-03', '2026-02-03'), '2026-02-02');
+  assert.equal(finishedThrough('2026-02-09', '2026-02-03'), '2026-02-02');
+  assert.equal(finishedThrough('2026-01-20', '2026-02-03'), '2026-01-20');
 });

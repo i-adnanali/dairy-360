@@ -137,7 +137,7 @@ import { rebuild } from './projectStore';
 import { snapshot } from './store';
 import { checkSnapshot, labourReport } from './invariants';
 import { groupByAnimal, intervalReport, precisionHistogram } from './intervals';
-import { farmToday } from './time';
+import { farmToday, finishedThrough } from './time';
 import type { Db } from './schema';
 import type { BenefitInput, WagePeriodEntryInput } from './payroll';
 import type {
@@ -638,7 +638,7 @@ export function registryRouter(db: Db): express.Router {
         violations: [...checkSnapshot(snap, asOf), ...checkFeed(db)],
         histogram: precisionHistogram(snap.events),
         intervals: intervalReport(groupByAnimal(snap.events)),
-        milking: milkingReport(snap.milkings, snap.lactations),
+        milking: milkingReport(snap.milkings, snap.lactations, finishedThrough(asOf)),
         // A REPORT, not violations -- every line fires on rows the farm asked to
         // be able to write, so /check must render them differently or people
         // learn to ignore the page. See docs/records/REGISTRY_PAYROLL.md §13.
@@ -1146,7 +1146,7 @@ export function registryRouter(db: Db): express.Router {
     handle((req, res) => {
       const to = typeof req.query.to === 'string' ? req.query.to : farmToday();
       const from = typeof req.query.from === 'string' ? req.query.from : to;
-      res.json(reconcileRange(db, from, to));
+      res.json(reconcileRange(db, from, to, finishedThrough(to)));
     }),
   );
 

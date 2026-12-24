@@ -51,7 +51,7 @@
             </ul>
           } @else if (!loading() && !loadError()) {
             <p class="mt-2 text-sm text-content-secondary" data-role="attention-none">
-              No milking or dispatch session is waiting for an answer as of {{ day(data.as_of) }}.
+              {{ allClear() }}
             </p>
           }
           @if (data.violations.length || data.labour.length) {

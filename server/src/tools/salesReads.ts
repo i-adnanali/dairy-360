@@ -31,7 +31,7 @@ import { destinationList, getDestination } from '../registry/destinations';
 import { reconcileRange } from '../registry/dispatch';
 import { balances, statement } from '../registry/ledger';
 import { formatMinor, formatRate } from '../registry/money';
-import { farmToday } from '../registry/time';
+import { farmToday, finishedThrough } from '../registry/time';
 import type { Db } from '../registry/schema';
 import type { ToolSchema } from './index';
 
@@ -185,7 +185,7 @@ function getDispatches(db: Db, args: Args): ReadToolResult {
     };
   }
 
-  const r = reconcileRange(db, from, to);
+  const r = reconcileRange(db, from, to, finishedThrough(to));
   const rows = db
     .prepare(
       id === null
@@ -254,7 +254,7 @@ function getDispatches(db: Db, args: Args): ReadToolResult {
 function getMilkReconciliation(db: Db, args: Args): ReadToolResult {
   const to = dateArg(args, 'to', farmToday());
   const from = dateArg(args, 'from', to);
-  const r = reconcileRange(db, from, to);
+  const r = reconcileRange(db, from, to, finishedThrough(to));
 
   return {
     modelDigest: {

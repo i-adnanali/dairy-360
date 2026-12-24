@@ -25,7 +25,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | GET | `/destinations/:id` | one buyer's statement: months, running balance, price history |
 | GET | `/balances` | balances for the billable destinations; home is absent, not zero |
 | GET | `/dispatch/sheet?on=&session=` | the daily sheet, split into standing (expected in this session) and occasional |
-| GET | `/reconcile?from=&to=` | produced against dispatched; `gap_pct` is null when production is incomplete |
+| GET | `/reconcile?from=&to=` | produced against dispatched; `gap_pct` is null when production is incomplete. `sessions` and `incomplete` include finished sessions a regular buyer was expected in that were never entered; today counts only once it is started |
 | GET | `/today?on=` | the day board: which sessions and which payroll month still need recording, and `breeding`, the breeding board |
 | GET | `/breeding/board?on=` | the breeding tasks (overdue first) and one case per breeding female; see [Breeding](breeding.md) |
 | GET | `/breeding/figures?period=&on=` | the eight herd figures over the last 12 months (`period=12m`, default) or everything on record (`period=all`); see [Breeding](breeding.md#the-herd-figures-get-breedingfigures) |
@@ -34,7 +34,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | GET | `/engagements/:id/terms` | the package history for one stint, benefits included |
 | GET | `/payroll/run?from=&to=` | the run: who must be answered, and which dihari days are already in |
 | GET | `/storage` | which database this router writes to |
-| GET | `/verification?as_of=` | invariant violations (each with an optional `target`: an animal, or a milking or dispatch sheet), histogram, intervals, milk completeness, and the labour report |
+| GET | `/verification?as_of=` | invariant violations (each with an optional `target`: an animal, or a milking or dispatch sheet), histogram, intervals, milk completeness (with `milking.unanswered`: sessions still owed an answer, including ones never entered since the first recorded milking), and the labour report |
 | POST | `/animals` | `addAcquiredAnimal` |
 | POST | `/animals/born-here` | `addFarmBornAnimal` — born on the farm, mother not known |
 | POST | `/animals/:id/correction` | `correctAnimal` — name, tag, post, sex, arrival or birth date; an absent key is untouched, `null` clears |

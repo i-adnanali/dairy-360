@@ -200,7 +200,7 @@ test('not_milked and milked_not_measured stay distinct in the report', () => {
   });
 
   const s = snapshot(db);
-  const rep = milkingReport(s.milkings, s.lactations);
+  const rep = milkingReport(s.milkings, s.lactations, '2024-05-31');
   assert.equal(rep.measured, 1);
   assert.equal(rep.milked_not_measured, 1);
   assert.equal(rep.not_milked, 1);
@@ -432,10 +432,57 @@ test('an incomplete session is reported as incomplete', () => {
   });
 
   const s = snapshot(db);
-  const rep = milkingReport(s.milkings, s.lactations);
+  const rep = milkingReport(s.milkings, s.lactations, '2024-05-31');
   assert.equal(rep.recent[0].expected, 2);
   assert.equal(rep.recent[0].recorded, 1);
   assert.equal(rep.complete_sessions, 0);
+});
+
+test('a milking nobody ever entered is unanswered, from the first one recorded on', () => {
+  const db = freshDb();
+  const dam = damInMilk(db, '2024-01-01');
+  const save = (occurred_on: string, session: 'morning' | 'evening') =>
+    saveMilkingSession(db, {
+      occurred_on, session,
+      entries: [{ animal_id: dam, status: 'measured', yield_litres: 5 }], provenance: P,
+    });
+  save('2024-06-01', 'evening'); // recording begins here: that morning is not owed
+  save('2024-06-02', 'evening'); // the morning was never entered
+  save('2024-06-03', 'morning'); // today: the evening is not due yet
+  const s = snapshot(db);
+  const rep = milkingReport(s.milkings, s.lactations, '2024-06-02');
+  assert.deepEqual(rep.unanswered, [
+    { occurred_on: '2024-06-02', session: 'morning', expected: 1, recorded: 0,
+      measured: 0, milked_not_measured: 0, not_milked: 0 },
+  ]);
+  assert.deepEqual([rep.sessions, rep.complete_sessions], [4, 3]);
+  assert.equal(rep.recent.length, 4, 'and the table of recent sessions shows it too');
+});
+
+test('an unanswered milking is named however many answered ones came after it', () => {
+  const db = freshDb();
+  const a = damInMilk(db, '2024-01-01');
+  const b = damInMilk(db, '2024-01-01');
+  const both = [a, b].map((animal_id) => ({ animal_id, status: 'measured' as const, yield_litres: 5 }));
+  saveMilkingSession(db, {
+    occurred_on: '2024-06-01', session: 'evening', entries: both.slice(0, 1), provenance: P,
+  });
+  for (let day = 2; day <= 10; day++)
+    for (const session of ['morning', 'evening'] as const)
+      saveMilkingSession(db, {
+        occurred_on: `2024-06-${String(day).padStart(2, '0')}`, session, entries: both, provenance: P,
+      });
+  const s = snapshot(db);
+  const rep = milkingReport(s.milkings, s.lactations, '2024-06-10');
+  assert.deepEqual(rep.unanswered.map((u) => [u.occurred_on, u.session]), [['2024-06-01', 'evening']]);
+});
+
+test('a farm that has never recorded a milking is not told that every day is missing', () => {
+  const db = freshDb();
+  damInMilk(db, '2024-01-01');
+  const s = snapshot(db);
+  const rep = milkingReport(s.milkings, s.lactations, '2024-06-10');
+  assert.deepEqual([rep.sessions, rep.unanswered], [0, []]);
 });
 
 // ---------------------------------------------------------------------------

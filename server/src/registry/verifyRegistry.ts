@@ -37,7 +37,7 @@ import {
 import { allEvents, snapshot } from './store';
 import { groupByAnimal, intervalReport, precisionHistogram } from './intervals';
 import { milkingReport } from './milking';
-import { farmToday } from './time';
+import { farmToday, finishedThrough } from './time';
 import { verifyAll } from './verify';
 
 interface Args {
@@ -210,7 +210,7 @@ function main(): void {
   // the question the milk table exists to make answerable -- whether what has
   // been collected can carry the weight of a conclusion.
   console.log('\nMilk record completeness');
-  const milk = milkingReport(snap.milkings, snap.lactations);
+  const milk = milkingReport(snap.milkings, snap.lactations, finishedThrough(asOf));
   if (milk.rows === 0) {
     console.log('  (no milking recorded yet)');
   } else {

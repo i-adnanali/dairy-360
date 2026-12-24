@@ -307,7 +307,7 @@ describe('B4 Check loading and failures', () => {
       labour: [],
       histogram: [],
       intervals: { intervals: [], caveat: 'fixture' },
-      milking: { rows: 0, caveat: 'fixture' },
+      milking: { rows: 0, sessions: 0, complete_sessions: 0, unanswered: [], caveat: 'fixture' },
     };
     let rejectCheck: (error: Error) => void = () => {};
     let pending = false;

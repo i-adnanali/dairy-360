@@ -13,6 +13,8 @@
 // would put at risk. Extracting a genuinely shared constants module is a
 // separate small change and FARM_TZ is the only constant that would qualify.
 
+import { addDays } from './reproduction';
+
 /** Asia/Karachi. Pakistan does not observe DST; the offset is fixed at UTC+5. */
 export const FARM_TZ = 'Asia/Karachi';
 
@@ -30,6 +32,16 @@ const FARM_DATE_FORMAT = new Intl.DateTimeFormat('en-CA', {
 /** Today's farm-local calendar date, `YYYY-MM-DD`. Never host-local. */
 export function farmToday(now: Date = new Date()): string {
   return FARM_DATE_FORMAT.format(now);
+}
+
+/**
+ * The last day whose sessions are all over, looking from `asOf`.
+ *
+ * Today is never finished: an evening nobody has entered at noon is not a gap.
+ */
+export function finishedThrough(asOf: string, today: string = farmToday()): string {
+  const yesterday = addDays(today, -1);
+  return asOf < yesterday ? asOf : yesterday;
 }
 
 /**
