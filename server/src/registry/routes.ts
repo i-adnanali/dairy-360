@@ -79,6 +79,7 @@ import {
   reconcileRange,
   saveDispatchSession,
 } from './dispatch';
+import { dispatchWeek, saveDispatchWeek } from './dispatch-week';
 import { balances, deletePayment, recordPayment, statement } from './ledger';
 import {
   addEngagement,
@@ -1108,6 +1109,38 @@ export function registryRouter(db: Db): express.Router {
           provenance: provenance(b),
         }),
       );
+    }),
+  );
+
+  /** Seven days of dispatch ending on `to`: every buyer, every session. */
+  router.get(
+    '/dispatch/week',
+    handle((req, res) => {
+      res.json(dispatchWeek(db, typeof req.query.to === 'string' ? req.query.to : farmToday()));
+    }),
+  );
+
+  /** Save changed figures across several sessions, all or none. Regular buyers may stay open. */
+  router.post(
+    '/dispatch/week',
+    write(replays, (req, res) => {
+      const b = body(req);
+      if (!Array.isArray(b.sessions)) {
+        throw new RegistryError('invalid_payload', 'sessions must be an array', 'sessions');
+      }
+      const sessions = b.sessions.map((raw) => {
+        if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+          throw new RegistryError('invalid_payload', 'each session must be an object', 'sessions');
+        }
+        const s = raw as Body;
+        return {
+          occurred_on: requireHappened(s, 'occurred_on'),
+          session: sessionOf(s.session),
+          entries: s.entries as never[],
+          removed: s.removed as string[] | undefined,
+        };
+      });
+      res.status(201).json(saveDispatchWeek(db, { sessions, provenance: provenance(b) }));
     }),
   );
 

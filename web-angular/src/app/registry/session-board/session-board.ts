@@ -139,7 +139,8 @@ export function selectedSlotKey(
   const on = params.get('on');
   if (on && on !== today) return null;
   if (path === '/milk/milking') return `milk-${session}`;
-  if (path === '/milk/dispatch') return `dispatch-${session}`;
+  // The week sheet shows every session; it counts as the one it was opened on.
+  if (path === '/milk/dispatch' || path === '/milk/dispatch/session') return `dispatch-${session}`;
   if (path === '/feed/daily' || path === `/feed/daily/${today}`) return 'feed';
   return null;
 }

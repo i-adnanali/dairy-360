@@ -74,3 +74,9 @@ export function farmHour(now: Date = new Date()): number {
 export function likelySession(now: Date = new Date()): 'morning' | 'evening' {
   return farmHour(now) < 13 ? 'morning' : 'evening';
 }
+
+/** A calendar date, `days` later. No clock and no zone: dates only. */
+export function shiftDay(on: string, days: number): string {
+  const [y, m, d] = on.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}

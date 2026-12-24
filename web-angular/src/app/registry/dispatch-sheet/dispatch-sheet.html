@@ -18,6 +18,7 @@
           <span class="milk-status" [attr.data-state]="statusTone()" data-role="status">{{ statusText() }}</span>
         }
       }
+      <a appTextLink tone="strong" class="text-sm" routerLink="/milk/dispatch" [queryParams]="{ on: on(), session: session() }" data-role="week-link">Whole week</a>
       <!-- A new tab, so a half-filled sheet is never lost to a rate change. -->
       <a class="milk-ext" routerLink="/milk/buyers" target="_blank" rel="noopener" data-role="buyers-link"
         >Buyers and rates

@@ -14,7 +14,7 @@
 import { Segmented } from '../../ui/selection';
 import { HelpText } from '../../ui/text';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { farmToday } from '../today';
+import { farmToday, shiftDay } from '../today';
 import { feedDay, feedRelativeDay, feedWeekday } from '../feed-format';
 import type { MilkingSession } from '../types';
 
@@ -38,11 +38,6 @@ export function stepSession(slot: SessionSlot, by: -1 | 1): SessionSlot {
 export function sessionName(slot: SessionSlot, today: string = farmToday()): string {
   const word = slot.session === 'morning' ? 'Morning' : 'Evening';
   return `${word}, ${feedWeekday(slot.on)} ${feedDay(slot.on, today)}`;
-}
-
-function shiftDay(on: string, days: number): string {
-  const [y, m, d] = on.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 @Component({

@@ -1,0 +1,138 @@
+<form data-page-layout="review" [appWriteLock]="state" class="week" (submit)="onSubmit($event)" (keydown)="onKey($event)">
+  <header class="week-head">
+    <h2 appPageHeading>Milk out</h2>
+    <div class="week-nav" role="group" aria-label="Week">
+      <button type="button" data-role="week-prev" aria-label="The week before" title="The week before" (click)="step(-1)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
+      </button>
+      <span data-role="week-name" aria-live="polite">{{ weekName() }}</span>
+      <button type="button" data-role="week-next" aria-label="The week after" title="The week after" [disabled]="to() === today" (click)="step(1)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+      </button>
+    </div>
+    <p class="week-links">
+      <a appTextLink tone="strong" routerLink="/milk/dispatch/session" [queryParams]="oneSession()" data-role="one-session">One session</a>
+      <a appTextLink tone="strong" routerLink="/milk/buyers">Buyers and rates</a>
+    </p>
+  </header>
+
+  @if (holds().length) {
+    <section class="milk-hold" data-role="not-for-sale" aria-labelledby="week-hold-title">
+      <p id="week-hold-title" class="font-semibold">Not for sale today</p>
+      <ul>
+        @for (h of holds(); track h.animal) {
+          <li>{{ h.animal }}{{ h.name ? ' ' + h.name : '' }} · {{ h.until }}</li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (loadError(); as e) {
+    <p appErrorPanel size="lg" data-role="load-error">{{ e }}</p>
+  }
+  @if (week(); as w) {
+    @if (w.rows.length === 0) {
+      <p appCard empty data-role="nobody">
+        Nobody was taking milk in these seven days. <a routerLink="/milk/buyers" appTextLink tone="strong">Add a buyer</a>
+      </p>
+    } @else {
+      <div #region appScrollRegion="Litres by buyer and session" class="week-region">
+        <table class="week-table">
+          <thead>
+            <tr>
+              <th scope="col" rowspan="2" class="who">Litres</th>
+              @for (d of days(); track d.on) {
+                <th scope="colgroup" colspan="2" class="day" [class.today]="d.today">{{ d.weekday }} {{ d.date }}{{ d.today ? ', today' : '' }}</th>
+              }
+              <th scope="col" rowspan="2" class="total">Week</th>
+              <th scope="col" rowspan="2">Owes now</th>
+            </tr>
+            <tr>
+              @for (s of w.sessions; track $index) {
+                <th scope="col" [class.first]="s.session === 'morning'" [class.today]="s.occurred_on === today">
+                  <span aria-hidden="true">{{ s.session === 'morning' ? 'am' : 'pm' }}</span><span class="sr-only">{{ s.session }}</span>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of w.rows; track row.destination_id) {
+              <tr>
+                <th scope="row" class="who">
+                  <span class="name">{{ row.name }}</span>
+                  <small data-role="rate">{{ rate(row) }}{{ row.standing ? '' : ', sometimes' }}</small>
+                </th>
+                @for (c of row.cells; track $index) {
+                  <td [class.first]="c.session === 'morning'" [class.today]="c.occurred_on === today">
+                    @if (c.active) {
+                      <input
+                        type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next"
+                        [attr.data-cell]="key(row, c)"
+                        [attr.data-state]="cellState(row, c)"
+                        [attr.aria-label]="cellLabel(row, c)"
+                        [attr.aria-invalid]="invalid(row, c) ? 'true' : null"
+                        [title]="cellTitle(row, c)"
+                        [value]="text(row, c)"
+                        (input)="typed(row, c, $any($event.target))"
+                        (focus)="entered(c, $any($event.target))"
+                        (keydown)="moveFrom($event, row, c)"
+                      />
+                    }
+                  </td>
+                }
+                <td class="total" [attr.data-role]="'week-' + row.destination_id">{{ weekLitres(row) || '' }}</td>
+                <td [attr.data-role]="'owes-' + row.destination_id">{{ row.billable ? owes(row) : '' }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" class="who">Out</th>
+              @for (n of out(); track $index) {
+                <td [class.first]="$index % 2 === 0">{{ n || '' }}</td>
+              }
+              <td class="total">{{ outTotal() }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p class="week-key">
+        <span><i data-state="need"></i>needs an answer</span>
+        <span><i data-state="changed"></i>changed, not saved</span>
+        <span>{{ nothing }} nothing taken, type n</span>
+        <span>Enter moves down</span>
+      </p>
+    }
+  } @else if (!loadError()) {
+    <p appHelp data-role="loading">Loading…</p>
+  }
+
+  @if (state.formError([]); as e) {
+    <p appErrorPanel data-role="error-form">{{ e }}</p>
+  }
+
+  @if (week()?.rows?.length) {
+    <div class="week-bar">
+      <div class="week-said" aria-live="polite">
+        <span id="week-status" data-role="status">{{ status() }}</span>
+        @if (unusual(); as odd) {
+          <strong data-role="unusual">{{ odd }}</strong>
+        }
+      </div>
+      @if (gaps().length && !changed()) {
+        <button type="button" class="milk-jump" data-role="first-gap" (click)="goToFirstGap()">Go to it</button>
+      }
+      <div class="week-actions">
+        @if (changed()) {
+          <button type="button" appButton variant="secondary" data-role="put-back" (click)="putBack()">Put back</button>
+        }
+        @if (recording.ready()) {
+          <button type="submit" appButton data-role="submit" reason="week-status" [appButtonDisabled]="!canSave()" [busy]="state.submitting()">Save</button>
+        } @else {
+          <app-session-required what="these figures" />
+        }
+      </div>
+    </div>
+  }
+</form>

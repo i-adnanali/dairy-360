@@ -553,6 +553,47 @@ export interface Dispatch {
   note: string | null;
 }
 
+/** `GET /dispatch/week`: seven days, morning before evening. */
+export interface WeekSession {
+  occurred_on: string;
+  session: MilkingSession;
+}
+export interface WeekCell extends WeekSession {
+  /** Buying on that day at all. */
+  active: boolean;
+  /** A regular buyer in this session: no answer is a gap. */
+  expected: boolean;
+  status: DispatchStatus | null;
+  litres: number | null;
+  reason: string | null;
+  /** The price it was sold at once saved; until then the one in force that day. */
+  price_minor: number | null;
+  price_unit_litres: number | null;
+}
+export interface WeekRow {
+  destination_id: string;
+  name: string;
+  kind: DestinationKind;
+  billable: boolean;
+  standing: boolean;
+  usual: Record<MilkingSession, number | null>;
+  /** Null for someone who is never billed. */
+  balance_minor: number | null;
+  /** One per session, in the order of `sessions`. */
+  cells: WeekCell[];
+}
+export interface DispatchWeek {
+  from_on: string;
+  to_on: string;
+  sessions: WeekSession[];
+  rows: WeekRow[];
+}
+export interface SaveDispatchWeekResult {
+  sessions: number;
+  added: number;
+  updated: number;
+  removed: number;
+}
 export interface SheetRow {
   destination_id: string;
   name: string;

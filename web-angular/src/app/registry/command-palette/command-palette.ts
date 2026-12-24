@@ -67,6 +67,7 @@ export class CommandPalette {
     ...[
       { id: 'act-milking', label: 'Record milking', detail: 'Milk', url: '/milk/milking' },
       { id: 'act-dispatch', label: 'Record dispatch', detail: 'Milk', url: '/milk/dispatch' },
+      { id: 'act-dispatch-session', label: 'Dispatch, one session', detail: 'Milk', url: '/milk/dispatch/session' },
       { id: 'act-dose', label: 'Record dose', detail: 'Health', url: '/animals/health?new=administrations' },
       { id: 'act-visit', label: 'Start vet visit', detail: 'Health', url: '/animals/health?new=visits' },
       { id: 'act-round', label: 'Vaccination round', detail: 'Health', url: '/animals/health?new=round' },

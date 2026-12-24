@@ -1,0 +1,64 @@
+/* Seven days fit a laptop without scrolling; anything narrower scrolls the grid
+   sideways under a name column that stays. */
+.week { display: grid; gap: 0.75rem; min-width: 0; }
+.week-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.week-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-left: auto; font-size: 0.875rem; }
+.week-nav { display: inline-flex; align-items: center; font-weight: 600; color: rgb(var(--text-primary)); }
+.week-nav span { min-width: 9.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+.week-nav button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.5rem; }
+.week-nav button:hover:not(:disabled) { background: rgb(var(--surface-sunken)); }
+.week-nav button:disabled { color: rgb(var(--text-disabled)); }
+.week-nav button:focus-visible { outline: 2px solid rgb(var(--focus-ring)); outline-offset: 2px; }
+.week-nav svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Positioned, or the visually hidden words in it would widen the page itself. */
+.week-region { position: relative; overflow-x: auto; border: 1px solid rgb(var(--border-default)); border-radius: 0.5rem; background: rgb(var(--surface-raised)); }
+.week-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.week-table :is(th, td) { padding: 0 0.5rem; height: 2.125rem; text-align: right; white-space: nowrap; border-bottom: 1px solid rgb(var(--border-subtle)); }
+.week-table thead th { height: 1.75rem; font-size: 0.8125rem; font-weight: 600; color: rgb(var(--text-secondary)); background: rgb(var(--surface-sunken)); }
+.week-table thead .day { text-align: center; color: rgb(var(--text-primary)); border-bottom: 0; }
+.week-table :is(.day, .first, .total) { border-left: 1px solid rgb(var(--border-default)); }
+.week-table thead .today { color: rgb(var(--text-heading)); font-weight: 700; }
+.week-table .who { position: sticky; left: 0; z-index: 1; text-align: left; font-weight: 500; color: rgb(var(--text-primary)); background: rgb(var(--surface-raised)); border-right: 1px solid rgb(var(--border-default)); }
+.week-table thead .who { background: rgb(var(--surface-sunken)); }
+.week-table .who + :is(.day, .first, td), .week-table thead tr:last-child th:first-child { border-left: 0; }
+.who small { margin-left: 0.375rem; font-size: 0.8125rem; font-weight: 400; color: rgb(var(--text-muted)); }
+.week-table td:has(input) { padding: 0; }
+.week-table tbody tr:last-child > * { border-bottom: 0; }
+.week-table tfoot :is(th, td) { font-weight: 650; border-top: 1px solid rgb(var(--border-strong)); border-bottom: 0; }
+
+.week-table input {
+  display: block; width: 100%; min-width: 3.125rem; height: 2.125rem; padding: 0 0.5rem;
+  font: inherit; text-align: right; color: inherit; background: transparent; border: 0; border-radius: 0;
+  scroll-margin-inline: 11rem 1rem; scroll-margin-block: 1rem 6rem;
+}
+.week-table input:hover { box-shadow: inset 0 0 0 1px rgb(var(--border-control)); }
+/* On the cell, not the box: a wrapped name makes the row taller than the box. */
+.week-table td:has([data-state='need']) { background: rgb(var(--tag-due-bg)); }
+.week-table td:has([data-state='changed']) { background: rgb(var(--chosen-bg)); }
+.week-table input[data-state='changed'] { color: rgb(var(--chosen-fg)); font-weight: 700; }
+.week-table input[aria-invalid='true'] { box-shadow: inset 0 0 0 2px rgb(var(--danger-fg)); }
+.week-table input:focus { outline: 2px solid rgb(var(--focus-ring)); outline-offset: -2px; }
+
+.week-key { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.8125rem; color: rgb(var(--text-secondary)); }
+.week-key [data-state='need'] { background: rgb(var(--tag-due-bg)); }
+.week-key [data-state='changed'] { background: rgb(var(--chosen-bg)); }
+.week-key i { display: inline-block; width: 0.875rem; height: 0.875rem; margin-right: 0.375rem; border-radius: 0.1875rem; vertical-align: -0.125rem; }
+
+.week-bar {
+  position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+  padding: 0.625rem 0.875rem; padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+  border: 1px solid rgb(var(--border-default)); border-radius: 0.5rem; background: rgb(var(--surface-raised)); font-size: 0.9375rem;
+}
+.week-said { flex: 1 1 18rem; display: grid; gap: 0.125rem; min-width: 0; }
+.week-said strong { font-weight: 650; color: rgb(var(--warning-fg)); }
+.week-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }
+
+@media (max-width: 767px) {
+  .week-links { margin-left: 0; }
+  .week-nav button { width: 2.75rem; height: 2.75rem; }
+  .week-table tbody .who { min-width: 7.5rem; max-width: 7.5rem; white-space: normal; padding-block: 0.25rem; }
+  .week-table input { height: 2.75rem; font-size: 1rem; scroll-margin-inline: 8rem 0.5rem; }
+  .week-bar { padding: 0.5rem 0.625rem; font-size: 0.875rem; line-height: 1.3; }
+  .who small { display: block; margin-left: 0; }
+}

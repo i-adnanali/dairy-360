@@ -182,6 +182,11 @@ export interface SaveDispatchSessionInput {
    * never disagree about them.
    */
   removed?: string[];
+  /**
+   * Save with regular buyers still unanswered. Set by the week sheet only
+   * (dispatch-week.ts), never from a request body; they stay counted as missing.
+   */
+  allowUnanswered?: boolean;
   provenance: Provenance;
 }
 
@@ -214,6 +219,7 @@ export interface SaveDispatchSessionResult {
  * sheet whose completeness count means nothing, and the screen is not the only
  * caller -- the route is reachable directly. Occasional destinations are the
  * exact opposite: absent is their normal state and is never an error.
+ * The week sheet is the one caller that may leave a buyer open.
  */
 export function saveDispatchSession(
   db: Db,
@@ -275,7 +281,7 @@ export function saveDispatchSession(
     );
 
     const missing = standing.filter((d) => !seen.has(d.id));
-    if (missing.length > 0) {
+    if (missing.length > 0 && !input.allowUnanswered) {
       refuse(
         'untouched_standing_destination',
         `${missing.map((d) => d.name).join(', ')} ${missing.length === 1 ? 'is' : 'are'} ` +

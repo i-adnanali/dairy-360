@@ -94,6 +94,7 @@ const SCREENS = [
   { key: 'calving-new', path: '/animals/calvings/new', gate: true, frozen: true },
   { key: 'milking', path: '/milk/milking' },
   { key: 'dispatch', path: '/milk/dispatch' },
+  { key: 'dispatch-session', path: '/milk/dispatch/session' },
   { key: 'buyers', path: '/milk/buyers' },
   { key: 'buyer-detail', path: '/milk/buyers/:first' },
   { key: 'payroll', path: '/labour/payroll' },

@@ -180,6 +180,23 @@ test('POST /dispatch/session keeps the handler when the body leaves it out, and 
   assert.equal(after.occasional[0].existing, null);
 });
 
+test('the week sheet reads and saves over HTTP, and refuses a day that does not exist', async () => {
+  const { ctx, dodhi } = await farm();
+  const { status, body } = await post(ctx, '/dispatch/week', {
+    sessions: [{ occurred_on: '2026-02-01', session: 'morning', entries: [{ destination_id: dodhi.id, status: 'taken', litres: 8 }] }],
+    ...PROV,
+  });
+  assert.equal(status, 201, JSON.stringify(body));
+  assert.deepEqual(body, { sessions: 1, added: 1, updated: 0, removed: 0 });
+  const week = (await get(ctx, '/dispatch/week?to=2026-02-01')).body as unknown as {
+    from_on: string; rows: { destination_id: string; cells: { litres: number | null }[] }[];
+  };
+  assert.equal(week.from_on, '2026-01-26');
+  assert.equal(week.rows.find((r) => r.destination_id === dodhi.id)!.cells[12].litres, 8);
+  assert.equal((await get(ctx, '/dispatch/week?to=2026-02-30')).status, 400);
+  assert.equal((await post(ctx, '/dispatch/week', { sessions: ['x'], ...PROV })).status, 400);
+});
+
 test('an unanswered STANDING destination is a 400 that names it', async () => {
   const { ctx, dodhi } = await farm();
   const { status, body } = await post(ctx, '/dispatch/session', {

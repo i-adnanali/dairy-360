@@ -1,6 +1,6 @@
 # Milk dispatch, buyers and sales
 
-Current reference for `/milk/dispatch`, `/milk/buyers` and buyer statements. [Shared rules](shared-rules.md) define provenance and retry boundaries.
+Current reference for `/milk/dispatch` (the week), `/milk/dispatch/session` (one session), `/milk/buyers` and buyer statements. [Shared rules](shared-rules.md) define provenance and retry boundaries.
 
 ## Destinations and dispatch states
 
@@ -15,6 +15,12 @@ A destination represents where milk goes, including billable buyers and non-sale
 Standing destinations require an explicit answer in every session, or only in the one named by `standing_session` (`morning` or `evening`; null means both). In the other session they are offered with the occasional destinations and never required. The Buyers page sets this when a buyer is added and can change it later; the setting has no history, so a change also applies to how past sessions are counted. Occasional destinations do not create automatic zero rows. Preserving explicit `none` versus absent is essential to reconciliation coverage.
 
 ## Rates and money
+
+### Two ways to enter dispatch
+
+`/milk/dispatch/session` is one session and refuses to save while a regular buyer is unanswered. `/milk/dispatch`, the page every link opens, shows seven days and saves only the figures that changed, in one transaction, and MAY leave a regular buyer unanswered. Such a buyer has no row, so the session stays "Partly saved" on the session sheet and counted as open on Today and Check until answered. The rule differs only there (`allowUnanswered` in `saveDispatchSession`, never read from a request).
+
+On the week sheet an empty cell is no answer, `n` is `none`, and clearing a saved cell removes its row. A correction overwrites the row, as on the session sheet. Nothing is expected before the first dispatch ever recorded. "Usual" is the middle of a buyer's last 14 figures in 60 days, per session; a figure over twice or under half of it, and at least 3 L away, is questioned and can still be saved. Reasons and "handed over by" are entered on the session sheet; the week sheet leaves saved ones alone.
 
 Agreements are effective-dated. A saved dispatch captures `price_minor` and `price_unit_litres`; editing later prices does not recalculate historical transactions. Non-billable destinations cannot carry a billable rate.
 
@@ -38,6 +44,6 @@ Measured production minus recorded dispatch is a signed difference, not proof of
 
 ## Interfaces and limits
 
-Sources: [destinations.ts](../../../server/src/registry/destinations.ts), [dispatch.ts](../../../server/src/registry/dispatch.ts), [ledger.ts](../../../server/src/registry/ledger.ts), [money.ts](../../../server/src/registry/money.ts) and [routes.ts](../../../server/src/registry/routes.ts). Sales assistant reads are documented in [tools](../integrations/assistant-tools.md).
+Sources: [destinations.ts](../../../server/src/registry/destinations.ts), [dispatch.ts](../../../server/src/registry/dispatch.ts), [dispatch-week.ts](../../../server/src/registry/dispatch-week.ts), [ledger.ts](../../../server/src/registry/ledger.ts), [money.ts](../../../server/src/registry/money.ts) and [routes.ts](../../../server/src/registry/routes.ts). Sales assistant reads are documented in [tools](../integrations/assistant-tools.md).
 
 No structured tank carryover or automatic loss inference is established. Revision-history work remains in [OPEN](../../OPEN.md). The [sales record](../../records/REGISTRY_SALES.md) preserves migration DDL, original decisions and delivery evidence.

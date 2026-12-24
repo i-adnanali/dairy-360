@@ -229,7 +229,8 @@ export class RegistryShell {
         ? `the ${session} roster`
         : 'the milking roster';
     }
-    if (url === '/milk/dispatch') return 'the dispatch sheet';
+    if (url === '/milk/dispatch') return 'the dispatch week';
+    if (url === '/milk/dispatch/session') return 'the dispatch sheet';
     if (url === '/animals') return 'the herd';
     if (url === '/milk/buyers') return 'the buyers';
     if (url === '/labour/people') return 'the people list';

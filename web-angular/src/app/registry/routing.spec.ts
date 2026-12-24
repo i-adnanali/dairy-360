@@ -35,7 +35,7 @@ describe('routes', () => {
     const paths = routes[0].children!.map((r) => r.path);
     expect(paths).not.toContain('record');
     expect(paths).not.toContain('review');
-    for (const p of ['milk/milking', 'milk/dispatch', 'milk/buyers']) expect(paths).toContain(p);
+    for (const p of ['milk/milking', 'milk/dispatch', 'milk/dispatch/session', 'milk/buyers']) expect(paths).toContain(p);
     for (const p of ['labour/payroll', 'labour/people']) expect(paths).toContain(p);
     for (const p of ['animals', 'animals/new', 'animals/:id']) expect(paths).toContain(p);
     // /check verifies all three axes, so it belongs to none of them.

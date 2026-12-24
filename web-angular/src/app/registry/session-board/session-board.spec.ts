@@ -178,6 +178,7 @@ describe('selectedSlotKey', () => {
   const today = '2026-09-07';
   it('marks the exact sheet open today, separately from the "Now" session', () => {
     expect(selectedSlotKey('/milk/dispatch?on=2026-09-07&session=evening', 'morning', today)).toBe('dispatch-evening');
+    expect(selectedSlotKey('/milk/dispatch/session?on=2026-09-07&session=evening', 'morning', today)).toBe('dispatch-evening');
     expect(selectedSlotKey('/milk/milking?session=morning', 'evening', today)).toBe('milk-morning');
     expect(selectedSlotKey('/feed/daily/2026-09-07', 'morning', today)).toBe('feed');
   });

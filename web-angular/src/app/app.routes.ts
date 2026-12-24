@@ -47,7 +47,7 @@ const TITLES: Record<string, string> = {
   '': 'Today', analytics: 'Milk analytics',
   animals: 'Animals', 'animals/new': 'Add animal', 'animals/calvings': 'Calvings', 'animals/calvings/new': 'Record calving',
   'animals/health': 'Animal health', 'animals/breeding': 'Breeding', 'animals/:id': 'Animal', 'animals/:id/report': 'Lifetime report',
-  'milk/milking': 'Milking', 'milk/dispatch': 'Dispatch', 'milk/buyers': 'Buyers', 'milk/buyers/:id': 'Buyer',
+  'milk/milking': 'Milking', 'milk/dispatch': 'Dispatch', 'milk/dispatch/session': 'Dispatch, one session', 'milk/buyers': 'Buyers', 'milk/buyers/:id': 'Buyer',
   feed: 'Feed', 'feed/crops': 'Fodder crops', 'feed/crops/:id': 'Fodder crop', 'feed/purchases': 'Feed purchases',
   'feed/purchases/:id': 'Feed purchase', 'feed/items': 'Feed catalogue', 'feed/daily': 'Feeding days', 'feed/daily/:on': 'Feeding day',
   'labour/payroll': 'Payroll', 'labour/people': 'People', 'labour/people/:id': 'Person',
@@ -133,6 +133,11 @@ export const routes: Routes = [
       },
       {
         path: 'milk/dispatch',
+        loadComponent: () => import("./registry/dispatch-week/dispatch-week").then((m) => m.DispatchWeekScreen),
+      },
+      {
+        // One session at a time: reasons, who handed the milk over, the milk balance.
+        path: 'milk/dispatch/session',
         loadComponent: () => import("./registry/dispatch-sheet/dispatch-sheet").then((m) => m.DispatchSheetScreen),
       },
       {

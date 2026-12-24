@@ -5,7 +5,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type {
-  AnimalDetail, BalanceRow, BreedingBoard, BreedingFigures, DestinationListRow, DestinationPrice, DispatchSheet,
+  AnimalDetail, BalanceRow, BreedingBoard, BreedingFigures, DestinationListRow, DestinationPrice, DispatchSheet, DispatchWeek, SaveDispatchWeekResult,
   DayBoard, DuplicateCandidate, Engagement, FiguresPeriod, HerdRow, IdentifierValues, LinkCandidate,
   MilkingHistoryRow, MilkingRoster, PayrollRun, PayTermWithBenefits, Person,
   Reconciliation, Statement, StorageInfo, TimelineEvent, Verification,
@@ -469,6 +469,17 @@ export class RegistryApi {
   ): Promise<DestinationPrice> {
     return unwrap(firstValueFrom(this.http.post<DestinationPrice>(
       `${BASE}/destinations/${id}/prices`, body, RegistryApi.keyed(idempotencyKey),
+    )));
+  }
+
+  /** Seven days ending on `to`: every buyer, every session. */
+  dispatchWeek(to: string): Promise<DispatchWeek> {
+    return unwrap(firstValueFrom(this.http.get<DispatchWeek>(`${BASE}/dispatch/week?to=${encodeURIComponent(to)}`)));
+  }
+
+  saveDispatchWeek(body: Record<string, unknown>, idempotencyKey: string): Promise<SaveDispatchWeekResult> {
+    return unwrap(firstValueFrom(this.http.post<SaveDispatchWeekResult>(
+      `${BASE}/dispatch/week`, body, RegistryApi.keyed(idempotencyKey),
     )));
   }
 

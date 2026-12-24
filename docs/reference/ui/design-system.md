@@ -19,10 +19,11 @@ Role colours keep one meaning each:
 
 | Colour | Means | Where |
 |---|---|---|
-| **Amber** (`warning`, `--session-lit`) | This needs an answer from you, or it is due now | Unanswered sheet rows (pale fill and a 3px leading bar), "Due today" and "Notable" items, the session board's "Now" tag and frame, incomplete counters. Tags on Today use `tag-due`, a stronger amber than the row fill |
+| **Amber** (`warning`, `--session-lit`) | This needs an answer from you, or it is due now | Unanswered sheet rows (pale fill and a 3px leading bar), "Due today" and "Notable" items, the session board's "Now" tag and frame, incomplete counters. Tags on Today and unanswered cells on the dispatch week sheet use `tag-due`, a stronger amber than the row fill |
 | **Amber fill** (`warning-fill`) | This is not your real register, or the target is unknown | The storage chip only |
 | **Red** (`danger`) | Act on it, or keep it out | Overdue tasks, urgent camera events, late sessions, sessions nobody entered, milk withdrawals ("Not for sale"), errors. Tags on Today are solid (`tag-danger`), so red and amber differ at a glance |
 | **Light green** (`success`, write log) | Something worked | "Recording started", save confirmations |
+| **Pale green** (`chosen`) | Yours, and not saved yet | A changed figure on the dispatch week sheet, in bold |
 | **Neutral** | A fact that needs no answer | Meat-withdrawal chips, "Not saved yet", Check's people notes, overrides and balances |
 
 [ui/amber.spec.ts](../../../web-angular/src/app/ui/amber.spec.ts) classifies every source file that uses amber, so a new use needs a reviewed meaning. Status never relies on colour alone: each state also has a word or a shape.
@@ -72,7 +73,8 @@ One typeface, Archivo, sets words and figures. `font-mono` is the figures role: 
 | Actions | One primary per section; label stays during busy state; repeated activation blocked; a disabled action names its reason | Button |
 | Surfaces | Raised card, elevated menu and dialog roles; never nest cards for spacing | Card, shared dialog/menu CSS |
 | Review table | Identity and critical values first; a named keyboard stop only when it overflows | ScrollRegion, Cell |
-| Entry sheet | One native control tree; identity next to entry; whole-session validation | Milking, Dispatch, Payroll |
+| Entry sheet | One native control tree; identity next to entry; whole-session validation | Milking, Dispatch (one session), Payroll |
+| Week grid | Compact 34px cells (44px on a phone) in one sideways-scrolling table; sticky names; only changed cells are sent | Dispatch |
 | Metric | Number and qualification together; no invented zero | Metric |
 | Chart | Adjacent qualification and an equivalent data table | ChartPanel, ChartDataTable |
 

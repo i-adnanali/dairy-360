@@ -41,7 +41,6 @@ import { RouterLink } from '@angular/router';
 
 import { MilkSessionNav, sessionName, type SessionSlot } from "../milk-session-nav/milk-session-nav";
 import { feedDay } from "../feed-format";
-import { farmMoment } from "../today";
 import { Cell } from "../../ui/cell";
 import { Certainty } from "../../ui/certainty";
 import type { CertaintyState } from "../../ui/certainty";
@@ -59,6 +58,8 @@ import { urlParams } from "../url-state";
 import type { DispatchSheet, MilkingSession, SheetRow } from "../types";
 import { SEVERAL_NAMES, observerOn, observerToSend } from '../session-observer';
 import type { SessionObserver } from '../session-observer';
+import { milkHolds } from '../milk-holds';
+import type { MilkHold } from '../milk-holds';
 import { Card } from "../../ui/surface";
 import { ErrorPanel } from "../../ui/surface";
 import { HelpText } from "../../ui/text";
@@ -186,7 +187,7 @@ export class DispatchSheetScreen {
       fields: { drafts: this.drafts, handedBy: this.handedBy },
       states: [this.state],
       replaces: replacesContext(
-        '/milk/dispatch',
+        '/milk/dispatch/session',
         () => ({ on: this.on(), session: this.session() }),
         this.contextDefaults,
       ),
@@ -302,28 +303,15 @@ export class DispatchSheetScreen {
   protected readonly statusTone = computed(() => this.status().tone);
 
   /**
-   * Animals whose milk may not be sold this session, from the same session's
-   * milking roster. A milk withdrawal with no known end is still a withdrawal.
-   * Best effort: if the roster cannot be read, the sheet says nothing here
-   * rather than failing.
+   * Animals whose milk may not be sold this session. Best effort: if the roster
+   * cannot be read, the sheet says nothing here rather than failing.
    */
-  protected readonly notForSale = signal<{ animal: string; name: string | null; until: string }[]>([]);
+  protected readonly notForSale = signal<MilkHold[]>([]);
   private async loadHolds(on: string, session: MilkingSession, generation: number): Promise<void> {
     this.notForSale.set([]);
     try {
-      const roster = await Promise.resolve().then(() => this.api.milkingRoster(on, session));
-      if (generation !== this.loadGeneration || !roster) return;
-      const holds = [];
-      for (const row of roster.rows) {
-        const milk = (row.health_withdrawals ?? []).filter((w) => w.target === 'milk');
-        if (!milk.length) continue;
-        const ends = milk.map((w) => w.until);
-        const until = ends.some((e) => !e)
-          ? 'end not known, so it stays out of sale'
-          : 'until ' + farmMoment(ends.sort().at(-1)!);
-        holds.push({ animal: row.animal_id, name: row.name, until });
-      }
-      this.notForSale.set(holds);
+      const holds = await milkHolds(this.api, on, session);
+      if (generation === this.loadGeneration) this.notForSale.set(holds);
     } catch {
       /* the hold list is a courtesy; the sheet does not depend on it */
     }

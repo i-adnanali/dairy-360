@@ -25,6 +25,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | GET | `/destinations/:id` | one buyer's statement: months, running balance, price history |
 | GET | `/balances` | balances for the billable destinations; home is absent, not zero |
 | GET | `/dispatch/sheet?on=&session=` | the daily sheet, split into standing (expected in this session) and occasional |
+| GET | `/dispatch/week?to=` | the week sheet: seven days ending on `to` (today by default), every buyer by session, with each cell's answer, whether one is expected, its price, the buyer's usual litres and balance |
 | GET | `/reconcile?from=&to=` | produced against dispatched; `gap_pct` is null when production is incomplete. `sessions` and `incomplete` include finished sessions a regular buyer was expected in that were never entered; today counts only once it is started |
 | GET | `/today?on=` | the day board: which sessions and which payroll month still need recording; `earlier`, the sessions of the 30 days before `on` still owed an answer (lists capped, with totals; each dispatch session names the buyers `missing`); and `breeding`, the breeding board |
 | GET | `/breeding/board?on=` | the breeding tasks (overdue first) and one case per breeding female; see [Breeding](breeding.md) |
@@ -48,6 +49,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | POST | `/destinations/:id` | `updateDestination` — amend in place; `kind`, `billable` and `started_on` are not amendable; turning `standing` off clears `standing_session` |
 | POST | `/destinations/:id/prices` | `setPrice` — a new agreement from a date; the lot size is required |
 | POST | `/dispatch/session` | one whole session, all rows or none |
+| POST | `/dispatch/week` | only the changed figures, over several sessions, all or none; a regular buyer may stay unanswered |
 | POST | `/dispatch/session/delete` | remove a session, or one destination's row in it |
 | POST | `/payments` | `recordPayment` — only an `adjustment` may be signed, and it must say why |
 | POST | `/payments/:id/delete` | remove one payment, by id |

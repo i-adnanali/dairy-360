@@ -90,6 +90,9 @@
   --tag-due-fg: 92 58 0;           /* #5C3A00 */
   --tag-danger-bg: 185 28 28;      /* #B91C1C */
   --tag-danger-fg: 255 255 255;
+  /* Yours, and not saved yet: a changed figure on the week sheet. */
+  --chosen-bg: 220 234 226;        /* #DCEAE2 */
+  --chosen-fg: 15 61 46;           /* #0F3D2E */
   /*
    * A STATE, NOT A BRAND FILL. border-farm-600 is the selected chip, the
    * selected card and the active tab, at 8 sites across chip-group,
@@ -286,6 +289,8 @@
   --tag-due-fg: 239 201 122;       /* #EFC97A */
   --tag-danger-bg: 240 138 128;    /* #F08A80 */
   --tag-danger-fg: 42 13 10;       /* #2A0D0A */
+  --chosen-bg: 30 58 46;           /* #1E3A2E */
+  --chosen-fg: 191 227 208;        /* #BFE3D0 */
   /* --- brand fill --- */
   --fill-brand: 90 167 132;       /* #5AA784 */
   --fill-brand-hover: 111 184 148; /* #6FB894 */
