@@ -99,9 +99,13 @@ export function buildSlots(b: DayBoard, half: 'morning' | 'evening'): Slot[] {
       s.state = 'late';
       s.caption = 'Late · ' + s.caption;
     }
-  const lit = slots.find(
-    (s) => s.state === 'open' && (s.half === half || s.key === 'feed'),
-  ) ?? slots.find((s) => s.state === 'open');
+  // Milk before feed: a session has its hour and feeding does not, so feeding
+  // is "now" only once this half's milking and dispatch are answered.
+  const open = slots.filter((s) => s.state === 'open');
+  const lit =
+    open.find((s) => s.half === half && s.key !== 'feed') ??
+    open.find((s) => s.key === 'feed') ??
+    open[0];
   if (lit) lit.state = 'lit';
   return slots;
 }

@@ -71,6 +71,23 @@ describe('buildSlots', () => {
     expect(state(b, 'evening')['feed']).toBe('lit');
   });
 
+  it('lights the milk sessions of the half before an unrecorded feeding', () => {
+    // Feeding is third in the list, so it used to beat both evening sessions.
+    const b = clone();
+    b.feed = { state: 'unrecorded', summary: '' };
+    expect(state(b, 'evening')).toMatchObject({ 'milk-evening': 'lit', feed: 'open' });
+    b.milking[1] = { session: 'evening', expected: 0, recorded: 0, complete: true };
+    expect(state(b, 'evening')).toMatchObject({ 'dispatch-evening': 'lit', feed: 'open' });
+    b.dispatch[1] = { session: 'evening', expected: 2, recorded: 2, complete: true };
+    expect(state(b, 'evening')['feed']).toBe('lit');
+  });
+
+  it('lights feeding in the morning before the evening sessions, which are not due', () => {
+    const b = clone();
+    b.feed = { state: 'unrecorded', summary: '' };
+    expect(state(b, 'morning')).toMatchObject({ feed: 'lit', 'milk-evening': 'open' });
+  });
+
   it('links each slot to the exact session that clears it', () => {
     const evening = buildSlots(clone(), 'evening').find((x) => x.key === 'dispatch-evening')!;
     expect(evening.link).toEqual(['/milk/dispatch']);
