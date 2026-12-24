@@ -33,7 +33,7 @@
 // survive dark mode, greyscale and colour blindness." So each state is
 // separated from every other by at least one thing that is not colour:
 //
-//   known        monospace, roman, upright, a FIGURE
+//   known        roman, upright, NO ornament, a FIGURE in tabular digits
 //   approximate  a DOTTED UNDERLINE, plus a qualifier word (§6.1)
 //   absent       ITALIC, and always WORDS rather than a figure
 //   no-record    an EN DASH, which is a different glyph from any word

@@ -1,4 +1,4 @@
-import type { LabourReportLine } from '@dairy/shared';
+import type { LabourReportLine, Page } from '@dairy/shared';
 export type { LabourReportLine } from '@dairy/shared';
 // Registry wire types -- mirrors what server/src/registry/routes.ts returns.
 //
@@ -526,6 +526,13 @@ export interface DestinationListRow extends Destination {
   active: boolean;
   /** What a billable buyer owes now; null for home and other unbilled rows. */
   balance_minor?: number | null;
+  /** The last money received from them, opening balances aside; null when never. */
+  last_paid_on?: string | null;
+}
+
+/** The buyers list, with what is owed across every buyer and not only this page. */
+export interface DestinationPage extends Page<DestinationListRow> {
+  owed: { total_minor: number; buyers: number; credit_minor: number };
 }
 
 export interface Dispatch {
@@ -642,6 +649,8 @@ export interface DispatchSessionCompleteness {
   session: MilkingSession;
   expected_standing: number;
   recorded_standing: number;
+  /** The names still owed an answer. */
+  missing: string[];
 }
 
 /**
@@ -901,6 +910,14 @@ export interface DayBoard {
   milking: SessionStanding[];
   /** STANDING destinations only — an occasional household is not a gap. */
   dispatch: SessionStanding[];
+  /** Sessions of the 30 days before `on` still owed an answer; the lists are capped, the totals are not. */
+  earlier: {
+    from_on: string;
+    dispatch: DispatchSessionCompleteness[];
+    dispatch_total: number;
+    milking: MilkingSessionCompleteness[];
+    milking_total: number;
+  };
   payroll: { from_on: string; to_on: string; outstanding: number; permanent: number };
   /**
    * Last month, when it is still unanswered. Null once it is settled.

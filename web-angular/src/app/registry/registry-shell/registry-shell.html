@@ -8,14 +8,40 @@
         class="shell-band bg-shell px-4 text-shell-fg"
         data-role="shell-band"
       >
-        <div class="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 py-3">
-          <div class="flex flex-wrap items-center gap-3">
-            <h1 class="text-lg font-bold tracking-tight">Dairy 360</h1>
-            <app-session-bar mode="storage" />
+        <!-- ONE ROW: name, where records go, sections, then the tools. The band
+             was three stacked rows and took a fifth of the screen. The DOM order
+             is the reading order at every width; on a phone the sections sit
+             behind Menu and open below the row. -->
+        <div class="shell-row mx-auto max-w-[1400px]">
+          <h1 class="shell-name">Dairy 360</h1>
+          <app-session-bar mode="storage" />
+          <button appButton variant="secondary" class="mobile-menu-toggle" [attr.aria-label]="'Menu · ' + activeSection().label" [attr.aria-expanded]="menuOpen()" aria-controls="section-navigation" (keydown.escape)="closeMenu($event)" (click)="menuOpen.set(!menuOpen())">Menu<span class="menu-current-section"> · {{ activeSection().label }}</span></button>
+          <nav
+            id="section-navigation"
+            [class.menu-open]="menuOpen()"
+            (keydown.escape)="closeMenu($event)"
+            class="phase7-nav"
+            data-role="nav"
+            aria-label="Sections"
+          >
+            @for (section of sections; track section.label) {
+              <div class="navigation-group">
+              <a
+                [routerLink]="section.path"
+                [class.active]="activeSection().label === section.label"
+                [attr.aria-current]="activeSection().label === section.label ? 'page' : null"
+                [attr.data-role]="section.label === 'Today' ? 'nav-today' : null"
+                >{{ section.label }}</a>
+              @if (menuOpen()) {
+                <div class="mobile-section-links">
+                  @for (view of section.views; track view.path) { <a [routerLink]="view.path" [class.font-semibold]="activeView() === view.path" [attr.aria-current]="activeView() === view.path ? 'page' : null">{{ view.label }}</a> }
+                </div>
+              }
+              </div>
+            }
+          </nav>
+          <div class="shell-utilities">
             <app-session-bar mode="session" />
-          </div>
-          <div class="shell-utilities flex flex-wrap items-center gap-4">
-        <button appButton variant="secondary" class="mobile-menu-toggle" [attr.aria-label]="'Menu · ' + activeSection().label" [attr.aria-expanded]="menuOpen()" aria-controls="section-navigation" (keydown.escape)="closeMenu($event)" (click)="menuOpen.set(!menuOpen())">Menu<span class="menu-current-section"> · {{ activeSection().label }}</span></button>
             <button type="button" appTextLink (click)="palette.show()" data-role="search-toggle">
               Search <kbd>{{ palette.chordLabel }}</kbd>
             </button>
@@ -37,32 +63,7 @@
             </button>
           </div>
         </div>
-        <nav
-          id="section-navigation"
-          [class.menu-open]="menuOpen()"
-          (keydown.escape)="closeMenu($event)"
-          class="phase7-nav mx-auto flex max-w-[1400px] gap-5 overflow-x-auto text-sm"
-          data-role="nav"
-          aria-label="Sections"
-        >
-          @for (section of sections; track section.label) {
-            <div class="navigation-group">
-            <a
-              [routerLink]="section.path"
-              [class.ml-auto]="section.label === 'Check'"
-              [class.active]="activeSection().label === section.label"
-              [attr.aria-current]="activeSection().label === section.label ? 'page' : null"
-              [attr.data-role]="section.label === 'Today' ? 'nav-today' : null"
-              >{{ section.label }}</a>
-            @if (menuOpen()) {
-              <div class="mobile-section-links">
-                @for (view of section.views; track view.path) { <a [routerLink]="view.path" [class.font-semibold]="activeView() === view.path" [attr.aria-current]="activeView() === view.path ? 'page' : null">{{ view.label }}</a> }
-              </div>
-            }
-            </div>
-          }
-        </nav>
-        <div class="mx-auto max-w-[1400px] pb-3 pt-2">
+        <div class="mx-auto max-w-[1400px] pb-2">
           <app-session-board />
         </div>
       </header>
@@ -77,7 +78,7 @@
           data-role="section-bar"
         >
           <div
-            class="mx-auto flex min-h-12 max-w-[1400px] flex-wrap items-center justify-between gap-3 py-2"
+            class="mx-auto flex min-h-9 max-w-[1400px] flex-wrap items-center justify-between gap-3"
           >
             @if (activeSection().views.length) {
               <nav class="flex flex-wrap gap-4 text-sm" aria-label="Section views">
@@ -163,7 +164,7 @@
              hidden absolute elements (sr-only captions, the chart's keyboard
              day buttons) stay inside it instead of stretching the document,
              which let the window scroll past the app into white. -->
-        <main [inert]="assistant.modal() || setupPanel()" class="phase7-content relative flex-1 overflow-y-auto px-4 py-6">
+        <main [inert]="assistant.modal() || setupPanel()" class="phase7-content relative flex-1 overflow-y-auto px-4 py-4">
           @if (writeOnlyRoute() && !session.ready()) {
             <!-- A page that is nothing but a form asks first, and says what for. -->
             <div class="session-inline">

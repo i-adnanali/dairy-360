@@ -4,7 +4,8 @@ import { RegistryApi } from './api';
 import { urlParams } from './url-state';
 /** One request identity prevents stale page responses replacing newer navigation. */
 /** `extra`: page-specific filters carried in the URL with the rest (e.g. the herd's `group`). */
-export function pagedList<T>(kind: string, sort = 'identifier', extra: Record<string, string> = {}) {
+/** `P`: a page that carries more than its rows (e.g. the total owed). */
+export function pagedList<T, P extends Page<T> = Page<T>>(kind: string, sort = 'identifier', extra: Record<string, string> = {}) {
   const api = inject(RegistryApi),
     url = urlParams({
       page: '1',
@@ -14,7 +15,7 @@ export function pagedList<T>(kind: string, sort = 'identifier', extra: Record<st
       direction: sort === 'date' ? 'desc' : 'asc',
       ...extra,
     });
-  const result = signal<Page<T> | null>(null),
+  const result = signal<P | null>(null),
     error = signal<string | null>(null),
     loading = signal(false),
     revision = signal(0);
@@ -31,7 +32,7 @@ export function pagedList<T>(kind: string, sort = 'identifier', extra: Record<st
       .then((r) => {
         if (id !== request) return;
         loading.set(false);
-        result.set(r);
+        result.set(r as P);
         if (r.page !== Number(query.page)) url.set({ page: '' + r.page });
       })
       .catch((e) => {

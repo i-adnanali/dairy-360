@@ -2,31 +2,34 @@ import { DestroyRef } from '@angular/core';
 // `/` -- what needs the owner now.
 //
 // ---------------------------------------------------------------------------
-// SESSION BOARD REDESIGN (6 Nov 2026)
+// MILK AND MONEY FIRST (24 Dec 2026)
 // ---------------------------------------------------------------------------
-// Direction contract: web-angular/.impeccable/surfaces/ (Today surface brief).
-// The day's sessions moved up into the shell's session board, which is lit at
-// the current one. This screen ranks everything else by consequence:
+// The day's sessions are in the shell's strip. This screen is one ranked list
+// of everything else that is owed an answer, then who owes the farm:
 //
-//   Needs you now   unsafe or overdue: overdue health work, milk that must not
-//                   be sold, actions the assistant is waiting on, late sessions
-//   Also open       answerable today: health due today, last month's payroll
-//   (sidebar)       milk over the last 7 days, the herd in the farm's terms
+//   red      milk that must not be sold, sessions nobody entered, late and
+//            overdue work
+//   amber    buyers whose litres are still to come, the session due now, work
+//            due today, last month's payroll
+//   quiet    this month's payroll, and starting the herd when there is none
+//   below    the total owed, and each buyer's balance and last payment
 //
-// Every row is actionable or it is not on the page -- the rule this screen was
-// first written under still holds; the sidebar is orientation, not a to-do.
+// It used to open on herd set-up steps for a farm with months of milk recorded
+// and no animals entered: "the registry is empty" was simply untrue.
 //
 // THE PAYROLL LINE PROMPTS ABOUT LAST MONTH, NOT THIS ONE. The current month is
 // outstanding for the whole of it, so it is stated in passing and never flagged.
 
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import { RegistryApi, type FarmEventRow, type FarmEventsWindow } from "../api";
 import { windowFor } from "../farm-monitor/farm-monitor";
 import { farmMoment, farmToday, likelySession } from "../today";
 import { urlParams } from "../url-state";
-import type { DayBoard, HerdRow } from "../types";
+import type { DayBoard, DestinationListRow, DestinationPage, DispatchSessionCompleteness, HerdRow } from "../types";
+import { formatMinor } from "../money";
 import type { HealthBoard } from "../health-workflows";
 import { lifeStage } from "../life-stage";
 import { breedingTaskLabel, dayRange } from "../reproduction";
@@ -40,7 +43,8 @@ import type { AnalyticsReport } from '@dairy/shared';
 
 export interface AttentionItem {
   key: string;
-  severity: 'danger' | 'warning';
+  /** `none`: a fact or an offer, not something owed. */
+  severity: 'danger' | 'warning' | 'none';
   /** "Overdue", "Not for sale", "Awaiting approval". Never colour alone. */
   badge: string;
   subject: string;
@@ -72,6 +76,116 @@ function shortDate(on: string): string {
   return `${d} ${SHORT[m - 1]}`;
 }
 
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function weekday(on: string): string {
+  const [y, m, d] = on.split('-').map(Number);
+  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
+/** "Thu 5 Nov": the weekday is how a missed milking is remembered. */
+function dayOf(on: string): string {
+  return `${weekday(on).slice(0, 3)} ${shortDate(on)}`;
+}
+
+function plural(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+function nameList(names: readonly string[]): string {
+  if (names.length > 3) return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** How many rows of earlier sessions Today lists before it points at Check. */
+const EARLIER_ROWS = 5;
+
+/**
+ * Pure: the sessions earlier days still owe, newest first.
+ *
+ * A session nobody entered is its own row: it opens an empty sheet. Sessions
+ * that wait only for the same late buyer are ONE row under that buyer's name,
+ * because the figures arrive together and are typed together.
+ */
+export function earlierItems(board: DayBoard): AttentionItem[] {
+  const e = board.earlier;
+  const rows: { newest: string; sessions: number; item: AttentionItem }[] = [];
+  const at = (on: string, session: string) => `${on} ${session === 'morning' ? 0 : 1}`;
+
+  const late = new Map<string, DispatchSessionCompleteness[]>();
+  for (const s of e.dispatch) {
+    if (s.recorded_standing === 0) {
+      rows.push({
+        newest: at(s.occurred_on, s.session), sessions: 1,
+        item: {
+          key: `dispatch-${s.occurred_on}-${s.session}`, severity: 'danger', badge: 'Not entered',
+          subject: s.session === 'morning' ? 'Morning dispatch' : 'Evening dispatch',
+          what: dayOf(s.occurred_on), when: plural(s.expected_standing, 'buyer'),
+          action: 'Enter', link: ['/milk/dispatch'], query: { on: s.occurred_on, session: s.session },
+        },
+      });
+    } else {
+      const who = s.missing.join('\0');
+      late.set(who, [...(late.get(who) ?? []), s]);
+    }
+  }
+  for (const [who, sessions] of late) {
+    const newest = sessions[0], oldest = sessions[sessions.length - 1];
+    const name = (s: DispatchSessionCompleteness) => `${dayOf(s.occurred_on)} ${s.session}`;
+    rows.push({
+      newest: at(newest.occurred_on, newest.session), sessions: sessions.length,
+      item: {
+        key: `late-buyer-${who}`, severity: 'warning', badge: 'Still to come',
+        subject: nameList(newest.missing),
+        what:
+          sessions.length === 1 ? `${name(newest)} dispatch`
+          : sessions.length === 2 ? `${name(oldest)} and ${name(newest)} dispatch`
+          : `${sessions.length} dispatch sessions, ${name(oldest)} to ${name(newest)}`,
+        when: '',
+        // The oldest: that is the one to enter next.
+        action: 'Enter', link: ['/milk/dispatch'], query: { on: oldest.occurred_on, session: oldest.session },
+      },
+    });
+  }
+  for (const s of e.milking) {
+    const none = s.recorded === 0;
+    rows.push({
+      newest: at(s.occurred_on, s.session), sessions: 1,
+      item: {
+        key: `milking-${s.occurred_on}-${s.session}`, severity: none ? 'danger' : 'warning',
+        badge: none ? 'Not entered' : 'Unfinished',
+        subject: s.session === 'morning' ? 'Morning milking' : 'Evening milking',
+        what: dayOf(s.occurred_on),
+        when: none ? plural(s.expected, 'animal') : `${s.expected - s.recorded} of ${plural(s.expected, 'animal')} not answered`,
+        action: 'Enter', link: ['/milk/milking'], query: { on: s.occurred_on, session: s.session },
+      },
+    });
+  }
+
+  rows.sort((a, b) => (a.newest < b.newest ? 1 : a.newest > b.newest ? -1 : 0));
+  const shown = rows.slice(0, EARLIER_ROWS);
+  const rest = e.dispatch_total + e.milking_total - shown.reduce((n, r) => n + r.sessions, 0);
+  const items = shown.map((r) => r.item);
+  if (rest > 0)
+    items.push({
+      key: 'earlier-more', severity: 'warning', badge: 'Also waiting',
+      subject: plural(rest, 'older session'), what: 'Not entered or unfinished', when: '',
+      action: 'Open Check', link: ['/check'],
+    });
+  return items;
+}
+
+/** Pure: the session the header strip lights, as a row. Null once the day is recorded. */
+export function currentItem(board: DayBoard, half: 'morning' | 'evening'): AttentionItem | null {
+  const s = buildSlots(board, half).find((x) => x.state === 'lit');
+  if (!s) return null;
+  const feed = s.key === 'feed';
+  return {
+    key: 'current', severity: 'warning', badge: feed || s.half === half ? 'Now' : 'Next',
+    subject: s.label, what: feed ? s.caption : `${s.figure.replace('/', ' of ')} ${s.caption}`, when: '',
+    action: 'Enter', link: s.link, query: s.query,
+  };
+}
 
 const TASK_KIND: Record<string, string> = {
   administration: 'Dose',
@@ -91,6 +205,33 @@ export function attentionItems(
 ): { now: AttentionItem[]; open: AttentionItem[] } {
   const now: AttentionItem[] = [];
   const open: AttentionItem[] = [];
+  for (const w of health?.withdrawals ?? []) {
+    if (w.target !== 'milk') continue;
+    const id = String(w.animal_id ?? '');
+    const subject = names.get(id) ? `${id} ${names.get(id)}` : id;
+    // A milk withdrawal with no known end is still a withdrawal: the milk is not
+    // for sale until somebody clarifies it. Unknown is never read as "clear".
+    now.push({
+      key: `wd-${w.administration_id}-${w.target}`,
+      severity: 'danger',
+      badge: 'Not for sale',
+      subject,
+      what: 'Milk withdrawal' + (w.product_name ? ' · ' + w.product_name : ''),
+      when: w.until ? 'Until ' + farmMoment(w.until) : 'End unknown · clarify',
+      // Her withdrawals lead the Health page once it is filtered to her.
+      action: 'Open withdrawal',
+      link: ['/animals/health'],
+      query: { animal: id },
+    });
+  }
+  now.push(...earlierItems(board));
+  for (const s of buildSlots(board, half))
+    if (s.state === 'late')
+      now.push({
+        key: 'late-' + s.key, severity: 'danger', badge: 'Late', subject: s.label,
+        what: `${s.figure.replace('/', ' of ')} ${s.caption.replace(/^Late · /, '')}`, when: 'Earlier today', action: 'Enter',
+        link: s.link, query: s.query,
+      });
   for (const t of health?.tasks ?? []) {
     const subject = t.animal_name ? `${t.animal_id} ${t.animal_name}` : String(t.animal_id ?? '');
     const what = [TASK_KIND[t.kind] ?? t.kind, (t as { instructions?: string }).instructions]
@@ -128,25 +269,6 @@ export function attentionItems(
       query: { animal: t.animal_id },
     });
   }
-  for (const w of health?.withdrawals ?? []) {
-    if (w.target !== 'milk') continue;
-    const id = String(w.animal_id ?? '');
-    const subject = names.get(id) ? `${id} ${names.get(id)}` : id;
-    // A milk withdrawal with no known end is still a withdrawal: the milk is not
-    // for sale until somebody clarifies it. Unknown is never read as "clear".
-    now.push({
-      key: `wd-${w.administration_id}-${w.target}`,
-      severity: 'danger',
-      badge: 'Not for sale',
-      subject,
-      what: 'Milk withdrawal' + (w.product_name ? ' · ' + w.product_name : ''),
-      when: w.until ? 'Until ' + farmMoment(w.until) : 'End unknown · clarify',
-      // Her withdrawals lead the Health page once it is filtered to her.
-      action: 'Open withdrawal',
-      link: ['/animals/health'],
-      query: { animal: id },
-    });
-  }
   if (pendingApprovals > 0)
     now.push({
       key: 'approvals', severity: 'warning', badge: 'Awaiting approval',
@@ -154,13 +276,6 @@ export function attentionItems(
       what: pendingApprovals === 1 ? 'One proposed change is waiting for you' : `${pendingApprovals} proposed changes are waiting for you`,
       when: 'Nothing is written until you approve', action: 'Review', opensAssistant: true,
     });
-  for (const s of buildSlots(board, half))
-    if (s.state === 'late')
-      now.push({
-        key: 'late-' + s.key, severity: 'danger', badge: 'Late', subject: s.label,
-        what: s.caption.replace(/^Late · /, ''), when: 'Earlier today', action: 'Record',
-        link: s.link, query: s.query,
-      });
   if (board.payroll_previous) {
     const p = board.payroll_previous;
     const [y, m] = p.from_on.split('-').map(Number);
@@ -192,19 +307,29 @@ export function attentionItems(
   return { now, open };
 }
 
-/** Pure: seven days ending `on`, from two calendar-week reports. */
-export function milkWeek(on: string, reports: AnalyticsReport[]): MilkDay[] {
+/**
+ * Pure: seven days ending `on`, from two calendar-week reports. `dispatched` is
+ * for a farm that writes down what goes out but does not weigh each animal.
+ */
+export function milkWeek(on: string, reports: AnalyticsReport[], measure: 'produced' | 'dispatched' = 'produced'): MilkDay[] {
   const byDay = new Map<string, { litres: number | null; partial: boolean }>();
-  for (const r of reports)
+  for (const r of reports) {
+    // Weeks run Monday to Sunday, so on a Sunday both reports are the same one.
+    const seen = new Set(byDay.keys());
     for (const b of r.buckets) {
+      if (seen.has(b.on)) continue;
       const prev = byDay.get(b.on);
-      const litres = b.produced;
-      const partial = b.coverage.pending > 0 || b.coverage.missing > 0 || (r.scope.inProgress && b.on === r.scope.on);
+      const litres = b[measure];
+      const open = measure === 'produced'
+        ? b.coverage.pending > 0 || b.coverage.missing > 0
+        : b.dispatchPending > 0 || b.dispatchMissing > 0;
+      const partial = open || (r.scope.inProgress && b.on === r.scope.on);
       byDay.set(b.on, {
         litres: prev?.litres == null ? litres : litres == null ? prev.litres : prev.litres + litres,
         partial: (prev?.partial ?? false) || partial,
       });
     }
+  }
   const days: MilkDay[] = [];
   const [y, m, d] = on.split('-').map(Number);
   for (let i = 6; i >= 0; i--) {
@@ -219,7 +344,7 @@ export function milkWeek(on: string, reports: AnalyticsReport[]): MilkDay[] {
 @Component({
   selector: 'app-today-board',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorPanel, HelpText, PageHeading, RouterLink],
+  imports: [ErrorPanel, HelpText, NgTemplateOutlet, PageHeading, RouterLink],
   templateUrl: './today-board.html',
   styleUrl: './today-board.css',
 })
@@ -231,7 +356,9 @@ export class TodayBoard {
   protected readonly board = signal<DayBoard | null>(null);
   protected readonly health = signal<HealthBoard | null>(null);
   protected readonly herd = signal<HerdRow[] | null>(null);
-  protected readonly week = signal<MilkDay[] | null>(null);
+  protected readonly week = signal<{ days: MilkDay[]; out: boolean } | null>(null);
+  protected readonly buyers = signal<DestinationPage | null>(null);
+  protected readonly formatMinor = formatMinor;
   protected readonly night = signal<FarmEventsWindow | null>(null);
   protected readonly loadError = signal<string | null>(null);
 
@@ -279,10 +406,23 @@ export class TodayBoard {
           this.api.analytics({ view: 'week', on: weekAgo }),
           this.api.analytics({ view: 'week', on }),
         ]);
-        return milkWeek(on, reports);
+        // Production where it is weighed; otherwise the milk that went out.
+        const made = milkWeek(on, reports);
+        const out = !made.some((d) => d.litres !== null);
+        return { days: out ? milkWeek(on, reports, 'dispatched') : made, out };
       },
       this.week,
     );
+    // What is owed is what is owed NOW, so a board opened on another day leaves it out.
+    this.buyers.set(null);
+    if (on === farmToday())
+      void this.optional(
+        sequence,
+        () => this.api.list<DestinationListRow>('destinations', {
+          page: '1', pageSize: '25', search: '', sort: 'balance', direction: 'desc',
+        }) as Promise<DestinationPage>,
+        this.buyers,
+      );
     void this.optional(sequence, () => {
       const w = windowFor('night');
       return this.api.farmEvents(w.from, w.to);
@@ -310,7 +450,7 @@ export class TodayBoard {
   /** Last night's camera events, flagged first. Absent when the monitor is not connected. */
   protected readonly overnight = computed(() => {
     const n = this.night();
-    if (!n) return null;
+    if (!n?.events.length) return null;
     const flagged = n.events
       .filter((e) => e.flagged)
       .sort((a, b) => (a.flag_severity === 'urgent' ? 0 : 1) - (b.flag_severity === 'urgent' ? 0 : 1))
@@ -318,8 +458,58 @@ export class TodayBoard {
     return { total: n.events.length, flagged };
   });
 
-  /** The registry is empty: the setup checklist replaces the attention list. */
-  protected readonly emptyRegistry = computed(() => this.herd()?.length === 0);
+  private readonly noAnimals = computed(() => this.herd()?.length === 0);
+
+  /**
+   * Nothing at all is recorded yet: the set-up steps stand in for the list. A
+   * farm that already sells milk or pays people only gets the herd as one row.
+   */
+  protected readonly untouched = computed(() => {
+    const b = this.board();
+    return (
+      !!b && this.noAnimals() && b.payroll.permanent === 0 && b.payroll_previous === null &&
+      b.dispatch.every((s) => s.expected === 0) && b.earlier.dispatch_total === 0 &&
+      !this.buyers()?.items.length
+    );
+  });
+
+  /** Everything on the list, in the order it is worth doing. */
+  protected readonly work = computed<AttentionItem[]>(() => {
+    const b = this.board();
+    if (!b) return [];
+    const { now, open } = this.attention();
+    const lit = currentItem(b, likelySession());
+    // "Now" is only true of today; another day's open session is just missing.
+    const current = lit && b.on !== farmToday() ? { ...lit, badge: 'Not recorded' } : lit;
+    const quiet: AttentionItem[] = [];
+    // The current month, stated and never flagged.
+    if (b.payroll.permanent > 0)
+      quiet.push({
+        key: 'payroll-current', severity: 'none', badge: 'This month', subject: `Payroll · ${this.monthName(b.payroll.from_on)}`,
+        what: b.payroll.outstanding === 0 ? 'Recorded' : `${b.payroll.outstanding} of ${b.payroll.permanent} still to enter`,
+        when: 'recorded wages are not payments', action: 'Open', link: ['/labour/payroll'],
+        query: { from: b.payroll.from_on, to: b.payroll.to_on },
+      });
+    if (this.noAnimals())
+      quiet.push({
+        key: 'herd-setup', severity: 'none', badge: 'When ready', subject: 'Enter the herd',
+        what: 'First step: add the animals you bought', when: '', action: 'Start', link: ['/animals/new'],
+      });
+    return [...now, ...(current ? [current] : []), ...open, ...quiet];
+  });
+
+  /** The buyers who owe something, most first, and how many the table leaves out. */
+  protected readonly owing = computed(() => {
+    const p = this.buyers();
+    if (!p?.owed?.buyers) return null;
+    const rows = p.items.filter((d) => (d.balance_minor ?? 0) > 0).slice(0, 8);
+    return { ...p.owed, rows, more: p.owed.buyers - rows.length };
+  });
+
+  protected paid(on: string | null | undefined): string {
+    if (!on) return 'never';
+    return on.slice(0, 4) === farmToday().slice(0, 4) ? shortDate(on) : `${shortDate(on)} ${on.slice(0, 4)}`;
+  }
 
   /**
    * True only when there is genuinely nothing to do. Includes last month's
@@ -342,15 +532,9 @@ export class TodayBoard {
     );
   });
 
-  /** What is lit on the session board, for the all-clear line. */
-  protected readonly nextSession = computed(() => {
-    const b = this.board();
-    return b ? buildSlots(b, likelySession()).find((s) => s.state === 'lit') ?? null : null;
-  });
-
   protected readonly herdCounts = computed(() => {
     const rows = this.herd();
-    if (!rows) return null;
+    if (!rows?.length) return null;
     const count = new Map<string, number>();
     let present = 0;
     for (const r of rows) {
@@ -368,18 +552,21 @@ export class TodayBoard {
 
   /** The 7-day graph: bar heights, and which day was lowest among complete days. */
   protected readonly graph = computed(() => {
-    const days = this.week();
-    if (!days) return null;
+    const week = this.week();
+    if (!week || !week.days.some((d) => d.litres !== null)) return null;
+    const { days, out } = week;
     const max = Math.max(1, ...days.map((d) => d.litres ?? 0));
     const complete = days.filter((d) => d.litres !== null && !d.partial);
-    const lowest = complete.length >= 2
-      ? complete.reduce((a, b) => ((b.litres as number) < (a.litres as number) ? b : a))
-      : null;
+    const least = complete.length < 2 ? null
+      : complete.reduce((a, b) => ((b.litres as number) < (a.litres as number) ? b : a));
+    // Equal days have no lowest one: naming the first would invent a bad day.
+    const lowest = least && complete.some((d) => (d.litres as number) > (least.litres as number)) ? least : null;
     const today = days[days.length - 1];
     return {
-      days: days.map((d) => ({ ...d, pct: d.litres === null ? 0 : Math.max(4, (d.litres / max) * 100), lowest: d === lowest })),
+      days: days.map((d) => ({ ...d, pct: d.litres === null ? 0 : Math.max(4, (d.litres / max) * 100) })),
       lowest,
       today,
+      out,
     };
   });
 
@@ -391,9 +578,7 @@ export class TodayBoard {
   protected prettyDate(): string {
     const on = this.board()?.on ?? farmToday();
     const [y, m, d] = on.split('-').map(Number);
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const day = days[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-    return `${day} ${d} ${MONTHS[m - 1]} ${y}`;
+    return `${weekday(on)} ${d} ${MONTHS[m - 1]} ${y}`;
   }
 
   protected monthName(from: string): string {

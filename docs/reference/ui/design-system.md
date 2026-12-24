@@ -19,9 +19,9 @@ Role colours keep one meaning each:
 
 | Colour | Means | Where |
 |---|---|---|
-| **Amber** (`warning`, `--session-lit`) | This needs an answer from you, or it is due now | Unanswered sheet rows (pale fill and a 3px leading bar), "Due today" and "Notable" items, the session board's "Now" tag and frame, incomplete counters |
+| **Amber** (`warning`, `--session-lit`) | This needs an answer from you, or it is due now | Unanswered sheet rows (pale fill and a 3px leading bar), "Due today" and "Notable" items, the session board's "Now" tag and frame, incomplete counters. Tags on Today use `tag-due`, a stronger amber than the row fill |
 | **Amber fill** (`warning-fill`) | This is not your real register, or the target is unknown | The storage chip only |
-| **Red** (`danger`) | Act on it, or keep it out | Overdue tasks, urgent camera events, late sessions, milk withdrawals ("Not for sale"), errors |
+| **Red** (`danger`) | Act on it, or keep it out | Overdue tasks, urgent camera events, late sessions, sessions nobody entered, milk withdrawals ("Not for sale"), errors. Tags on Today are solid (`tag-danger`), so red and amber differ at a glance |
 | **Light green** (`success`, write log) | Something worked | "Recording started", save confirmations |
 | **Neutral** | A fact that needs no answer | Meat-withdrawal chips, "Not saved yet", Check's people notes, overrides and balances |
 
@@ -36,7 +36,7 @@ Shape says what kind of state something is; colour only accents. Implemented by 
 | **Where you are** | Underline in the text colour, weight 600 (3px in the band, 2px below it) | Section nav, section bar views, `TabBar` tabs, phone menu, report contents |
 | **What is chosen** | Filled segment in the brand colour, weight 600 | `Segmented` groups (Day/Week/Month, Morning/Evening, herd filters, report range), single-choice chips |
 | **Due now** | Amber, and nothing else in the band is amber | Session board "Now" tag and 2px frame |
-| **Viewing** | White 2px frame and the word "Viewing" | Session board tile for today's exact sheet only |
+| **Viewing** | White 2px frame and the word "Viewing" | Session board chip for today's exact sheet only |
 | **Keyboard focus** | One 2px ring at 2px offset in `--focus-ring` | Every control; a zero-specificity `:where(a, button, summary, [tabindex]):focus-visible` rule catches the rest |
 
 `TabBar` is a `role="tablist"` with roving tabindex; `Segmented` keeps `aria-pressed` buttons in a labelled group. Both take one Tab stop and move with the arrow keys, Home and End, activating as they move. A "Skip to content" link is the first Tab stop on every page.
@@ -47,8 +47,8 @@ Every figure and date shows how it was known ([ui/certainty.ts](../../../web-ang
 
 | State | Treatment | Example |
 |---|---|---|
-| Known | Monospace, tabular figures, no ornament | `6.5 L`, `11 Feb 2021` |
-| Approximate | Monospace, dotted underline, a lowercase qualifier word | `Mar 2017 month`, `2016 year`, `~2018 est` |
+| Known | Upright tabular figures, no ornament | `6.5 L`, `11 Feb 2021` |
+| Approximate | Tabular figures, dotted underline, a lowercase qualifier word | `Mar 2017 month`, `2016 year`, `~2018 est` |
 | Answered "none" | Italic words | *not measured*, *nothing taken* |
 | No record | En dash, labelled "No record" for screen readers | – |
 | Unanswered | Amber row ground and leading bar | A milking row nobody has answered |
@@ -57,7 +57,9 @@ A date is truncated to its precision: a month-precision date never shows a day. 
 
 ## The shell
 
-The band holds the app name, the storage chip, the recording chip, Search (`Cmd/Ctrl+K`), the theme control and the assistant toggle; the section nav (Today, Analytics, Herd, Milk, Feed, Labour, Monitor, and Check on the right); and the session board. Sections with more than one view get a sunken section bar with the views and at most one primary action. The session board's five tiles (morning milking and dispatch, feeding, evening milking and dispatch) show answered over expected; one size on every page, and on a phone it scrolls to Now first.
+The band is one 44px row over a 28px strip (80px in all; 132px on a phone, where the tools wrap to their own row). The row holds the app name, the storage chip, the section nav (Today, Milk, Herd, Feed, Labour, Analytics, Monitor, Check), the recording chip, Search (`Cmd/Ctrl+K`), the theme control and the assistant toggle. The strip is the session board. Sections with more than one view get a sunken section bar with the views and at most one primary action. The session board's chips (morning milking and dispatch, feeding, evening milking and dispatch) show answered over expected, one size on every page; a session nobody is expected in has no chip, and on a phone the strip scrolls to Now first. Band controls are drawn 28px high and keep a 44px tap area on a phone.
+
+One typeface, Archivo, sets words and figures. `font-mono` is the figures role: the same face with tabular digits, so columns line up.
 
 ## Component contracts
 

@@ -1,40 +1,51 @@
 /*
- * BUYERS. Title and an Add button, a find box, then one table that answers
- * "who owes what". Adding opens on purpose instead of filling the page.
+ * BUYERS. One line with the total owed, the find box and Add, then one table
+ * that answers "who owes what, and when did they last pay". Adding opens on
+ * purpose instead of filling the page.
  */
 :host { display: block; }
 
-.buyers-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 1rem; }
-.buyers-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.buyers-find { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: rgb(var(--text-secondary)); }
-.buyers-find input { width: 16rem; max-width: 60vw; }
+.buyers { display: grid; gap: 0.75rem; }
+.buyers-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 1rem; }
+.buyers-owed { margin: 0; font-size: 0.9375rem; line-height: 1.25rem; color: rgb(var(--text-muted)); }
+.buyers-owed b { font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(var(--text-primary)); }
+.buyers-tools { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; }
+.buyers-tools input { width: 13rem; }
 
-.buyers-table {
-  border: 1px solid rgb(var(--border-default)); border-radius: 0.75rem; background: rgb(var(--surface-raised));
-}
+.buyers-table { border: 1px solid rgb(var(--border-default)); border-radius: 0.5rem; background: rgb(var(--surface-raised)); }
+.buyers-table table { font-size: 0.9375rem; line-height: 1.25rem; }
 .buyers-table thead { background: rgb(var(--surface-sunken)); }
 .buyers-table thead th { font-size: 0.8125rem; font-weight: 600; color: rgb(var(--text-secondary)); }
 .buyers-table td { vertical-align: middle; }
-.buyers-sheet { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
-.buyers-sheet > span { min-width: 9rem; }
-.buyers-kind { display: block; margin-top: 0.125rem; font-size: 0.8125rem; color: rgb(var(--text-muted)); }
+.buyers-kind { margin-left: 0.5rem; font-size: 0.8125rem; color: rgb(var(--text-muted)); }
+.buyers-with { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
+.buyers-label { display: none; }
+
+/* A quiet word beside the value it changes, not a boxed button in every row. */
+.buyers-change {
+  min-height: 1.5rem; font-size: 0.8125rem; color: rgb(var(--text-muted));
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.buyers-change:hover { color: rgb(var(--text-primary)); }
+.buyers-change:focus-visible { outline: 2px solid rgb(var(--focus-ring)); outline-offset: 2px; border-radius: 2px; }
 
 @media (max-width: 639px) {
-  .buyers-find, .buyers-find input { width: 100%; max-width: none; }
-  .buyers-sheet > span { min-width: 0; }
+  .buyers-tools { width: 100%; margin: 0; }
+  .buyers-tools input { flex: 1; width: auto; min-width: 0; }
   /* A card per buyer: name and what they owe on top, the rest beneath. A
      five-column table squeezed the rate into one word per line. */
   .buyers-table { border: 0; background: transparent; }
   .buyers-table table, .buyers-table tbody { display: block; }
   .buyers-table thead { display: none; }
   .buyers-table tbody tr {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.75rem;
-    margin-bottom: 0.5rem; padding: 0.75rem; border-radius: 0.75rem;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.75rem;
+    margin-bottom: 0.5rem; padding: 0.625rem 0.75rem 0.25rem; border-radius: 0.5rem;
     border: 1px solid rgb(var(--border-default)); background: rgb(var(--surface-raised));
   }
   .buyers-table tbody td { display: block; padding: 0; text-align: left; }
-  .buyers-table tbody td:nth-child(2) { grid-column: 1; grid-row: 2; }
-  .buyers-table tbody td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
-  .buyers-table tbody td:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right; }
-  .buyers-table tbody td:nth-child(5) { grid-column: 2; grid-row: 2; text-align: right; }
+  .buyers-table tbody td:nth-child(2) { text-align: right; }
+  .buyers-table tbody td:nth-child(n + 3) { grid-column: 1 / -1; }
+  .buyers-label { display: inline; }
+  .buyers-table tbody td.unbilled { display: none; }
+  .buyers-with { align-items: center; justify-content: space-between; }
 }

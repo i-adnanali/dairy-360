@@ -1,28 +1,41 @@
 
     <div data-page-layout="review">
-    @if (paging.loading()) {
-      <p role="status" class="text-sm text-content-muted">Loading records…</p>
-    }
-
-    <div class="buyers space-y-5">
+    <div class="buyers">
+      <!-- One line: whose page it is, the figure people open it for, and the two
+           things to do here. -->
       <header class="buyers-head">
-        <div class="min-w-0">
-          <h2 appPageHeading>Buyers</h2>
-          <p appHelp class="mt-1">
-            Everyone milk goes to and what they owe. The house is here too: milk kept at home is
-            recorded but never billed.
+        <h2 appPageHeading>Buyers</h2>
+        @if (paging.result()?.owed; as o) {
+          <p class="buyers-owed" data-role="owed-total">
+            @if (o.buyers) {
+              <b>{{ formatMinor(o.total_minor) }}</b> owed to you by {{ o.buyers }} {{ o.buyers === 1 ? 'buyer' : 'buyers' }}
+            } @else {
+              Nobody owes you anything
+            }
+            @if (o.credit_minor) { <span>· {{ formatMinor(o.credit_minor) }} paid in advance</span> }
           </p>
+        }
+        <div class="buyers-tools">
+          <input
+            appInput
+            type="search"
+            maxlength="100"
+            placeholder="Find a buyer"
+            aria-label="Find a buyer"
+            [value]="paging.url.value().search"
+            (change)="paging.url.set({ search: $any($event.target).value, page: '1' })"
+          />
+          <button
+            appButton
+            type="button"
+            data-role="add-open"
+            [attr.aria-expanded]="addOpen()"
+            aria-controls="buyer-add"
+            (click)="toggleAdd()"
+          >
+            {{ addOpen() ? 'Close' : 'Add buyer' }}
+          </button>
         </div>
-        <button
-          appButton
-          type="button"
-          data-role="add-open"
-          [attr.aria-expanded]="addOpen()"
-          aria-controls="buyer-add"
-          (click)="toggleAdd()"
-        >
-          {{ addOpen() ? 'Close' : 'Add buyer' }}
-        </button>
       </header>
 
       <!-- ADD, opened on purpose. It used to fill the bottom of the page
@@ -31,21 +44,6 @@
       @if (addOpen()) {
         <ng-container [ngTemplateOutlet]="addForm" />
       }
-
-      <div class="buyers-tools">
-        <label class="buyers-find">
-          <span>Find</span>
-          <input
-            appInput
-            type="search"
-            maxlength="100"
-            placeholder="Name"
-            aria-label="Find a buyer"
-            [value]="paging.url.value().search"
-            (change)="paging.url.set({ search: $any($event.target).value, page: '1' })"
-          />
-        </label>
-      </div>
 
       @if (paging.loading()) {
         <p role="status" class="text-sm text-content-muted">Loading…</p>
@@ -69,10 +67,10 @@
               <thead>
                 <tr>
                   <th appCell scope="col">Name</th>
-                  <th appCell scope="col">On the sheet</th>
-                  <th appCell scope="col">Rate today</th>
                   <th appCell scope="col" numeric>Owes</th>
-                  <th appCell scope="col"><span class="sr-only">Actions</span></th>
+                  <th appCell scope="col">Last paid</th>
+                  <th appCell scope="col">Expected</th>
+                  <th appCell scope="col">Rate today</th>
                 </tr>
               </thead>
               <tbody>
@@ -98,40 +96,6 @@
                         </span>
                       }
                     </td>
-                    <td appCell tone="secondary" [attr.data-role]="'standing-' + d.id">
-                      <div class="buyers-sheet">
-                        <span>
-                          {{ choiceLabel(d) }}
-                          @if (d.standing) {
-                            <span class="buyers-kind">must be answered</span>
-                          }
-                        </span>
-                        <button
-                          type="button"
-                          appButton
-                          variant="secondary"
-                          size="sm"
-                          [attr.data-role]="'sheet-' + d.id"
-                          [attr.aria-label]="'Change when ' + d.name + ' is expected'"
-                          (click)="openSheet(d)"
-                        >
-                          Change
-                        </button>
-                      </div>
-                    </td>
-                    <td appCell tone="secondary" [attr.data-role]="'rate-' + d.id">
-                      <!-- Three of §6's states in one cell. A billable buyer with
-                           no agreed rate KEEPS ITS AMBER: milk leaving for a
-                           price nobody wrote down is "still required". -->
-                      @if (!d.billable) {
-                        <span appCertainty="absent" data-certainty="absent">not billed</span>
-                      } @else if (d.price) {
-                        {{ rate(d) }}
-                        <span class="ml-1 text-xs text-content-subtle">({{ perLitre(d) }})</span>
-                      } @else {
-                        <span appCertainty="unanswered" data-certainty="unanswered">no price agreed</span>
-                      }
-                    </td>
                     <td appCell numeric [attr.data-role]="'owes-' + d.id">
                       @if (!d.billable || d.balance_minor === null || d.balance_minor === undefined) {
                         <span class="text-content-subtle">{{ noRecord }}</span>
@@ -143,20 +107,49 @@
                         <span class="font-medium text-content-heading">{{ formatMinor(d.balance_minor) }}</span>
                       }
                     </td>
-                    <td appCell class="text-right">
-                      @if (d.billable) {
+                    <td appCell tone="secondary" class="buyers-paid" [class.unbilled]="!d.billable" [attr.data-role]="'paid-' + d.id">
+                      <span class="buyers-label">Last paid </span>
+                      @if (!d.billable) { {{ noRecord }} } @else if (d.last_paid_on) { {{ day(d.last_paid_on) }} } @else { <span class="text-content-muted">never</span> }
+                    </td>
+                    <td appCell tone="secondary" [attr.data-role]="'standing-' + d.id">
+                      <span class="buyers-with">
+                        <span>{{ choiceLabel(d) }}</span>
                         <button
                           type="button"
-                          appButton
-                          variant="secondary"
-                          size="sm"
-                          [attr.data-role]="'price-' + d.id"
-                          [attr.aria-label]="'Change rate for ' + d.name"
-                          (click)="openPrice(d)"
-                        >
-                          Change rate
-                        </button>
-                      }
+                          class="buyers-change"
+                          [attr.data-role]="'sheet-' + d.id"
+                          [attr.aria-label]="'Change when ' + d.name + ' is expected'"
+                          (click)="openSheet(d)"
+                        >Change</button>
+                      </span>
+                    </td>
+                    <td appCell tone="secondary" [attr.data-role]="'rate-' + d.id">
+                      <!-- Three of §6's states in one cell. A billable buyer with
+                           no agreed rate KEEPS ITS AMBER: milk leaving for a
+                           price nobody wrote down is "still required". -->
+                      <span class="buyers-with">
+                        <span>
+                          @if (!d.billable) {
+                            <span appCertainty="absent" data-certainty="absent">not billed</span>
+                          } @else if (d.price) {
+                            {{ rate(d) }}
+                            @if (d.price.price_unit_litres !== 1) {
+                              <span class="ml-1 text-xs text-content-subtle">({{ perLitre(d) }})</span>
+                            }
+                          } @else {
+                            <span appCertainty="unanswered" data-certainty="unanswered">no price agreed</span>
+                          }
+                        </span>
+                        @if (d.billable) {
+                          <button
+                            type="button"
+                            class="buyers-change"
+                            [attr.data-role]="'price-' + d.id"
+                            [attr.aria-label]="'Change rate for ' + d.name"
+                            (click)="openPrice(d)"
+                          >Change</button>
+                        }
+                      </span>
                     </td>
                   </tr>
                 }

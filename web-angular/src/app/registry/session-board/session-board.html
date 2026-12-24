@@ -1,7 +1,7 @@
 @if (slots().length) {
   <nav aria-label="Today's sessions" class="session-board" data-role="session-board">
     <ol>
-      @for (s of slots(); track s.key) {
+      @for (s of shown(); track s.key) {
         <li>
           <a
             class="slot"
@@ -12,17 +12,18 @@
             [routerLink]="s.link"
             [queryParams]="s.query"
           >
-            <span class="slot-label">{{ s.label }}@if (selected() === s.key) {<span class="slot-viewing"> · Viewing</span>}</span>
-            <span class="slot-figure">{{ s.figure }}</span>
-            <span class="slot-caption">
-              @if (s.state === 'lit') {<span class="slot-now">Now</span><span class="slot-sep"> · </span>}<span class="slot-cap">{{ s.caption }}</span>
-            </span>
+            <span class="slot-label">{{ s.label }}</span>
+            @if (s.key !== 'feed' && s.state !== 'none') {&ngsp;<span class="slot-figure">{{ s.figure }}</span> }
+            @if (s.state === 'lit') {&ngsp;<span class="slot-now">Now</span> }
+            @if (word(s); as w) {&ngsp;<span class="slot-word">{{ w }}</span> }
+            @if (counted(s); as c) {&ngsp;<span class="sr-only">{{ c }}</span> }
+            @if (selected() === s.key) {&ngsp;<span class="slot-viewing">Viewing</span> }
           </a>
         </li>
       }
+      @if (allDone()) {
+        <li class="slot-all" data-role="sessions-all-done">Every session today is recorded.</li>
+      }
     </ol>
-    @if (allDone()) {
-      <p class="slot-all" data-role="sessions-all-done">Every session today is recorded.</p>
-    }
   </nav>
 }

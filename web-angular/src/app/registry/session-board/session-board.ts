@@ -111,6 +111,15 @@ export function buildSlots(b: DayBoard, half: 'morning' | 'evening'): Slot[] {
 }
 
 /**
+ * Pure: the slots the strip shows. A session nobody is expected in says nothing
+ * (a farm that does not record milking yet had two dead tiles on every page),
+ * unless its own sheet is the one that is open.
+ */
+export function stripSlots(slots: Slot[], selected: string | null): Slot[] {
+  return slots.filter((s) => s.state !== 'none' || s.key === selected);
+}
+
+/**
  * Pure: which slot is the sheet you are VIEWING -- marked quietly ("Viewing"),
  * never filled. Only that exact sheet, today: the board is today's status, so
  * the Feed overview, a crop, or 3 Nov's milking sheet is not "Feeding" or
@@ -156,6 +165,21 @@ export class SessionBoard {
   private readonly router = inject(Router);
   private readonly url = signal(this.router.url);
   protected readonly selected = computed(() => (this.board() ? selectedSlotKey(this.url(), likelySession()) : null));
+  protected readonly shown = computed(() => stripSlots(this.slots(), this.selected()));
+
+  /** The one word each state gets on the strip; "Now" is a tag in the template. */
+  protected word(s: Slot): string {
+    if (s.state === 'done') return 'Recorded';
+    if (s.state === 'late') return 'Late';
+    if (s.state === 'none') return s.caption;
+    return s.state === 'open' && s.key === 'feed' ? s.caption : '';
+  }
+
+  /** What the count counts: read out, not drawn. */
+  protected counted(s: Slot): string {
+    return s.state === 'done' || s.state === 'none' || s.key === 'feed' ? '' : s.caption.replace(/^Late · /, '');
+  }
+
   protected readonly allDone = computed(
     () => this.slots().length > 0 && this.slots().every((s) => s.state === 'done' || s.state === 'none'),
   );

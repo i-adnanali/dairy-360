@@ -183,6 +183,9 @@ function declaredPairs() {
   add('session-lit-fg', 'session-lit', TEXT, 'the gold "Now" tag on the due session');
   add('shell-bg', 'shell-fg', TEXT, 'the filled slot: the section you are in');
   add('session-lit', 'shell-bg', FOCUS, 'focus ring inside the shell band');
+  // Today's tags. Amber and solid red have to be told apart at a glance.
+  add('tag-due-fg', 'tag-due-bg', TEXT, 'Today: a tag that asks for an answer');
+  add('tag-danger-fg', 'tag-danger-bg', TEXT, 'Today: an overdue or not-entered tag');
   add('shell-line', 'shell-bg', INFO, 'a slot outline on the band');
   add('warning-strong', 'warning-fill', TEXT, 'the harness chip on the band');
   return p;

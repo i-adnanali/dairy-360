@@ -158,7 +158,7 @@ describe('Check never gives a false all-clear', () => {
     const page = await mountWith(answered(), async () =>
       reconciliation({
         complete_sessions: 57,
-        incomplete: [{ occurred_on: '2026-11-08', session: 'evening', expected_standing: 4, recorded_standing: 0 }],
+        incomplete: [{ occurred_on: '2026-11-08', session: 'evening', expected_standing: 4, recorded_standing: 0, missing: [] }],
       }),
     );
     expect(page.items).toEqual(['8 Nov 2026 evening dispatch: not entered']);
@@ -180,7 +180,7 @@ describe('Check never gives a false all-clear', () => {
     const page = await mountWith(answered(), async () =>
       reconciliation({
         complete_sessions: 48,
-        incomplete: [{ occurred_on: '2026-11-08', session: 'evening', expected_standing: 4, recorded_standing: 0 }],
+        incomplete: [{ occurred_on: '2026-11-08', session: 'evening', expected_standing: 4, recorded_standing: 0, missing: [] }],
       }),
     );
     expect(page.items[1]).toBe('9 older dispatch sessions are waiting too');

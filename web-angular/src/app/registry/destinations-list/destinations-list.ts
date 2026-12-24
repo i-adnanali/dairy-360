@@ -46,7 +46,7 @@ import { SessionRequired } from "../session-required/session-required";
 import { WriteLog } from "../after-write";
 import { formatMinor, formatRate, minorToRupees, perLitreLabel, rupeesToMinor } from "../money";
 import { farmToday } from "../today";
-import type { Destination, DestinationKind, DestinationListRow } from "../types";
+import type { Destination, DestinationKind, DestinationListRow, DestinationPage } from "../types";
 import { Card } from "../../ui/surface";
 import { ErrorPanel } from "../../ui/surface";
 import { FieldLabel } from "../../ui/text";
@@ -112,7 +112,7 @@ export class DestinationsList {
   protected sheetDraft!: ReturnType<typeof writerDraft>;
   protected addDraft!: ReturnType<typeof writerDraft>;
   protected priceDraft!: ReturnType<typeof writerDraft>;
-  protected readonly paging = pagedList<DestinationListRow>('destinations');
+  protected readonly paging = pagedList<DestinationListRow, DestinationPage>('destinations');
   private readonly api = inject(RegistryApi);
   protected readonly session = inject(Session);
   private readonly writeLog = inject(WriteLog);

@@ -50,7 +50,7 @@ describe('the certainty vocabulary — §6 five states', () => {
   it('gives each state the treatment §6 specifies', () => {
     const { cls } = render();
 
-    // Known: the darkest tone, monospace, NO ORNAMENT.
+    // Known: the darkest tone, the figures role, NO ORNAMENT.
     expect(cls('known')).toContain('text-certainty-known');
     expect(cls('known')).toContain('font-mono');
     expect(cls('known')).toContain('tabular-nums');
@@ -109,8 +109,8 @@ describe('the certainty vocabulary — §6 five states', () => {
    * from what counts as a separator here, which makes this test stricter than
    * the palette and correctly so.
    */
+  // `font-mono` is not one either: since 24 Dec 2026 figures share the app's face.
   const MARKS = [
-    'font-mono',
     'border-dotted',
     'italic',
     'font-medium',

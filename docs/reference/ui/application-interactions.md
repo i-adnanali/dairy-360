@@ -4,15 +4,23 @@ Current reference for behavior shared across domains. Individual fields, calcula
 
 ## Navigation
 
-The shell groups Today, Analytics, Herd (Animals, Calvings, Health, Breeding), Milk (Milking, Dispatch, Buyers), Feed (Overview, Days, Crops, Purchases, Catalogue), Labour (People, Payroll), Monitor and Check. Desktop navigation, the phone Menu and the command palette (`Cmd/Ctrl+K`) expose the same hierarchy from [navigation.ts](../../../web-angular/src/app/registry/navigation.ts). The section bar appears only for sections with views. An address under a section with no view of its own (an animal's page, one feeding day) marks its section's nearest view as current. Unknown routes show a recovery screen instead of silently changing location. Escape closes the phone menu and returns focus to its trigger. The first Tab stop is "Skip to content".
+The shell groups Today, Milk (Milking, Dispatch, Buyers), Herd (Animals, Calvings, Health, Breeding), Feed (Overview, Days, Crops, Purchases, Catalogue), Labour (People, Payroll), Analytics, Monitor and Check. Desktop navigation, the phone Menu and the command palette (`Cmd/Ctrl+K`) expose the same hierarchy from [navigation.ts](../../../web-angular/src/app/registry/navigation.ts). The section bar appears only for sections with views. An address under a section with no view of its own (an animal's page, one feeding day) marks its section's nearest view as current. Unknown routes show a recovery screen instead of silently changing location. Escape closes the phone menu and returns focus to its trigger. The first Tab stop is "Skip to content".
 
 On a same-page navigation that only changes the query (a filter, a period, a session), focus stays where it was; a new page moves focus to its heading.
 
 ## Today and the session board
 
-Today (`/`) collects work from every section, ranked by consequence. **Needs you now** holds danger items: overdue health tasks, overdue breeding tasks, milk withdrawals, urgent camera events, late sessions and approvals waiting. **Also open** holds due-today tasks, breeding tasks now due, notable camera events, unentered payroll and the day's feeding account. Each item links to the place it is resolved. Side panels summarise milk today (seven-day bars: filled complete, open partial, gap no record), last night's camera events and the herd by stage.
+Today (`/`) is one list, ranked by consequence, then what buyers owe. Each row reads tag, subject, detail, action, and opens the place it is resolved.
 
-The session board in the header shows today's five sessions as answered over expected. In the evening half, an open morning milking or dispatch becomes **Late** and also appears on Today. One open session is lit **Now**; feeding is never late. The tile for the sheet you have open reads **Viewing**, only when it is today's exact sheet ([session-board.ts](../../../web-angular/src/app/registry/session-board/session-board.ts) `selectedSlotKey`).
+1. Red: milk that must not be sold; sessions of the last 30 days nobody entered; today's late sessions; overdue health and breeding tasks; urgent camera events.
+2. Amber: sessions waiting for part of their answers; the session lit **Now** (or **Next**; on another day, **Not recorded**); approvals; work due today; notable camera events; last month's payroll.
+3. Quiet: this month's payroll, and **Enter the herd** when no animal is recorded.
+
+Sessions that wait for the same late buyers are one row under the buyers' names, opening the oldest. At most five rows of earlier sessions are listed; the rest are counted and link to Check. The all-clear appears only when nothing red or amber is left, earlier sessions included. The four set-up steps replace the list only on a farm with no records at all.
+
+**Owed to you** gives the total over every buyer, then the eight who owe most with the date of their last payment. It shows only for today, because a balance is what is owed now. Side cards (seven days of milk, last night's camera events, herd by stage) appear only when they have something to say; the milk card reads production, or milk sent out on a farm that does not weigh each animal.
+
+The session board in the header shows today's sessions as answered over expected. In the evening half, an open morning milking or dispatch becomes **Late** and also appears on Today. One open session is lit **Now**; feeding is never late. The chip for the sheet you have open reads **Viewing**, only when it is today's exact sheet ([session-board.ts](../../../web-angular/src/app/registry/session-board/session-board.ts) `selectedSlotKey`).
 
 ## Browsing, recording and target safeguards
 

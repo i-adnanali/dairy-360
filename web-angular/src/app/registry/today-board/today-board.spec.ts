@@ -1,6 +1,6 @@
-import { attentionItems, milkWeek } from './today-board';
+import { attentionItems, currentItem, earlierItems, milkWeek } from './today-board';
 import { windowFor } from '../farm-monitor/farm-monitor';
-import type { DayBoard } from '../types';
+import type { DayBoard, DispatchSessionCompleteness } from '../types';
 import type { HealthBoard } from '../health-workflows';
 import type { FarmEventRow } from '../api';
 import type { AnalyticsReport } from '@dairy/shared';
@@ -15,6 +15,7 @@ const board = (): DayBoard => ({
     { session: 'morning', expected: 2, recorded: 2, complete: true },
     { session: 'evening', expected: 2, recorded: 0, complete: false },
   ],
+  earlier: { from_on: '2026-10-07', dispatch: [], dispatch_total: 0, milking: [], milking_total: 0 },
   payroll: { from_on: '2026-11-01', to_on: '2026-11-30', outstanding: 2, permanent: 2 },
   payroll_previous: null,
   breeding: { on: '2026-11-06', tasks: [], overdue: 0, due: 0, cases: [] },
@@ -132,6 +133,88 @@ describe('attentionItems', () => {
   });
 });
 
+describe('earlierItems', () => {
+  const gap = (on: string, session: 'morning' | 'evening', missing: string[], expected = 4): DispatchSessionCompleteness =>
+    ({ occurred_on: on, session, expected_standing: expected, recorded_standing: expected - missing.length, missing });
+  const owing = (dispatch: DispatchSessionCompleteness[], dispatch_total = dispatch.length): DayBoard =>
+    ({ ...board(), earlier: { from_on: '2026-10-07', dispatch, dispatch_total, milking: [], milking_total: 0 } });
+
+  it('names a session nobody entered, with the sheet that clears it', () => {
+    const all = ['Karim', 'Tariq', 'Nadeem', 'Home'];
+    expect(earlierItems(owing([gap('2026-11-05', 'evening', all)]))).toEqual([
+      expect.objectContaining({
+        severity: 'danger', badge: 'Not entered', subject: 'Evening dispatch', what: 'Thu 5 Nov', when: '4 buyers',
+        action: 'Enter', link: ['/milk/dispatch'], query: { on: '2026-11-05', session: 'evening' },
+      }),
+    ]);
+  });
+
+  it('gives a buyer whose figures are late one row, however many sessions', () => {
+    const rows = earlierItems(owing([
+      gap('2026-11-05', 'evening', ['Karim']), gap('2026-11-05', 'morning', ['Karim']),
+      gap('2026-11-04', 'evening', ['Karim', 'Tariq']), gap('2026-11-04', 'morning', ['Karim']), gap('2026-11-03', 'evening', ['Karim']),
+    ]));
+    expect(rows.map((r) => [r.badge, r.severity, r.subject, r.what])).toEqual([
+      ['Still to come', 'warning', 'Karim', '4 dispatch sessions, Tue 3 Nov evening to Thu 5 Nov evening'],
+      ['Still to come', 'warning', 'Karim and Tariq', 'Wed 4 Nov evening dispatch'],
+    ]);
+    // The oldest first: that is the one to enter next.
+    expect(rows[0].query).toEqual({ on: '2026-11-03', session: 'evening' });
+  });
+
+  it('counts what it does not list, and sends that to Check', () => {
+    const days = ['05', '04', '03', '02', '01'].flatMap((d) => [gap(`2026-11-${d}`, 'evening', ['A', 'B'], 2), gap(`2026-11-${d}`, 'morning', ['A', 'B'], 2)]);
+    const rows = earlierItems(owing(days, 23));
+    expect(rows).toHaveLength(6);
+    expect(rows.at(-1)).toMatchObject({ subject: '18 older sessions', action: 'Open Check', link: ['/check'] });
+  });
+
+  it('says how much of a milking is unfinished', () => {
+    const b = board();
+    b.earlier.milking = [{ occurred_on: '2026-11-05', session: 'morning', expected: 6, recorded: 4, measured: 4, milked_not_measured: 0, not_milked: 0 }];
+    b.earlier.milking_total = 1;
+    expect(earlierItems(b)[0]).toMatchObject({
+      badge: 'Unfinished', severity: 'warning', subject: 'Morning milking', what: 'Thu 5 Nov', when: '2 of 6 animals not answered', link: ['/milk/milking'],
+    });
+  });
+
+  it('puts them ahead of overdue health work, and behind milk that must not be sold', () => {
+    const b = owing([gap('2026-11-05', 'evening', ['Karim'], 1)]);
+    const { now } = attentionItems(b, health({
+      tasks: [task('overdue')],
+      withdrawals: [{ animal_id: 'BD-0003', administration_id: 'a1', target: 'milk', status: 'needs_clarification' }],
+    }), 0, 'evening');
+    expect(now.map((i) => i.badge)).toEqual(['Not for sale', 'Not entered', 'Overdue']);
+  });
+});
+
+describe('a session of today that is late', () => {
+  it('keeps its count, and uses the same word to act as its neighbours', () => {
+    const b = board();
+    const morning = b.dispatch.find((s) => s.session === 'morning')!;
+    Object.assign(morning, { expected: 5, recorded: 0, complete: false });
+    const late = attentionItems(b, null, 0, 'evening').now.find((i) => i.key === 'late-dispatch-morning' || (i.badge === 'Late' && i.subject === 'Morning dispatch'))!;
+    expect(late).toMatchObject({ what: '0 of 5 buyers recorded', when: 'Earlier today', action: 'Enter' });
+  });
+});
+
+describe('currentItem', () => {
+  it('is the session the header lights, with its count in words', () => {
+    expect(currentItem(board(), 'evening')).toMatchObject({
+      badge: 'Now', severity: 'warning', subject: 'Evening milking', what: '0 of 6 animals recorded', action: 'Enter',
+    });
+  });
+  it('calls an evening session "Next" while it is still morning', () => {
+    const b = { ...board(), feed: { state: 'complete', summary: '' } };
+    expect(currentItem(b, 'morning')!.badge).toBe('Next');
+  });
+  it('is nothing once the day is recorded', () => {
+    const b = board();
+    for (const s of [...b.milking, ...b.dispatch]) { s.recorded = s.expected; s.complete = true; }
+    expect(currentItem(b, 'evening')).toBeNull();
+  });
+});
+
 describe('milkWeek', () => {
   const report = (on: string, buckets: [string, number | null, number][], inProgress = false) =>
     ({
@@ -152,6 +235,33 @@ describe('milkWeek', () => {
     expect(days[1].litres).toBeNull();
     expect(days[4].litres).toBe(0);
     expect(days[6]).toMatchObject({ litres: 28.9, partial: true, label: '6 Nov' });
+  });
+});
+
+describe('milkWeek on a Sunday', () => {
+  it('counts each day once when both reports cover the same week', () => {
+    // The week runs Monday to Sunday, so six days before a Sunday is that same week.
+    const r = {
+      scope: { on: '2026-11-08', inProgress: false },
+      buckets: [{ on: '2026-11-08', produced: 34, coverage: { pending: 0, missing: 0 } }, { on: '2026-11-02', produced: 30, coverage: { pending: 0, missing: 0 } }],
+    } as unknown as AnalyticsReport;
+    const days = milkWeek('2026-11-08', [r, r]);
+    expect([days[0].litres, days.at(-1)!.litres]).toEqual([30, 34]);
+  });
+});
+
+describe('milkWeek, for a farm that records only what goes out', () => {
+  it('reads the litres dispatched, and marks a day with buyers unanswered', () => {
+    const r = {
+      scope: { on: '2026-11-06', inProgress: true },
+      buckets: [
+        { on: '2026-11-05', produced: null, dispatched: 31, dispatchPending: 0, dispatchMissing: 1, coverage: { pending: 0, missing: 0 } },
+        { on: '2026-11-04', produced: null, dispatched: 28, dispatchPending: 0, dispatchMissing: 0, coverage: { pending: 0, missing: 4 } },
+      ],
+    } as unknown as AnalyticsReport;
+    const days = milkWeek('2026-11-06', [r], 'dispatched');
+    expect(days.at(-2)).toMatchObject({ litres: 31, partial: true });
+    expect(days.at(-3)).toMatchObject({ litres: 28, partial: false });
   });
 });
 

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
-import { SessionBoard, buildSlots, selectedSlotKey } from './session-board';
+import { SessionBoard, buildSlots, selectedSlotKey, stripSlots } from './session-board';
 import { RegistryApi } from '../api';
 import type { DayBoard } from '../types';
 
@@ -16,6 +16,7 @@ const BOARD: DayBoard = {
     { session: 'morning', expected: 2, recorded: 2, complete: true },
     { session: 'evening', expected: 2, recorded: 0, complete: false },
   ],
+  earlier: { from_on: '2026-08-08', dispatch: [], dispatch_total: 0, milking: [], milking_total: 0 },
   feed: { state: 'complete', summary: 'Fed' },
   payroll: { from_on: '2026-09-01', to_on: '2026-09-30', outstanding: 0, permanent: 0 },
   payroll_previous: null,
@@ -95,8 +96,57 @@ describe('buildSlots', () => {
   });
 });
 
+describe('stripSlots', () => {
+  const quietMilking = () => {
+    const b = clone();
+    b.milking = b.milking.map((m) => ({ ...m, expected: 0, recorded: 0, complete: true }));
+    return buildSlots(b, 'evening');
+  };
+  it('leaves out a session nobody is expected in', () => {
+    expect(stripSlots(quietMilking(), null).map((s) => s.key)).toEqual(['dispatch-morning', 'feed', 'dispatch-evening']);
+  });
+  it('keeps it while its own sheet is open, so the strip can still say so', () => {
+    expect(stripSlots(quietMilking(), 'milk-evening').map((s) => s.key)).toContain('milk-evening');
+  });
+});
+
 describe('SessionBoard', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  async function strip(b: DayBoard): Promise<HTMLElement> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        { provide: RegistryApi, useValue: { today: () => Promise.resolve(b) } },
+      ],
+    });
+    const f = TestBed.createComponent(SessionBoard);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    return f.nativeElement as HTMLElement;
+  }
+  const words = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+
+  it('says each state in a word beside the count, and what is counted to a screen reader', async () => {
+    const el = await strip(clone());
+    expect(words(el.querySelector('[data-slot="milk-morning"]')!)).toBe('Morning milking 3/3 Recorded');
+    expect(words(el.querySelector('[data-slot="feed"]')!)).toBe('Feeding Recorded');
+    const open = [...el.querySelectorAll('[data-state="open"], [data-state="lit"], [data-state="late"]')];
+    expect(open.length).toBeGreaterThan(0);
+    for (const s of open) expect(words(s)).toMatch(/ (animals|buyers) recorded$/);
+    expect(el.querySelector('[data-role="sessions-all-done"]')).toBeNull();
+  });
+
+  it('says in the same row that every session is recorded', async () => {
+    const b = clone();
+    for (const s of [...b.milking, ...b.dispatch]) { s.recorded = s.expected; s.complete = true; }
+    const el = await strip(b);
+    const done = el.querySelector('[data-role="sessions-all-done"]')!;
+    expect(done.closest('ol')).not.toBeNull();
+    expect(words(done)).toBe('Every session today is recorded.');
+  });
 
   it('renders a navigable list with the lit slot marked as the current step', async () => {
     TestBed.configureTestingModule({

@@ -473,7 +473,8 @@ class FakeDestApi {
     },
   ];
   saved: unknown = null;
-  list() { return Promise.resolve({items: structuredClone(this.rows),page:1,pageSize:25,totalItems:this.rows.length,totalPages:1,sort:'identifier',direction:'asc'}); }
+  owed = { total_minor: 0, buyers: 0, credit_minor: 0 };
+  list() { return Promise.resolve({items: structuredClone(this.rows),owed:this.owed,page:1,pageSize:25,totalItems:this.rows.length,totalPages:1,sort:'identifier',direction:'asc'}); }
   destinations(): Promise<unknown[]> {
     return Promise.resolve(structuredClone(this.rows));
   }
@@ -519,9 +520,53 @@ describe('DestinationsList', () => {
 
   it('says whether a destination is on every sheet, in words', async () => {
     const { el } = await renderBuyers(new FakeDestApi());
-    expect(el.querySelector('[data-role="standing-dst_dodhi"]')!.textContent).toContain(
-      'must be answered',
-    );
+    expect(el.querySelector('[data-role="standing-dst_dodhi"]')!.textContent).toContain('Every session');
+  });
+
+  it('adds the per-litre rate only when the agreed lot is not one litre', async () => {
+    const api = new FakeDestApi();
+    api.rows.push({ ...api.rows[0], id: 'dst_ali', name: 'Ali', price: { ...api.rows[0].price, price_unit_litres: 1 } } as never);
+    const { el } = await renderBuyers(api);
+    expect(el.querySelector('[data-role="rate-dst_dodhi"]')!.textContent).toContain('per litre');
+    expect(el.querySelector('[data-role="rate-dst_ali"]')!.textContent).not.toContain('per litre');
+  });
+
+  it('leads with the total owed across every buyer', async () => {
+    const api = new FakeDestApi();
+    api.owed = { total_minor: 5_878_500, buyers: 2, credit_minor: 0 };
+    const { el } = await renderBuyers(api);
+    const total = el.querySelector('[data-role="owed-total"]')!.textContent!.replace(/\s+/g, ' ');
+    expect(total).toContain('Rs 58,785.00 owed to you by 2 buyers');
+    expect(total).not.toContain('credit');
+  });
+
+  it('states credit beside the total instead of taking it off', async () => {
+    const api = new FakeDestApi();
+    api.owed = { total_minor: 100_000, buyers: 1, credit_minor: 30_000 };
+    const { el } = await renderBuyers(api);
+    const total = el.querySelector('[data-role="owed-total"]')!.textContent!.replace(/\s+/g, ' ');
+    expect(total).toContain('Rs 1,000.00 owed to you by 1 buyer');
+    expect(total).toContain('Rs 300.00 paid in advance');
+  });
+
+  it('says nobody owes anything rather than showing a zero', async () => {
+    const { el } = await renderBuyers(new FakeDestApi());
+    expect(el.querySelector('[data-role="owed-total"]')!.textContent).toContain('Nobody owes you anything');
+  });
+
+  it('shows when each buyer last paid, and "never" for one who has not', async () => {
+    const api = new FakeDestApi();
+    const row = api.rows[0] as (typeof api.rows)[0] & { last_paid_on?: string | null };
+    row.last_paid_on = '2025-02-10';
+    api.rows.push({ ...api.rows[0], id: 'dst_ali', name: 'Ali', last_paid_on: null } as never,
+      { ...api.rows[0], id: 'dst_home', name: 'Home', billable: false, last_paid_on: null } as never);
+    const { el } = await renderBuyers(api);
+    // "Last paid" is drawn on a phone only, where the table has no headings.
+    const paid = (id: string) => el.querySelector(`[data-role="paid-${id}"]`)!.textContent!.replace('Last paid', '').trim();
+    expect(paid('dst_dodhi')).toBe('10 Feb 2025');
+    expect(paid('dst_ali')).toBe('never');
+    // The house is not billed: "never paid" would accuse the kitchen.
+    expect(paid('dst_home')).toBe('–');
   });
 
   const chip = (root: Element, label: string) =>
@@ -533,7 +578,6 @@ describe('DestinationsList', () => {
     const { el } = await renderBuyers(api);
     const cell = el.querySelector('[data-role="standing-dst_dodhi"]')!.textContent!;
     expect(cell).toContain('Morning only');
-    expect(cell).toContain('must be answered');
     expect(cell).not.toContain('Every session');
   });
 
@@ -687,7 +731,7 @@ describe('visible field refusals', () => {
 
 it('shows an empty paged search even when the full buyer collection is populated', async () => {
   const api = new FakeDestApi();
-  vi.spyOn(api, 'list').mockResolvedValue({ items: [], page: 1, pageSize: 25, totalItems: 0, totalPages: 0, sort: 'identifier', direction: 'asc' });
+  vi.spyOn(api, 'list').mockResolvedValue({ items: [], owed: api.owed, page: 1, pageSize: 25, totalItems: 0, totalPages: 0, sort: 'identifier', direction: 'asc' });
   const { el } = await renderBuyers(api);
   expect(el.querySelector('table')).toBeNull();
   expect(el.querySelector('[data-role="empty"]')).not.toBeNull();

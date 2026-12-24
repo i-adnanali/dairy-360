@@ -2,7 +2,7 @@
     @if (mode() === 'storage' || mode() === 'both') {
       <span
         tabindex="0"
-        class="storage-chip relative inline-block rounded-full border px-2 py-1 text-xs"
+        class="storage-chip relative inline-block rounded border px-2 py-0.5 text-xs whitespace-nowrap"
         [class.border-line-strong]="target.kind() === 'real'"
         [class.bg-warning-fill]="target.kind() !== 'real'"
         [class.text-warning-strong]="target.kind() !== 'real'"
@@ -38,7 +38,7 @@
             #trigger
           >
             <span class="rec-dot" aria-hidden="true"></span>
-            Recording · {{ session.recordedBy() }} · {{ sourceLabel() }}
+            <span class="rec-text">Recording · {{ session.recordedBy() }}<span class="rec-source"> · {{ sourceLabel() }}</span></span>
           </button>
           @if (menuOpen()) {
             <span class="rec-menu" role="menu" data-role="recording-menu">

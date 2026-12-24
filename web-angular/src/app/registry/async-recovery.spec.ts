@@ -11,6 +11,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 const board = (on: string): DayBoard => ({ on, milking: [], dispatch: [],
+  earlier: { from_on: '2026-09-01', dispatch: [], dispatch_total: 0, milking: [], milking_total: 0 },
   payroll: { from_on: on, to_on: on, outstanding: 0, permanent: 0 }, payroll_previous: null,
   breeding: { on, tasks: [], overdue: 0, due: 0, cases: [] } });
 it('does not let an older date overwrite a newer Today board or publish its error', async () => {

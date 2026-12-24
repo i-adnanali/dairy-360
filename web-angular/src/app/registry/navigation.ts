@@ -15,7 +15,16 @@ export interface Section {
 }
 export const SECTIONS: Section[] = [
   { label: 'Today', path: '/', views: [], actions: [] },
-  { label: 'Analytics', path: '/analytics', views: [], actions: [] },
+  {
+    label: 'Milk',
+    path: '/milk/milking',
+    views: [
+      { label: 'Milking', path: '/milk/milking' },
+      { label: 'Dispatch', path: '/milk/dispatch' },
+      { label: 'Buyers', path: '/milk/buyers' },
+    ],
+    actions: [],
+  },
   {
     label: 'Herd',
     path: '/animals',
@@ -29,16 +38,6 @@ export const SECTIONS: Section[] = [
       { label: 'Record calving', path: '/animals/calvings/new' },
       { label: 'Add animal', path: '/animals/new', primary: true },
     ],
-  },
-  {
-    label: 'Milk',
-    path: '/milk/milking',
-    views: [
-      { label: 'Milking', path: '/milk/milking' },
-      { label: 'Dispatch', path: '/milk/dispatch' },
-      { label: 'Buyers', path: '/milk/buyers' },
-    ],
-    actions: [],
   },
   {
     label: 'Feed',
@@ -67,6 +66,7 @@ export const SECTIONS: Section[] = [
       { label: 'Add person', path: '/labour/people', fragment: 'add-person', primary: true },
     ],
   },
+  { label: 'Analytics', path: '/analytics', views: [], actions: [] },
   { label: 'Monitor', path: '/monitor', views: [], actions: [] },
   { label: 'Check', path: '/check', views: [], actions: [] },
 ];

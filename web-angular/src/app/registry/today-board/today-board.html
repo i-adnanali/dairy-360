@@ -1,19 +1,17 @@
 
     <div data-page-layout="review" class="today mx-auto">
       <section class="today-main" aria-labelledby="today-heading">
-        <header class="today-head">
-          <h2 appPageHeading id="today-heading">Today</h2>
-          <p appHelp class="mt-1" data-role="date">{{ prettyDate() }}</p>
-        </header>
+        <!-- The date IS the title: "Today" is already the lit section above it. -->
+        <h2 appPageHeading id="today-heading" data-role="date">{{ prettyDate() }}</h2>
 
         @if (loadError(); as e) {
           <p appErrorPanel size="lg" data-role="load-error">{{ e }}</p>
         }
 
-        @if (board(); as b) {
-          @if (emptyRegistry()) {
+        @if (board()) {
+          @if (untouched()) {
             <section class="setup" data-role="setup" aria-labelledby="setup-heading">
-              <h3 id="setup-heading" class="group-title">Set up the herd</h3>
+              <h3 id="setup-heading" class="part-title">Set up the herd</h3>
               <p appHelp class="mb-3">The registry is empty, so nothing below is outstanding yet. Enter the herd in this order: each step needs the one before it.</p>
               <ol class="setup-steps">
                 <li><a routerLink="/animals/new"><span class="step-n">1</span><span><b>Add acquired animals</b><span class="step-why">Animals that arrived from elsewhere. Farm-born animals come from their dam's calving.</span></span></a></li>
@@ -28,103 +26,73 @@
                 <b>Nothing needs you right now.</b>
                 Milk, dispatch and feeding are recorded and no earlier payroll is unanswered. This does not mean wages have been paid.
               </p>
-            } @else if (attention().now.length === 0 && nextSession(); as next) {
-              <p class="all-clear" data-role="nothing-urgent">
-                <b>Nothing urgent.</b> Next: {{ next.label.toLowerCase() }}, {{ next.caption.toLowerCase() }}.
-              </p>
             }
-
-            @if (attention().now.length) {
-              <section class="group" data-role="needs-you" aria-labelledby="needs-heading">
-                <h3 id="needs-heading" class="group-title">Needs you now <span class="group-count">{{ attention().now.length }}</span></h3>
-                <ul class="rows">
-                  @for (i of attention().now; track i.key) {
-                    <li>
-                      @if (i.opensAssistant) {
-                        <button type="button" class="row" [attr.data-severity]="i.severity" [attr.data-item]="i.key" (click)="assistant.open.set(true)">
-                          <span class="mark" aria-hidden="true"></span>
-                          <span class="subject">{{ i.subject }}</span>
-                          <span class="what">{{ i.what }}<span class="when">{{ i.when }}</span></span>
-                          <span class="badge">{{ i.badge }}</span>
-                          <span class="act">{{ i.action }}</span>
-                        </button>
-                      } @else {
-                        <a class="row" [attr.data-severity]="i.severity" [attr.data-item]="i.key" [routerLink]="i.link" [queryParams]="i.query ?? {}">
-                          <span class="mark" aria-hidden="true"></span>
-                          <span class="subject">{{ i.subject }}</span>
-                          <span class="what">{{ i.what }}<span class="when">{{ i.when }}</span></span>
-                          <span class="badge">{{ i.badge }}</span>
-                          <span class="act">{{ i.action }}</span>
-                        </a>
-                      }
-                    </li>
+            <h3 class="sr-only" id="work-heading">What needs you</h3>
+            <ul class="work" data-role="work" aria-labelledby="work-heading">
+              @for (i of work(); track i.key) {
+                <li>
+                  @if (i.opensAssistant) {
+                    <button type="button" class="row" [attr.data-severity]="i.severity" [attr.data-item]="i.key" (click)="assistant.open.set(true)">
+                      <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: i }" />
+                    </button>
+                  } @else {
+                    <a class="row" [attr.data-severity]="i.severity" [attr.data-item]="i.key"
+                      [attr.data-role]="i.key.startsWith('payroll-') ? i.key : null"
+                      [routerLink]="i.link" [queryParams]="i.query ?? {}">
+                      <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: i }" />
+                    </a>
                   }
-                </ul>
+                </li>
+              }
+            </ul>
+
+            @if (owing(); as o) {
+              <section class="owed" data-role="owed" aria-labelledby="owed-heading">
+                <h3 id="owed-heading" class="owed-head">
+                  <span class="owed-total" data-role="owed-total">{{ formatMinor(o.total_minor) }}</span>
+                  <span class="owed-qual">owed to you by {{ o.buyers }} {{ o.buyers === 1 ? 'buyer' : 'buyers' }}</span>
+                </h3>
+                <table class="owed-table">
+                  <thead><tr><th scope="col">Buyer</th><th scope="col">Last paid</th><th scope="col" class="num">Owes</th></tr></thead>
+                  <tbody>
+                    @for (d of o.rows; track d.id) {
+                      <tr>
+                        <th scope="row"><a [routerLink]="['/milk/buyers', d.id]">{{ d.name }}</a></th>
+                        <td [class.never]="!d.last_paid_on">{{ paid(d.last_paid_on) }}</td>
+                        <td class="num">{{ formatMinor(d.balance_minor!) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                @if (o.more > 0) {
+                  <a class="side-link" routerLink="/milk/buyers">{{ o.more }} more on Buyers</a>
+                }
               </section>
             }
-
-            <section class="group" data-role="also-open" aria-labelledby="open-heading">
-              <h3 id="open-heading" class="group-title">Also open</h3>
-              <ul class="rows">
-                @for (i of attention().open; track i.key) {
-                  <li>
-                    <a class="row" [attr.data-severity]="i.severity" [attr.data-item]="i.key"
-                      [attr.data-role]="i.key === 'payroll-previous' ? 'payroll-previous' : null"
-                      [routerLink]="i.link" [queryParams]="i.query ?? {}">
-                      <span class="mark" aria-hidden="true"></span>
-                      <span class="subject">{{ i.subject }}</span>
-                      <span class="what">{{ i.what }}<span class="when">{{ i.when }}</span></span>
-                      <span class="badge">{{ i.badge }}</span>
-                      <span class="act">{{ i.action }}</span>
-                    </a>
-                  </li>
-                }
-                <!-- The current month, stated and never flagged. -->
-                <li>
-                  <a class="row" data-severity="none" data-role="payroll-current" [routerLink]="['/labour/payroll']"
-                    [queryParams]="{ from: b.payroll.from_on, to: b.payroll.to_on }">
-                    <span class="mark" aria-hidden="true"></span>
-                    <span class="subject">Payroll · {{ monthName(b.payroll.from_on) }}</span>
-                    <span class="what">
-                      @if (b.payroll.permanent === 0) { Nobody salaried }
-                      @else if (b.payroll.outstanding === 0) { Recorded }
-                      @else { {{ b.payroll.outstanding }} of {{ b.payroll.permanent }} still to enter }
-                      <span class="when">This month · recorded wages are not payments</span>
-                    </span>
-                    <span class="badge"></span>
-                    <span class="act">Open</span>
-                  </a>
-                </li>
-                <li>
-                  <a class="row" data-severity="none" data-role="feed" [routerLink]="['/feed/daily', b.on]">
-                    <span class="mark" aria-hidden="true"></span>
-                    <span class="subject">Feeding</span>
-                    <span class="what">{{ b.feed?.summary || 'Not recorded' }}<span class="when">Today</span></span>
-                    <span class="badge"></span>
-                    <span class="act">{{ b.feed?.state === 'unrecorded' || !b.feed ? 'Record' : 'Review' }}</span>
-                  </a>
-                </li>
-              </ul>
-            </section>
           }
         } @else {
           @if (!loadError()) { <p appHelp tone="subtle">Loading…</p> }
         }
       </section>
 
+      @if (graph() || overnight() || herdCounts()) {
       <aside class="today-side" aria-label="Orientation">
+        @if (graph(); as g) {
         <section class="side-card" data-role="milk-week" aria-labelledby="milk-heading">
-          <h3 id="milk-heading" class="side-title">Milk today</h3>
-          @if (graph(); as g) {
-            <p class="side-figure">{{ litres(g.today.litres) }}
-              @if (g.today.partial) { <span class="side-qual">so far</span> }
-            </p>
+          <h3 id="milk-heading" class="side-title">{{ g.out ? 'Milk out today' : 'Milk today' }}</h3>
+            @if (g.today.litres === null) {
+              <p class="side-note">Nothing recorded yet</p>
+            } @else {
+              <p class="side-figure">{{ litres(g.today.litres) }}
+                @if (g.today.partial) { <span class="side-qual">so far</span> }
+              </p>
+            }
             <div class="bars" role="img"
-              [attr.aria-label]="'Milk over the last 7 days. ' + (g.lowest ? 'Lowest complete day ' + g.lowest.label + ', ' + litres(g.lowest.litres) + '.' : '')">
+              [attr.aria-label]="(g.out ? 'Milk sent out' : 'Milk') + ' over the last 7 days. ' + (g.lowest ? 'Lowest complete day ' + g.lowest.label + ', ' + litres(g.lowest.litres) + '.' : '')">
               @for (d of g.days; track d.on) {
                 <span class="bar-slot" [title]="d.label + ': ' + (d.litres === null ? 'no record' : litres(d.litres) + (d.partial ? ', partial' : ''))">
                   <span class="bar" [style.height.%]="d.pct"
-                    [attr.data-kind]="d.litres === null ? 'none' : d.lowest ? 'lowest' : d.partial ? 'partial' : 'full'"></span>
+                    [attr.data-kind]="d.litres === null ? 'none' : d.partial ? 'partial' : 'full'"></span>
                 </span>
               }
             </div>
@@ -145,10 +113,8 @@
                 <tr><td>{{ d.label }}</td><td>{{ d.litres === null ? 'no record' : litres(d.litres) + (d.partial ? ' (partial)' : '') }}</td></tr>
               }
             </table></div>
-          } @else {
-            <p class="side-note">No milk figures available.</p>
-          }
         </section>
+        }
 
         @if (overnight(); as o) {
           <section class="side-card" data-role="monitor-card" aria-labelledby="monitor-heading">
@@ -174,4 +140,10 @@
           </section>
         }
       </aside>
+      }
     </div>
+
+<!-- One line: what state it is in, what it is, the detail, what pressing it does. -->
+<ng-template #line let-i>
+  <span class="badge">{{ i.badge }}</span>&ngsp;<span class="subject">{{ i.subject }}</span>&ngsp;<span class="what">{{ i.what }}@if (i.when) {<span class="when"> · {{ i.when }}</span>}</span>&ngsp;<span class="act">{{ i.action }}</span>
+</ng-template>

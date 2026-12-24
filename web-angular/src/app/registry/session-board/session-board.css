@@ -1,98 +1,79 @@
 /*
- * The session board sits inside the green shell band, so every colour here is
- * a shell token.
+ * The session strip: one 28px line under the header row, on every page and in
+ * every state. It sits inside the green shell band, so every colour here is a
+ * shell token.
  *
- * ONE SIZE ON EVERY PAGE. It used to be large on Today and a one-line strip
- * elsewhere, and clicking a slot from Today made the whole board jump to the
- * smaller size, which read as a layout bug. Now each slot is the same two lines
- * everywhere: the session's name, then its figure with its words beside it.
+ * It was five two-line tiles (~90px, and a line more once everything was
+ * recorded), which made the header a fifth of the screen. The height is
+ * reserved while the board loads, so the page does not jump when it arrives.
  */
-:host { display: block; }
+:host { display: block; min-height: 1.75rem; }
 
 .session-board ol {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  display: flex; align-items: center; gap: 0.5rem;
+  margin: 0; padding: 0; list-style: none;
 }
+.session-board li { flex: none; }
 
 .slot {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas: 'label label' 'figure caption';
-  align-items: baseline;
-  column-gap: 0.5rem;
-  row-gap: 0.125rem;
-  height: 100%;
-  padding: 0.5rem 0.875rem 0.625rem;
-  border: 1px solid rgb(var(--shell-line));
-  border-radius: 0.375rem;
-  color: rgb(var(--shell-fg));
-  text-decoration: none;
+  display: flex; align-items: center; gap: 0.375rem;
+  height: 1.75rem; padding-inline: 0.5625rem;
+  border: 1px solid rgb(var(--shell-line)); border-radius: 0.25rem;
+  font-size: 0.8125rem; line-height: 1.125rem; white-space: nowrap;
+  color: rgb(var(--shell-fg)); text-decoration: none;
   transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.slot:hover { background: rgb(var(--shell-fg) / 0.06); }
+.slot:hover { background: rgb(var(--shell-fg) / 0.08); }
 /* The band's focus ring is its ink (white): amber on the amber "Now" frame
    changed nothing you could see. */
 .slot:focus-visible { outline: 2px solid rgb(var(--focus-ring)); outline-offset: 2px; }
 
-.slot-label { grid-area: label; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; color: rgb(var(--shell-muted)); }
-.slot-figure { grid-area: figure; font-size: 1.5rem; line-height: 1.875rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.slot-caption {
-  grid-area: caption; min-width: 0;
-  font-size: 0.8125rem; line-height: 1.125rem; font-weight: 600;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+.slot-label { font-weight: 500; }
+.slot-figure { font-weight: 600; font-variant-numeric: tabular-nums; }
+.slot-word { font-weight: 500; }
 
 /* Done and nothing-expected recede; their words stay legible. */
-.slot[data-state='done'], .slot[data-state='none'] { border-color: transparent; background: rgb(var(--shell-bg-deep)); }
-.slot[data-state='done'] .slot-figure, .slot[data-state='none'] .slot-figure { color: rgb(var(--shell-muted)); }
-.slot[data-state='done'] .slot-caption, .slot[data-state='none'] .slot-caption { color: rgb(var(--shell-muted)); font-weight: 500; }
+.slot[data-state='done'], .slot[data-state='none'] { color: rgb(var(--shell-muted)); }
 
 /*
- * A STATUS BOARD, NOT A SECOND NAV. docs/records/UI_SYSTEM.md §4.8.
+ * A STATUS STRIP, NOT A SECOND NAV. docs/records/UI_SYSTEM.md §4.8.
  *
  * NOW is the only amber in the header: a "Now" tag and a 2px amber frame on
- * the session due at this hour. (The nav's "where you are" underline used to
- * be amber too, forty pixels above it, and read as the same signal.) No inset
- * stripe -- the frame and the word carry it.
- *
- * VIEWING is quiet: a white frame and the word "Viewing", only on the exact
- * sheet that is open today. It used to be a solid white fill on anything in
- * the section -- the brightest object on the page, louder than the title and
- * than "Now", so on the morning sheet at evening time two tiles looked chosen.
+ * the session due at this hour. VIEWING is quiet: a white frame and the word,
+ * only on the exact sheet that is open today.
  */
 .slot[data-state='lit'] { border-color: rgb(var(--session-lit)); box-shadow: 0 0 0 1px rgb(var(--session-lit)); }
 .slot-now {
-  display: inline-block; margin-right: 0.375rem; padding: 0 0.375rem; border-radius: 999px;
-  background: rgb(var(--session-lit)); color: rgb(var(--session-lit-fg));
-  font-size: 0.75rem; line-height: 1.125rem; font-weight: 700; vertical-align: 0.0625rem;
+  padding: 0 0.3125rem; border-radius: 0.1875rem;
+  background: rgb(var(--session-lit)); color: rgb(var(--session-lit-fg)); font-weight: 600;
 }
-.slot[data-state='lit'] .slot-sep { display: none; }
-
 .slot[data-selected='true']:not([data-state='lit']) { border-color: rgb(var(--shell-fg)); box-shadow: 0 0 0 1px rgb(var(--shell-fg)); }
 .slot-viewing { color: rgb(var(--shell-fg)); font-weight: 600; }
 
 /* A missed session says so in words, on a red mark the eye catches. */
 .slot[data-state='late'] { border-color: rgb(var(--shell-late)); }
-.slot[data-state='late'] .slot-caption { color: rgb(var(--shell-late-fg)); }
+.slot[data-state='late'] .slot-word { color: rgb(var(--shell-late-fg)); font-weight: 600; }
 
-.slot-all { margin: 0.5rem 0 0; font-size: 0.8125rem; color: rgb(var(--shell-muted)); }
+/* Below a wide screen it would be cut off mid-word; every chip says it already. */
+@media (max-width: 1279px) { .session-board li.slot-all { display: none; } }
+.slot-all { font-size: 0.8125rem; color: rgb(var(--shell-muted)); white-space: nowrap; }
 
-@media (max-width: 1023px) {
-  .slot { grid-template-areas: 'label label' 'figure figure' 'caption caption'; }
-  .slot-caption { white-space: normal; }
-}
-/* Phones: one row that scrolls sideways. Five wrapped slots took ~300px --
-   most of the first screen -- before any page content. */
-@media (max-width: 767px) {
+/* Narrow screens: the line scrolls sideways instead of wrapping. The padding
+   (taken back by the margin) leaves room for the 2px frames, and on a phone
+   for the taller tap area. */
+@media (max-width: 1279px) {
   .session-board ol {
-    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(8.5rem, 1fr);
-    overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 0.25rem;
-    scrollbar-width: none;
+    margin: -0.25rem; padding: 0.25rem;
+    overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
   }
   .session-board ol::-webkit-scrollbar { display: none; }
-  .session-board li { scroll-snap-align: start; }
+  .session-board li { scroll-snap-align: start; scroll-margin-inline: 0.25rem; }
+}
+@media (max-width: 767px) {
+  /* Room for the row above to keep its own 44px. */
+  :host { margin-top: 0.5rem; }
+  .session-board ol { margin-block: -0.5rem; padding-block: 0.5rem; }
+  /* 28px drawn, 44px to tap. */
+  .slot { position: relative; }
+  .slot::after { content: ''; position: absolute; inset: -0.5rem 0; }
 }

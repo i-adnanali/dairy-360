@@ -28,21 +28,16 @@ module.exports = {
     extend: {
       fontFamily: {
         /*
-         * NOT AN INERT ADDITION, and the one line in this file that changes a
-         * rule which is already rendering: `font-mono` is used at 34 sites
-         * across 18 files. Against Tailwind's default this adds `SF Mono` and
-         * drops `Monaco` and `Courier New`. On macOS `ui-monospace` resolves
-         * first so the rendered result is unchanged here -- verified against
-         * the phase-0 screenshots -- but the fallback order genuinely differs
-         * on a platform without it.
-         *
-         * The mono face is load-bearing from phase 4 on: every identifier,
-         * litre, rupee and date is meant to sit in it with tabular figures,
-         * which is what lets an eye scan 31 rows for the anomaly.
+         * `font-mono` is the FIGURES role, and since 24 Dec 2026 it is set in
+         * the same face as everything else. Archivo's tabular digits are one
+         * width (1111 and 8888 both measure 34.1px), so columns still line up;
+         * the system stack here resolved to Menlo in one place and Courier in
+         * another, and a buyer's statement mixed faces in 73 of 77 rows. Always
+         * pair it with `tabular-nums`.
          */
         mono: [
-          'ui-monospace', 'SFMono-Regular', 'SF Mono', 'Menlo', 'Consolas',
-          'Liberation Mono', 'monospace',
+          'Archivo Variable', 'ui-sans-serif', 'system-ui', '-apple-system',
+          'Segoe UI', 'Roboto', 'Helvetica', 'Arial', 'sans-serif',
         ],
         // Session Board redesign: one workhorse sans, self-hosted (styles.css).
         sans: [

@@ -152,7 +152,10 @@ describe('Phase 7 shell', () => {
     const h = await shell();
     const el = h.fixture.nativeElement as HTMLElement;
     // Eight since the Session Board redesign added Monitor (audit gap G1).
-    expect(el.querySelectorAll('[data-role="nav"] a').length).toBe(8);
+    // Milk first after Today: it is what is opened twice a day.
+    expect([...el.querySelectorAll('[data-role="nav"] a')].map((a) => a.textContent!.trim())).toEqual([
+      'Today', 'Milk', 'Herd', 'Feed', 'Labour', 'Analytics', 'Monitor', 'Check',
+    ]);
     expect(el.querySelector('[data-role="section-start-session"]')).toBeNull();
     expect(el.querySelector('[data-role="start-session"]')).toBeTruthy();
     expect(el.querySelector('[data-role="section-bar"] a[href="/animals/new"]')).toBeNull();

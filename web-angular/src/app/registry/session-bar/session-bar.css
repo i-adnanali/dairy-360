@@ -8,18 +8,21 @@
 
 .rec-start, .rec-chip {
   display: inline-flex; align-items: center; gap: 0.4375rem;
-  padding: 0.3125rem 0.75rem; border-radius: 999px;
+  height: 1.75rem; padding-inline: 0.625rem; border-radius: 0.25rem; white-space: nowrap;
   font-size: 0.8125rem; font-weight: 600; line-height: 1.125rem;
   border: 1px solid rgb(var(--shell-fg) / 0.55); color: rgb(var(--shell-fg));
 }
 .rec-start:hover, .rec-chip:hover { background: rgb(var(--shell-bg-deep)); border-color: rgb(var(--shell-fg)); }
-.rec-start:focus-visible, .rec-chip:focus-visible, .rec-menu button:focus-visible {
-  outline: 2px solid rgb(var(--session-lit)); outline-offset: 2px;
-}
-.rec-chip { border-color: rgb(var(--session-lit)); }
-.rec-dot {
-  width: 0.5rem; height: 0.5rem; border-radius: 999px; background: rgb(var(--session-lit));
-  box-shadow: 0 0 0 3px rgb(var(--session-lit) / 0.25);
+.rec-start:focus-visible, .rec-chip:focus-visible { outline: 2px solid rgb(var(--focus-ring)); outline-offset: 2px; }
+.rec-menu button:focus-visible { outline: 2px solid rgb(20 22 19); outline-offset: -2px; }
+/* White, not amber: amber in the header means "this session is due now", and
+   the notice that recording is OFF is amber too, so an amber dot said both. */
+.rec-dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: rgb(var(--shell-fg)); }
+.rec-text { overflow: hidden; text-overflow: ellipsis; max-width: 18rem; }
+/* Where the row is tight the source stays in the menu and for screen readers. */
+@media (max-width: 1279px) {
+  .rec-text { max-width: 11rem; }
+  .rec-source { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 .rec { position: relative; display: inline-flex; }

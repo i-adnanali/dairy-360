@@ -84,6 +84,12 @@
   --session-lit-fg: 20 22 19;
   --shell-late: 248 113 113;       /* #F87171, a missed session on the green band */
   --shell-late-fg: 254 202 202;    /* #FECACA */
+  /* Tags that have to be told apart at a glance: amber asks for an answer, red
+     is solid. The pale role grounds were 1.01 and 1.04:1 against the page. */
+  --tag-due-bg: 247 220 147;       /* #F7DC93 */
+  --tag-due-fg: 92 58 0;           /* #5C3A00 */
+  --tag-danger-bg: 185 28 28;      /* #B91C1C */
+  --tag-danger-fg: 255 255 255;
   /*
    * A STATE, NOT A BRAND FILL. border-farm-600 is the selected chip, the
    * selected card and the active tab, at 8 sites across chip-group,
@@ -276,6 +282,10 @@
   --session-lit-fg: 20 22 19;
   --shell-late: 248 113 113;       /* #F87171, a missed session on the green band */
   --shell-late-fg: 254 202 202;    /* #FECACA */
+  --tag-due-bg: 61 48 16;          /* #3D3010 */
+  --tag-due-fg: 239 201 122;       /* #EFC97A */
+  --tag-danger-bg: 240 138 128;    /* #F08A80 */
+  --tag-danger-fg: 42 13 10;       /* #2A0D0A */
   /* --- brand fill --- */
   --fill-brand: 90 167 132;       /* #5AA784 */
   --fill-brand-hover: 111 184 148; /* #6FB894 */
@@ -756,7 +766,26 @@ app-chat-panel {
 }
 
 /* Phase 7 shell and table affordances. Resting border token deliberately held. */
-.phase7-nav a { padding: 0.6rem 0; white-space: nowrap; border-bottom: 3px solid transparent; color: rgb(var(--text-muted)); font-weight: 500; }
+/* The header row: 44px, everything on one line from 1024px up. Below that the
+   sections take a second line, and on a phone they open from Menu. */
+.shell-row { display: flex; align-items: center; gap: 0 1rem; min-height: 2.75rem; }
+.shell-name { flex: none; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 700; }
+.shell-row > app-session-bar { flex: none; }
+.shell-utilities > button, .shell-utilities > app-theme-toggle, .shell-utilities > app-theme-toggle > button { display: inline-flex; align-items: center; line-height: 1.125rem; }
+.shell-utilities { display: flex; flex: none; align-items: center; gap: 0.875rem; margin-inline-start: auto; font-size: 0.8125rem; white-space: nowrap; }
+.phase7-nav { display: flex; min-width: 0; gap: 1rem; overflow-x: auto; scrollbar-width: none; font-size: 0.9375rem; line-height: 1.25rem; }
+.phase7-nav::-webkit-scrollbar { display: none; }
+@media (max-width: 1279px) {
+  .shell-row { column-gap: 0.75rem; }
+  .shell-utilities { gap: 0.625rem; }
+  .shell-utilities [data-role="search-toggle"] kbd { display: none; }
+  .phase7-nav { gap: 0.8125rem; font-size: 0.875rem; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .shell-row { flex-wrap: wrap; }
+  .phase7-nav { order: 3; flex-basis: 100%; }
+}
+.phase7-nav a { padding: 0.75rem 0 0.5625rem; white-space: nowrap; border-bottom: 3px solid transparent; color: rgb(var(--text-muted)); font-weight: 500; }
 /* Hover hints the underline; only WHERE YOU ARE gets it solid. Hover used to
    turn the text white, exactly like the active link. */
 .phase7-nav a:hover { color: rgb(var(--text-primary)); border-bottom-color: rgb(var(--text-primary) / 0.3); }
@@ -799,7 +828,7 @@ app-chat-panel {
   border-radius: 999px; background: rgb(var(--session-lit)); color: rgb(var(--session-lit-fg));
   font-size: 0.8125rem; font-weight: 700; text-decoration: none;
 }
-.phase7-nav a:focus-visible { outline: 2px solid rgb(var(--focus-ring)); outline-offset: 2px; border-radius: 2px; }
+.phase7-nav a:focus-visible { outline: 2px solid rgb(var(--focus-ring)); outline-offset: -2px; border-radius: 2px; }
 .identifier-link:focus-visible, .navigable-row:focus-visible { outline: 2px solid rgb(var(--focus-ring)); outline-offset: -2px; }
 [data-page-layout] { margin-inline: auto; width: 100%; min-width: 0; }
 [data-page-layout="entry"] { max-width: 720px; }
@@ -814,7 +843,9 @@ app-chat-panel {
 .phase7-content #add-person { max-width: 720px; }
 .phase7-content tbody tr:hover { background-color: rgb(var(--surface-sunken)); }
 .navigable-row { cursor: pointer; }
-.identifier-link { font-family: ui-monospace, monospace; color: rgb(var(--text-primary)); text-decoration: underline; text-decoration-color: rgb(var(--border-strong)); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+/* The figures role (tailwind.config.js): one digit width, so columns line up. */
+.font-mono { font-variant-numeric: tabular-nums; }
+.identifier-link { font-variant-numeric: tabular-nums; color: rgb(var(--text-primary)); text-decoration: underline; text-decoration-color: rgb(var(--border-strong)); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .storage-path { display: none; }
 .storage-chip:hover .storage-path, .storage-chip:focus .storage-path { display: block; }
 .storage-chip:focus-visible { outline: 2px solid rgb(var(--focus-ring)); }
@@ -961,9 +992,16 @@ form label:not(.flex) > [appInput] { margin-block-start: 4px; }
 
 .mobile-menu-toggle { display: none !important; }
 @media (max-width: 767px) {
-  .mobile-menu-toggle { display: inline-flex !important; margin-bottom: 0; }
+  /* Boxes in the band are drawn 28px high and stay 44px to tap. */
+  .shell-row button.mobile-menu-toggle, .shell-row button.rec-start, .shell-row button.rec-chip { position: relative; min-height: 1.75rem; height: 1.75rem; }
+  .shell-row button.mobile-menu-toggle::after, .shell-row button.rec-start::after, .shell-row button.rec-chip::after { content: ''; position: absolute; inset: -0.5rem 0; }
+  .shell-row { min-height: 0; }
+  .shell-row > * { min-height: 2.75rem; }
+  .shell-name { display: inline-flex; align-items: center; }
+  .mobile-menu-toggle { display: inline-flex !important; align-items: center; margin: 0 0 0 auto; padding: 0 0.625rem; border-radius: 0.25rem; font-size: 0.8125rem; line-height: 1.125rem; }
+  .shell-row { flex-wrap: wrap; }
   .phase7-nav { display: none; }
-  .phase7-nav.menu-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding-bottom: 12px; overflow: visible; }
+  .phase7-nav.menu-open { flex-basis: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding-bottom: 12px; overflow: visible; }
   .phase7-nav a { margin-left: 0 !important; padding: 10px 8px; white-space: normal; }
   [data-role="people-table"] th, [data-role="people-table"] td { padding-inline: 8px; }
 }
@@ -1006,7 +1044,6 @@ app-health-page .rows[hidden] { display: none; }
 /* Keep utilities on one mobile row; section names remain in the accessible menu label. */
 @media (max-width: 767px) {
   .shell-utilities { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
-  .shell-utilities [data-role="search-toggle"] kbd { display: none; }
   .shell-utilities > button { padding-inline: 6px; }
 }
 /* A flex item drops the leading space of " · Feed"; pre keeps it. */

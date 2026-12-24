@@ -63,7 +63,7 @@ export class Cell {
   readonly tone = input<CellTone>('default');
 
   /**
-   * A column of figures: right-aligned, monospaced, tabular.
+   * A column of figures: right-aligned, in tabular digits.
    *
    * `font-mono tabular-nums` arrived in phase 4, held back from phase 2 only
    * because that phase's acceptance was that nothing moved except the button
@@ -76,11 +76,11 @@ export class Cell {
    * is exactly the case where an eye scanning for an anomaly finds nothing.
    * Section 4: "tabular alignment is what lets you scan 31 rows for an anomaly."
    *
-   * `whitespace-nowrap` comes with it, and it is not tidiness. Monospace is
-   * WIDER than the proportional face it replaced, so the dispatch sheet's
-   * amount column broke "Rs 3,325.00" across two lines the moment the figures
-   * went mono -- 48px of extra page height and a number you cannot read at a
-   * glance. A figure that wraps is worse than one that overflows, because the
+   * `font-mono` names the figures role; it is the app's own face
+   * (tailwind.config.js), not a typewriter one.
+   *
+   * `whitespace-nowrap` comes with it, and it is not tidiness: a narrow amount
+   * column once broke "Rs 3,325.00" across two lines. A figure that wraps is worse than one that overflows, because the
    * eye reads the fragment as a smaller number.
    */
   readonly numeric = input(false, { transform: booleanAttribute });
@@ -94,9 +94,8 @@ export class Cell {
     return [
       pad,
       // A numeric <th> gets the ALIGNMENT but not the face: a header is a word
-      // ("Days", "Recorded", "Rate today"), and setting a word in a figure font
-      // is how a table starts looking like a terminal. Only the cells that hold
-      // digits are monospaced.
+      // ("Days", "Recorded", "Rate today"). Only cells that hold digits take
+      // the figures role.
       this.numeric()
         ? this.isHeader
           ? 'text-right'

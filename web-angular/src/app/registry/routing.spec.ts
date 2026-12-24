@@ -161,6 +161,7 @@ const BOARD: DayBoard = {
     { session: 'morning', expected: 2, recorded: 2, complete: true },
     { session: 'evening', expected: 2, recorded: 0, complete: false },
   ],
+  earlier: { from_on: '2026-08-08', dispatch: [], dispatch_total: 0, milking: [], milking_total: 0 },
   payroll: { from_on: '2026-09-01', to_on: '2026-09-30', outstanding: 2, permanent: 2 },
   payroll_previous: { from_on: '2026-08-01', to_on: '2026-08-31', outstanding: 2, permanent: 2 },
   breeding: { on: '2026-09-07', tasks: [], overdue: 0, due: 0, cases: [] },
@@ -170,6 +171,20 @@ class BoardApi {
   board: DayBoard = structuredClone(BOARD);
   today(): Promise<DayBoard> {
     return Promise.resolve(structuredClone(this.board));
+  }
+  animals: unknown[] = [{ id: 'BD-0001', name: 'Noori', status: 'lactating', sex: 'female' }];
+  herd(): Promise<unknown[]> {
+    return Promise.resolve(this.animals);
+  }
+  buyers = [
+    { id: 'dst_karim', name: 'Karim', billable: true, balance_minor: 5_403_500, last_paid_on: '2026-09-01' },
+    { id: 'dst_nadeem', name: 'Nadeem', billable: true, balance_minor: 475_000, last_paid_on: null },
+    { id: 'dst_bibi', name: 'Bibi', billable: true, balance_minor: 0, last_paid_on: null },
+  ];
+  listed: Record<string, string>[] = [];
+  list(kind: string, query: Record<string, string>): Promise<unknown> {
+    this.listed.push({ kind, ...query });
+    return Promise.resolve({ items: this.buyers, owed: { total_minor: 5_878_500, buyers: 2, credit_minor: 0 } });
   }
 }
 
@@ -191,6 +206,9 @@ describe('TodayBoard', () => {
     });
     const fixture = TestBed.createComponent(TodayBoard);
     fixture.detectChanges();
+    await fixture.whenStable();
+    // The herd and the buyers are read once the board is in.
+    await new Promise((r) => setTimeout(r, 0));
     await fixture.whenStable();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
@@ -248,7 +266,90 @@ describe('TodayBoard', () => {
     api.board.payroll_previous = null;
     const el = await render(api);
     expect(el.querySelector('[data-role="all-clear"]')).toBeTruthy();
-    expect(el.querySelector('[data-role="needs-you"]')).toBeNull();
+    expect(el.querySelector('[data-severity="danger"], [data-severity="warning"]')).toBeNull();
+  });
+
+  it('does NOT say all-clear while an earlier day is not entered', async () => {
+    const api = new BoardApi();
+    api.board.milking.forEach((s) => { s.complete = true; s.recorded = s.expected; });
+    api.board.dispatch.forEach((s) => { s.complete = true; s.recorded = s.expected; });
+    api.board.payroll_previous = null;
+    api.board.earlier.dispatch = [{ occurred_on: '2026-09-06', session: 'evening', expected_standing: 2, recorded_standing: 0, missing: ['Karim', 'Home'] }];
+    api.board.earlier.dispatch_total = 1;
+    const el = await render(api);
+    expect(el.querySelector('[data-role="all-clear"]')).toBeNull();
+    expect(el.querySelector('[data-role="work"]')!.textContent).toContain('Not entered');
+  });
+
+  it('says who owes how much, most first, and when each last paid', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-07T10:00:00Z') });
+    try {
+      const api = new BoardApi();
+      const el = await render(api);
+      expect(api.listed).toEqual([expect.objectContaining({ kind: 'destinations', sort: 'balance', direction: 'desc' })]);
+      const owed = el.querySelector('[data-role="owed"]')!;
+      expect(owed.querySelector('[data-role="owed-total"]')!.textContent).toContain('Rs 58,785.00');
+      expect(owed.textContent).toContain('owed to you by 2 buyers');
+      expect([...owed.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('th, td')].map((c) => c.textContent!.trim()))).toEqual([
+        ['Karim', '1 Sep', 'Rs 54,035.00'], ['Nadeem', 'never', 'Rs 4,750.00'],
+      ]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('never calls a session of another day "Now"', async () => {
+    // The board's own clock is September; the farm's is not.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-09T10:00:00Z') });
+    const api = new BoardApi();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideRouter([{ path: '', component: TodayBoard }]), { provide: RegistryApi, useValue: api }],
+    });
+    const h = await RouterTestingHarness.create('/?on=2026-09-07');
+    await h.fixture.whenStable();
+    vi.useRealTimers();
+    const badge = h.routeNativeElement!.querySelector('[data-item="current"] .badge')!;
+    expect(badge.textContent).toBe('Not recorded');
+  });
+
+  it('names a lowest day only when one day really was lower', async () => {
+    const day = (n: number, produced: number) => ({ on: `2026-09-0${n}`, produced, dispatched: null, dispatchPending: 0, dispatchMissing: 0, coverage: { pending: 0, missing: 0 } });
+    const show = async (litres: number[]) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-07T10:00:00Z') });
+      const api = new BoardApi();
+      Object.assign(api, { analytics: () => Promise.resolve({ scope: { on: '2026-09-07', inProgress: true }, buckets: litres.map((l, i) => day(i + 2, l)) }) });
+      const el = await render(api);
+      await new Promise((r) => setTimeout(r, 20));
+      const text = el.querySelector('[data-role="milk-week"]')!.textContent!;
+      TestBed.resetTestingModule();
+      vi.useRealTimers();
+      return text;
+    };
+    expect(await show([28, 28, 28])).not.toContain('lowest');
+    expect(await show([28, 24, 28])).toContain('lowest 3 Sep (24 L)');
+  });
+
+  it('keeps the herd set-up to one row on a farm that already records milk', async () => {
+    const api = new BoardApi();
+    api.animals = [];
+    const el = await render(api);
+    expect(el.querySelector('[data-role="setup"]')).toBeNull();
+    const row = el.querySelector('[data-item="herd-setup"]')!;
+    expect(row.textContent).toContain('When ready');
+    expect(row.getAttribute('href')).toBe('/animals/new');
+    expect(el.textContent).not.toContain('The registry is empty');
+  });
+
+  it('shows the full set-up only when nothing at all is recorded', async () => {
+    const api = new BoardApi();
+    api.animals = []; api.buyers = [];
+    api.board.milking.forEach((s) => { s.expected = 0; s.recorded = 0; s.complete = true; });
+    api.board.dispatch = structuredClone(api.board.milking);
+    api.board.payroll = { from_on: '2026-09-01', to_on: '2026-09-30', outstanding: 0, permanent: 0 };
+    api.board.payroll_previous = null;
+    api.list = () => Promise.resolve({ items: [], owed: { total_minor: 0, buyers: 0, credit_minor: 0 } });
+    const el = await render(api);
+    expect(el.querySelector('[data-role="setup"]')).toBeTruthy();
+    expect(el.querySelector('[data-role="owed"]')).toBeNull();
   });
 });
 
