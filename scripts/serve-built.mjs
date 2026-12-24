@@ -57,6 +57,10 @@ if (args.has('--help') || args.has('-h')) {
 }
 
 const PORT = Number(args.get('--port') ?? 6430);
+// This computer only. The app has no login and /api may be the real registry, so
+// listening on every interface would let anyone on the network read and write it,
+// even though the registry server itself refuses them.
+const HOST = '127.0.0.1';
 const API_ORIGIN = String(args.get('--api') ?? 'http://localhost:6400').replace(/\/$/, '');
 const ROOT = resolve(
   String(args.get('--root') ?? 'web-angular/dist/web-angular/browser'),
@@ -180,7 +184,7 @@ async function announceTarget() {
   }
 }
 
-server.listen(PORT, async () => {
+server.listen(PORT, HOST, async () => {
   console.log(`built app  http://localhost:${PORT}`);
   console.log(`  root      ${ROOT}`);
   await announceTarget();
