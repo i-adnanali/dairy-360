@@ -54,11 +54,17 @@ export function registryList(
       // What each billable buyer owes, so the list answers the question people
       // open it for. Home and other unbilled rows get null, never 0: a zero
       // would read as "settled".
-      const owed = new Map(balances(db).map((b) => [b.destination_id, b.balance_minor]));
-      return pageRows(
+      const ledger = balances(db);
+      const byId = new Map(ledger.map((b) => [b.destination_id, b]));
+      const owing = ledger.filter((b) => b.balance_minor > 0);
+      const page = pageRows(
         destinationList(db, on)
           .filter((a) => `${a.name} ${a.id}`.toLowerCase().includes(search))
-          .map((a) => ({ ...a, balance_minor: a.billable ? (owed.get(a.id) ?? 0) : null })),
+          .map((a) => ({
+            ...a,
+            balance_minor: a.billable ? (byId.get(a.id)?.balance_minor ?? 0) : null,
+            last_paid_on: byId.get(a.id)?.last_paid_on ?? null,
+          })),
         query,
         {
           identifier: (a, b) => a.name.localeCompare(b.name),
@@ -67,6 +73,16 @@ export function registryList(
         "identifier",
         (a, b) => a.id.localeCompare(b.id),
       );
+      // Over every buyer, not the page or the search. One buyer's credit does
+      // not pay another's milk, so the two are never netted.
+      return {
+        ...page,
+        owed: {
+          total_minor: owing.reduce((sum, b) => sum + b.balance_minor, 0),
+          buyers: owing.length,
+          credit_minor: ledger.reduce((sum, b) => sum + Math.max(0, -b.balance_minor), 0),
+        },
+      };
     }
     if (kind === "people")
       return pageRows(

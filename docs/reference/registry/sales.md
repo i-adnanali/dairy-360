@@ -22,6 +22,8 @@ Agreements are effective-dated. A saved dispatch captures `price_minor` and `pri
 
 Buyer balance is the sum of billable dispatch amounts less payment amounts. Cash/bank payments are positive; adjustments are signed and require explanatory notes. Opening balances use explicit adjustments rather than an invented transaction history. Corrections to an agreed opening adjustment should preserve the disagreement through a further adjustment.
 
+The Buyers page and Today lead with the total owed: the sum of positive balances over every buyer, not only the rows on the page. Credit (a buyer who has paid ahead) is stated beside it and never taken off, because one buyer's advance does not settle another's debt. "Last paid" is the latest cash or bank payment; opening balances and other adjustments do not count, and "never" means no payment is recorded.
+
 ## Workflows and corrections
 
 Dispatch uses one draft across local pages with whole-session validation/save. Buyer maintenance can open in a separate tab without discarding that draft. Statements retain rates, source context and payment history; browsing requires no recording session. Browser printing expands all loaded deliveries, payments and agreed rates, includes monthly totals, repeats buyer identity and column context, and excludes navigation/payment-entry controls. Screen pagination is restored after printing. Use A4 portrait at 100% scale; Safari output was checked with 35 deliveries and 30 payments. See [acceptance status](../ui/acceptance-status.md) for evidence and print limitations.

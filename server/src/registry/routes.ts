@@ -617,7 +617,7 @@ export function registryRouter(db: Db): express.Router {
     '/today',
     handle((req, res) => {
       const on = typeof req.query.on === 'string' ? req.query.on : farmToday();
-      res.json(dayBoard(db, on));
+      res.json(dayBoard(db, on, finishedThrough(on)));
     }),
   );
 

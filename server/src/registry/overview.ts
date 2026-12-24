@@ -25,11 +25,14 @@ import { feedStanding } from './feed';
 // fixed date, and what would let the screen show yesterday if that is ever
 // wanted.
 
-import { dispatchSheet } from './dispatch';
-import { milkingRoster } from './milking';
+import { dispatchSheet, reconcileRange } from './dispatch';
+import type { SessionCompleteness as DispatchGap } from './dispatch';
+import { milkingReport, milkingRoster } from './milking';
+import type { SessionCompleteness as MilkingGap } from './milking';
 import { payrollRun } from './payroll';
+import { addDays } from './reproduction';
 import type { Db } from './schema';
-import type { MilkingSession } from './types';
+import type { LactationRow, MilkingSession, RegistryMilkingRow } from './types';
 
 const SESSIONS: readonly MilkingSession[] = ['morning', 'evening'];
 
@@ -53,6 +56,8 @@ export interface DayBoard {
   milking: SessionStanding[];
   /** Milk leaving the bulk. `expected` counts those the session's sheet must answer. */
   dispatch: SessionStanding[];
+  /** Sessions of the days before `on` that are still owed an answer. */
+  earlier: EarlierGaps;
   payroll: {
     /** The month `on` falls in. */
     from_on: string;
@@ -77,6 +82,48 @@ export interface DayBoard {
   } | null;
 }
 
+/**
+ * What earlier days still owe. On the board itself rather than a second call,
+ * because a board that failed to fetch this would read as "nothing missing".
+ */
+export interface EarlierGaps {
+  /** The first day looked at. Older gaps are Check's subject. */
+  from_on: string;
+  /** Newest first and capped; the totals are not. */
+  dispatch: DispatchGap[];
+  dispatch_total: number;
+  milking: MilkingGap[];
+  milking_total: number;
+}
+
+/** How far back the board looks for a session nobody answered. */
+const EARLIER_DAYS = 30;
+
+/** `finished` is the last day whose sessions are all over (finishedThrough()). */
+function earlierGaps(db: Db, on: string, finishedOn: string): EarlierGaps {
+  const from = addDays(on, -EARLIER_DAYS);
+  const dayBefore = addDays(on, -1);
+  const finished = finishedOn < dayBefore ? finishedOn : dayBefore;
+  const dispatch = reconcileRange(db, from, finished, finished);
+
+  const first = db.prepare(`SELECT MIN(occurred_on) AS on_ FROM registry_milkings`).get() as { on_: string | null };
+  const milking = first.on_ === null
+    ? null
+    : milkingReport(
+        db.prepare(`SELECT * FROM registry_milkings WHERE occurred_on BETWEEN ? AND ?`).all(from, finished) as RegistryMilkingRow[],
+        db.prepare(`SELECT * FROM registry_lactations ORDER BY animal_id, started_on`).all() as LactationRow[],
+        finished,
+        first.on_ < from ? from : undefined,
+      );
+  return {
+    from_on: from,
+    dispatch: dispatch.incomplete,
+    dispatch_total: dispatch.sessions - dispatch.complete_sessions,
+    milking: milking?.unanswered ?? [],
+    milking_total: milking ? milking.sessions - milking.complete_sessions : 0,
+  };
+}
+
 /** First and last day of the month `on` falls in. Farm-local, no clock. */
 export function monthBounds(on: string): { from: string; to: string } {
   const [y, m] = on.split('-').map(Number);
@@ -99,8 +146,10 @@ export function previousMonthBounds(on: string): { from: string; to: string } {
  * Composed from the read models that already exist rather than from new
  * queries, so "recorded" means here exactly what it means on the screen that
  * records it. If the milking roster's rule changes, this changes with it.
+ *
+ * `finished` caps the earlier days when `on` is a date still to come.
  */
-export function dayBoard(db: Db, on: string): DayBoard {
+export function dayBoard(db: Db, on: string, finished: string = on): DayBoard {
   const milking: SessionStanding[] = SESSIONS.map((session) => {
     const roster = milkingRoster(db, { occurred_on: on, session });
     return {
@@ -139,6 +188,7 @@ export function dayBoard(db: Db, on: string): DayBoard {
     feed: feedStanding(db,on),
     milking,
     dispatch,
+    earlier: earlierGaps(db, on, finished),
     payroll: {
       from_on: thisMonth.from,
       to_on: thisMonth.to,

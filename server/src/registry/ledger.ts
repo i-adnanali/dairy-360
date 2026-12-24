@@ -311,6 +311,8 @@ export interface BalanceRow {
   balance_minor: number;
   last_dispatch_on: string | null;
   last_payment_on: string | null;
+  /** The last money received. An adjustment, such as an opening balance, is not a payment. */
+  last_paid_on: string | null;
 }
 
 /**
@@ -349,6 +351,9 @@ export function balances(db: Db): BalanceRow[] {
       balance_minor: balanceMinor(mine, paid),
       last_dispatch_on: mine.length > 0 ? mine[mine.length - 1].occurred_on : null,
       last_payment_on: paid.length > 0 ? paid[paid.length - 1].occurred_on : null,
+      last_paid_on: paid
+        .filter((p) => p.method !== 'adjustment' && p.amount_minor > 0)
+        .reduce<string | null>((last, p) => (last === null || p.occurred_on > last ? p.occurred_on : last), null),
     });
   }
   return rows;

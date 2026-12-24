@@ -694,6 +694,8 @@ export interface SessionCompleteness {
   /** Destinations expected in this session that day -- who MUST have a row. */
   expected_standing: number;
   recorded_standing: number;
+  /** The names still owed an answer: one late buyer reads differently from a skipped evening. */
+  missing: string[];
 }
 
 export interface Reconciliation {
@@ -820,16 +822,18 @@ export function reconcile(
 
   // --- completeness of the dispatch sheet ---------------------------------
   const sessions = new Map<string, SessionCompleteness>();
+  const answered = new Set(out.map((d) => `${d.occurred_on}\0${d.session}\0${d.destination_id}`));
   const sessionOn = (on: string, session: MilkingSession): SessionCompleteness => {
     const key = `${on}\0${session}`;
     let row = sessions.get(key);
     if (!row) {
+      const expected = destinations.filter((x) => expectedIn(x, session) && activeOn(x, on));
       row = {
         occurred_on: on,
         session,
-        expected_standing: destinations.filter((x) => expectedIn(x, session) && activeOn(x, on))
-          .length,
+        expected_standing: expected.length,
         recorded_standing: 0,
+        missing: expected.filter((x) => !answered.has(`${key}\0${x.id}`)).map((x) => x.name),
       };
       sessions.set(key, row);
     }

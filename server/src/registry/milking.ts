@@ -655,11 +655,15 @@ export const RECENT_SESSIONS = 14;
  * `finished`, the last day whose sessions are all over (finishedThrough()).
  * Skipping them hid the largest gaps there are. Before the first record nothing
  * is owed: a farm that does not weigh milk is not behind on it.
+ *
+ * `since` is for a caller that hands over only the recent rows of a longer
+ * record: the days it owes start there, not at the first row it happens to hold.
  */
 export function milkingReport(
   milkings: readonly RegistryMilkingRow[],
   lactations: readonly LactationRow[],
   finished: string,
+  since?: string,
 ): MilkingReport {
   const byAnimal = new Map<string, LactationRow[]>();
   for (const l of lactations) {
@@ -702,9 +706,10 @@ export function milkingReport(
 
   const dates = milkings.map((m) => m.occurred_on).sort();
   const first = dates[0] ?? null;
-  if (first !== null) {
-    const beganInTheEvening = !bySession.has(`${first}|morning`);
-    for (let on = first; on <= finished; on = addDays(on, 1)) {
+  const from = since ?? first;
+  if (from !== null) {
+    const beganInTheEvening = since === undefined && !bySession.has(`${first}|morning`);
+    for (let on = from; on <= finished; on = addDays(on, 1)) {
       if (expectedOn(on) === 0) continue;
       for (const session of MILKING_SESSIONS) {
         if (on === first && session === 'morning' && beganInTheEvening) continue;

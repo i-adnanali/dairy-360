@@ -11,7 +11,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | GET | `/analytics/overview` | full-period milk metrics, coverage, chart buckets and paginated detail; see [Analytics](analytics.md) |
 | GET | `/analytics/production` | production-oriented analytics response with paginated animals |
 | GET | `/analytics/reconciliation` | reconciliation-oriented analytics response with paginated sessions |
-| GET | `/lists/:kind` | paginated animals, calvings, destinations or people; catalogs retain their original endpoints |
+| GET | `/lists/:kind` | paginated animals, calvings, destinations or people; catalogs retain their original endpoints. `destinations` rows carry `last_paid_on`, and the page carries `owed` (`total_minor`, `buyers`, `credit_minor`) over every buyer |
 | GET | `/animals` | herd table: identity + derived status + effective event count |
 | GET | `/animals/:id` | one animal, its status, and its **full** event list, with `reproduction`, `reproduction_notes`, `breeding_tasks` and `breeding_entry` (optional `?as_of=`), see [Breeding](breeding.md) |
 | GET | `/animals/:id/calvings` | the correction picker's source |
@@ -26,7 +26,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | GET | `/balances` | balances for the billable destinations; home is absent, not zero |
 | GET | `/dispatch/sheet?on=&session=` | the daily sheet, split into standing (expected in this session) and occasional |
 | GET | `/reconcile?from=&to=` | produced against dispatched; `gap_pct` is null when production is incomplete. `sessions` and `incomplete` include finished sessions a regular buyer was expected in that were never entered; today counts only once it is started |
-| GET | `/today?on=` | the day board: which sessions and which payroll month still need recording, and `breeding`, the breeding board |
+| GET | `/today?on=` | the day board: which sessions and which payroll month still need recording; `earlier`, the sessions of the 30 days before `on` still owed an answer (lists capped, with totals; each dispatch session names the buyers `missing`); and `breeding`, the breeding board |
 | GET | `/breeding/board?on=` | the breeding tasks (overdue first) and one case per breeding female; see [Breeding](breeding.md) |
 | GET | `/breeding/figures?period=&on=` | the eight herd figures over the last 12 months (`period=12m`, default) or everything on record (`period=all`); see [Breeding](breeding.md#the-herd-figures-get-breedingfigures) |
 | GET | `/people?as_of=` | everybody on file, with what is owed; people with no open stint are flagged, not hidden |

@@ -22,6 +22,7 @@ import {
   comparableSession,
   saveMilkingSession,
 } from './milking';
+import { dayBoard } from './overview';
 import { identifierValues } from './reads';
 import { snapshot } from './store';
 import type { Db } from './schema';
@@ -419,6 +420,25 @@ test('the recent mean uses MEASURED rows only', () => {
 
   const evening = milkingRoster(db, { occurred_on: '2024-06-02', session: 'evening' });
   assert.equal(evening.rows[0].recent_mean, null, 'no measured EVENING to average');
+});
+
+test('the day board names earlier milkings still owed, and none before milking was ever recorded', () => {
+  const db = freshDb();
+  const a = damInMilk(db, '2024-01-01');
+  assert.deepEqual(dayBoard(db, '2024-06-03').earlier.milking, [], 'a farm that does not weigh milk is not behind on it');
+  const save = (occurred_on: string, session: 'morning' | 'evening') =>
+    saveMilkingSession(db, {
+      occurred_on, session, entries: [{ animal_id: a, status: 'measured', yield_litres: 5 }], provenance: P,
+    });
+  save('2024-06-01', 'evening');
+  save('2024-06-02', 'evening');
+  const owed = (on: string) => dayBoard(db, on).earlier.milking.map((s) => `${s.occurred_on} ${s.session} ${s.recorded}/${s.expected}`);
+  assert.deepEqual(owed('2024-06-03'), ['2024-06-02 morning 0/1']);
+  // Months later the window no longer reaches the first record, and every
+  // session inside it is owed, its first morning included.
+  const later = dayBoard(db, '2024-09-01').earlier;
+  assert.equal(later.from_on, '2024-08-02');
+  assert.equal(later.milking_total, 60);
 });
 
 test('an incomplete session is reported as incomplete', () => {

@@ -35,12 +35,14 @@ import {
   sessionProduction,
   previousSession,
   dispatchAmountMinor,
+  RECENT_INCOMPLETE,
 } from './dispatch';
 import { balanceMinor, balances, recordPayment, statement } from './ledger';
 import { formatMinor } from './money';
 import { dayBoard } from './overview';
 import { applyRegistrySchema } from './schema';
 import { isRegistryError } from './errors';
+import { addDays } from './reproduction';
 import { finishedThrough } from './time';
 import type { Db } from './schema';
 import type { DispatchEntryInput } from './dispatch';
@@ -900,7 +902,7 @@ test('session completeness counts STANDING destinations only', () => {
   assert.equal(r.complete_sessions, 0);
   assert.deepEqual(r.incomplete[0], {
     occurred_on: '2026-02-01', session: 'morning',
-    expected_standing: 2, recorded_standing: 1,
+    expected_standing: 2, recorded_standing: 1, missing: ['Home'],
   });
 });
 
@@ -1045,7 +1047,7 @@ test('reconciliation expects a morning-only buyer in mornings, and a one-off fil
   // Take the house off the evening: imran's one-off must not stand in for it.
   db.prepare(`DELETE FROM registry_dispatches WHERE destination_id = ? AND session = 'evening'`).run(house.id);
   assert.deepEqual(read().incomplete, [
-    { occurred_on: '2026-02-01', session: 'evening', expected_standing: 2, recorded_standing: 1 },
+    { occurred_on: '2026-02-01', session: 'evening', expected_standing: 2, recorded_standing: 1, missing: ['Home'] },
   ]);
   assert.ok(dodhi);
   db.close();
@@ -1068,7 +1070,7 @@ test('a session nobody ever entered is unanswered, not absent', () => {
   save('2026-02-03', 'morning'); // today: the evening is not due yet
   const r = reconcileRange(db, '2026-02-01', '2026-02-03', '2026-02-02');
   assert.deepEqual(r.incomplete, [
-    { occurred_on: '2026-02-02', session: 'evening', expected_standing: 2, recorded_standing: 0 },
+    { occurred_on: '2026-02-02', session: 'evening', expected_standing: 2, recorded_standing: 0, missing: ['Bashir (dodhi)', 'Home'] },
   ]);
   assert.deepEqual([r.sessions, r.complete_sessions], [5, 4]);
   db.close();
@@ -1094,6 +1096,53 @@ test('the day board expects a morning-only buyer in the morning tile only', () =
   assert.deepEqual(dayBoard(db, '2026-02-01').dispatch.map((d) => [d.session, d.expected]), [
     ['morning', 3], ['evening', 2],
   ]);
+  db.close();
+});
+
+test('the day board names the dispatch sessions still owed from earlier days, never its own day', () => {
+  const { db, regulars, imran } = morningFarm();
+  const save = (occurred_on: string, session: 'morning' | 'evening') =>
+    saveDispatchSession(db, {
+      occurred_on, session,
+      entries: session === 'morning' ? [...regulars, { destination_id: imran.id, status: 'none' }] : regulars,
+      provenance: PROV,
+    });
+  // Buyers start on 1 January; everything up to 1 February is answered.
+  for (let on = '2026-01-01'; on <= '2026-02-01'; on = addDays(on, 1)) { save(on, 'morning'); save(on, 'evening'); }
+  save('2026-02-02', 'morning'); // the evening was never entered
+  const { earlier, dispatch } = dayBoard(db, '2026-02-03');
+  assert.deepEqual(earlier.dispatch, [
+    { occurred_on: '2026-02-02', session: 'evening', expected_standing: 2, recorded_standing: 0, missing: ['Bashir (dodhi)', 'Home'] },
+  ]);
+  assert.equal(earlier.dispatch_total, 1);
+  assert.deepEqual(dispatch.map((d) => d.recorded), [0, 0], 'the day itself is told by its own sessions');
+  // Opened on the 9th while it is really the 4th: the 4th and later are not owed yet.
+  assert.deepEqual(dayBoard(db, '2026-02-09', '2026-02-03').earlier.dispatch.map((s) => `${s.occurred_on} ${s.session}`), [
+    '2026-02-03 evening', '2026-02-03 morning', '2026-02-02 evening',
+  ]);
+  db.close();
+});
+
+test('the day board looks back a month, and counts what it does not list', () => {
+  const { db } = morningFarm();
+  const { earlier } = dayBoard(db, '2026-03-15');
+  assert.equal(earlier.from_on, '2026-02-13');
+  assert.equal(earlier.dispatch_total, 60, 'thirty days of two sessions');
+  assert.equal(earlier.dispatch.length, RECENT_INCOMPLETE);
+  db.close();
+});
+
+test('the last-paid date is the last money received, never an opening balance', () => {
+  const { db, dodhi } = farm();
+  const paid = () => balances(db).find((b) => b.destination_id === dodhi.id)!.last_paid_on;
+  recordPayment(db, {
+    destination_id: dodhi.id, occurred_on: '2026-03-01', amount_minor: -500_000,
+    method: 'adjustment', note: 'opening balance', recorded_by: 'adnan',
+  });
+  assert.equal(paid(), null, 'an adjustment is not a payment');
+  recordPayment(db, { destination_id: dodhi.id, occurred_on: '2026-02-10', amount_minor: 100_000, method: 'cash', recorded_by: 'adnan' });
+  recordPayment(db, { destination_id: dodhi.id, occurred_on: '2026-02-04', amount_minor: 100_000, method: 'bank', recorded_by: 'adnan' });
+  assert.equal(paid(), '2026-02-10');
   db.close();
 });
 

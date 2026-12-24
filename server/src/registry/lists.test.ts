@@ -58,3 +58,32 @@ test('destinations: each billable buyer carries what it owes; home carries null,
   assert.equal(by.get(dodhi.id), 700_000);
   assert.equal(by.get(home.id), null);
 });
+
+test('destinations: the total owed covers every buyer, whatever page or search is showing', async () => {
+  const Database = (await import('better-sqlite3')).default;
+  const { applyRegistrySchema } = await import('./schema');
+  const { addDestination } = await import('./destinations');
+  const { recordPayment } = await import('./ledger');
+  const db = new Database(':memory:');
+  applyRegistrySchema(db);
+  const add = (name: string, kind: 'dodhi' | 'home') =>
+    addDestination(db, { name, kind, standing: false, started_on: '2026-01-01', recorded_by: 'a' });
+  const opening = (id: string, owes: number) =>
+    recordPayment(db, { destination_id: id, occurred_on: '2026-01-01', amount_minor: -owes, method: 'adjustment', note: 'opening balance', recorded_by: 'a' });
+  const [karim, tariq, nadeem] = ['Karim', 'Tariq', 'Nadeem'].map((n) => add(n, 'dodhi'));
+  add('Home', 'home');
+  opening(karim.id, 500_000);
+  opening(tariq.id, 20_000);
+  opening(nadeem.id, -3_000); // paid ahead: in credit
+  recordPayment(db, { destination_id: karim.id, occurred_on: '2026-02-03', amount_minor: 100_000, method: 'cash', recorded_by: 'a' });
+  const r = registryList(db, 'destinations', { search: 'tariq' }) as {
+    items: { name: string; last_paid_on: string | null }[];
+    owed: { total_minor: number; buyers: number; credit_minor: number };
+  };
+  assert.deepEqual(r.items.map((i) => i.name), ['Tariq']);
+  // What is owed is never netted against another buyer's credit.
+  assert.deepEqual(r.owed, { total_minor: 420_000, buyers: 2, credit_minor: 3_000 });
+  assert.equal(r.items[0].last_paid_on, null);
+  const all = registryList(db, 'destinations', {}) as typeof r;
+  assert.equal(all.items.find((i) => i.name === 'Karim')!.last_paid_on, '2026-02-03');
+});
