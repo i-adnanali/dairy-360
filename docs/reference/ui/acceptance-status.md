@@ -1,8 +1,21 @@
 # Acceptance status
 
-Updated **24 November 2026**, for `main` at `2beaa6f` after branch `breeding` was merged into it (see *Breeding stage 5* below). The previous full run, 11 November against `12a5735` on branch `farm-born-unknown-mother`, covered the Add animal *Born here, mother not known* path. The run before that, 10 November against `659dc3f`, covered the November section restructure, the shared selection language and the Check rework. This page holds the latest recorded results and the checks skipped by decision. It is not a claim of exhaustive platform or accessibility certification.
+Updated **24 December 2026**, for `main` at `ad5d4f9`, after the header, Today and Buyers were slimmed and Dispatch became a week sheet. The run before that, 24 November against `2beaa6f`, followed the merge of branch `breeding` (see *Breeding merged into main* and *Breeding stage 5* below). An earlier full run, 11 November against `12a5735` on branch `farm-born-unknown-mother`, covered the Add animal *Born here, mother not known* path. The run before that, 10 November against `659dc3f`, covered the November section restructure, the shared selection language and the Check rework. This page holds the latest recorded results and the checks skipped by decision. It is not a claim of exhaustive platform or accessibility certification.
 
 ## Latest recorded results
+
+Run on 24 December 2026 at `ad5d4f9`, Node 22.22.3:
+
+| Check | Result |
+|---|---|
+| Frontend tests (`npm test -w web-angular -- --watch=false`) | 883 passed in 74 files |
+| Server tests (`npm test -w server`) | 1127 passed, 0 failed |
+| `check:docs`, `build:shared`, `check:templates`, `check:contrast`, typecheck | Pass (docs: 72 files, 0 errors; templates: 113 files) |
+| Production build (`npm run build -w web-angular`) | Builds. Warnings: initial bundle 715.82 kB against the 500 kB budget; six component stylesheets over the 4 kB budget (Life report, Analytics, Health, Today, Dispatch week, Breeding); two unused-import notices (`Card` in HealthPage, `IdentifierLink` in PeopleList); the shared CommonJS notice. |
+
+Checked in desktop Chrome on synthetic records: every link to Dispatch (header, Milk menu, Today, Check, Analytics, the one-session sheet) opens the right week with the caret in the session asked for; typing survives a move to another session of the same week; saving, clearing and leaving with unsaved figures behave as described in [application interactions](application-interactions.md). The week sheet was also looked at in both themes, at 1440, 1024 and 390 px wide. Not checked: a native phone, a screen reader, or a real day's entry on the week sheet.
+
+## Breeding merged into main
 
 Run on 24 November 2026 on `main` after branch `breeding` was merged by fast-forward (`2beaa6f`) and the lifetime report was taught the breeding events (the commit that records this run), Node 22.22.3 (the Angular CLI refuses the machine default 22.3.0):
 

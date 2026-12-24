@@ -13,7 +13,7 @@ npm run harness:app   # in-memory fixture registry + Angular, no API key needed
 ```
 
 Open `http://localhost:6420/`. To use the persistent server and agent instead,
-follow [DEVELOPMENT.md](../docs/guides/development.md); `npm run dev:angular` starts that
+follow [local development](../docs/guides/development.md); `npm run dev:angular` starts that
 pair. The fixture harness does not provide agent responses.
 
 ## Build and verify

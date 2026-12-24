@@ -7,7 +7,7 @@ A local dairy-farm workspace for animal records, breeding and pregnancy, veterin
 
 Dairy 360 keeps uncertainty visible: approximate dates stay approximate, missing records stay distinct from zero, wages earned stay distinct from payments, and approval stays distinct from successful execution.
 
-![The Today work board: overdue and due health work, milk withdrawals and flagged camera events ranked by consequence, with the session board in the header](docs/images/current/today-light.jpg)
+![Today: milk not for sale, sessions not entered, overdue work and camera events in one ranked list, with what buyers owe below and today's sessions in the header](docs/images/current/today-light.jpg)
 
 *Today, from the production build with synthetic, memory-only records. [Gallery and capture details](docs/images/current/README.md).*
 
@@ -49,11 +49,11 @@ Read [setup and data boundaries](docs/guides/development.md) before using persis
 
 | Area | Capabilities |
 |---|---|
-| Today | One work board ranked by consequence: overdue health work, milk withdrawals, urgent camera events and late sessions first, then due-today work, payroll and feeding; a session board in the header for today's five sessions |
+| Today | One list ranked by consequence: milk not for sale, sessions nobody entered, overdue work and urgent camera events first, then unfinished sessions, work due today and payroll; what each buyer owes and last paid; today's milking, dispatch and feeding in the header on every page |
 | Herd | Herd search and stage filters, calvings, event timelines, precision-aware corrections and provenance, lifetime reports |
 | Breeding | Services (AI or bull), heats, pregnancy checks, "nothing seen" and losses for every current female; a reproductive state and calving window worked out on read, never stored; heat-watch, check, dry-off and calving tasks on Today; a Breeding page with To do, Cases and Herd figures; corrections from the animal's Timeline and a backfill command for past cases |
-| Health | Visits, doses, vaccination rounds, tasks, cases, plans and withdrawal instructions, on To do, Records and Medicines tabs |
-| Milk | Per-animal session sheets answered by keyboard, sale and home dispatch, effective-dated rates, buyer balances and payments |
+| Health | Visits, doses, vaccination rounds, tasks, cases, plans and withdrawal instructions, on To do, Records and Medicines & plans tabs |
+| Milk | Per-animal milking sheets answered by keyboard; a dispatch week sheet of buyers by session, for sale and home use, where late litres can be filled in days afterwards; a one-session dispatch sheet for reasons and the milk balance; effective-dated rates, buyer balances and payments |
 | Feed | Daily feeding accounts, crop lifecycles and expenses, purchases in original units and a feed catalogue |
 | Labour | People, employment stints, salaried and daily wages, payments and signed adjustments |
 | Analytics | Daily, weekly and monthly production and dispatch with coverage, partial figures marked, and links to what is still to record |
@@ -61,7 +61,7 @@ Read [setup and data boundaries](docs/guides/development.md) before using persis
 | Check | What needs an answer first, contradictions in the records with links to fix them, people notes, and how complete and certain the records are |
 | Assistant | Streaming answers over the records, charts, expandable details and explicit approval and result receipts |
 
-Every screen uses one visual language: an underline for where you are, a filled segment for what is chosen, amber only for "needs your answer" or "due now", red for overdue or not for sale, and figures written to show how they were known. See the [design system](docs/reference/ui/design-system.md).
+Every screen uses one visual language: an underline for where you are, a filled segment for what is chosen, amber only for "needs your answer" or "due now", red for overdue, not entered or not for sale, and figures written to show how they were known. See the [design system](docs/reference/ui/design-system.md).
 
 ## Screenshots
 
@@ -77,7 +77,7 @@ Production build, synthetic records, desktop 1440×1000 and phone-width browser 
 <details>
 <summary>Check the records</summary>
 
-![Check: a needs-an-answer item linking to its sheet, no contradictions, and two people notes](docs/images/current/check-light.jpg)
+![Check: sessions that need an answer, each linking to its sheet, and no contradictions in the records](docs/images/current/check-light.jpg)
 
 </details>
 
@@ -148,7 +148,7 @@ Unit suites need no API key or farm database. Live-model regression tests are se
 
 ## Status and limitations
 
-This is a local, single-user application without authentication or multi-user tenancy, and it is not production-hardened. The server therefore listens on this computer only (`127.0.0.1`; `HOST` overrides it) and answers browser requests only from pages served on this computer. Registry HTTP retry protections do not provide cross-request replay protection for assistant demo writes. No real herd data has been entered yet, and real-farm operator trials and live assistant acceptance have not been run. Breeding has been exercised only on synthetic herds, and a breeding event can be corrected but not retracted ([OPEN-064](docs/OPEN.md#open-064)). Some platform checks were skipped by decision rather than passed; [acceptance status](docs/reference/ui/acceptance-status.md) lists them.
+This is a local, single-user application without authentication or multi-user tenancy, and it is not production-hardened. The server therefore listens on this computer only (`127.0.0.1`; `HOST` overrides it) and answers browser requests only from pages served on this computer. Registry HTTP retry protections do not provide cross-request replay protection for assistant demo writes. Real use has started with milk sales. No real animals have been entered yet, so herd, milking, health, breeding and feed have been exercised only on synthetic records, and live assistant acceptance has not been run. A breeding event can be corrected but not retracted ([OPEN-064](docs/OPEN.md#open-064)). Some platform checks were skipped by decision rather than passed; [acceptance status](docs/reference/ui/acceptance-status.md) lists them.
 
 ## Contributing
 

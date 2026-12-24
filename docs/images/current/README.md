@@ -1,10 +1,10 @@
 # Screenshot gallery
 
-Captured **10 November 2026** from the production build of the source at the commit recorded in [manifest.json](manifest.json), after the November restructure of every section, the shared selection language and the Check rework. All records are synthetic, from the memory-only harness; nothing was saved.
+Captured **24 December 2026** from the production build of the source at the commit recorded in [manifest.json](manifest.json), after the header and Today were slimmed and Dispatch became a week sheet. All records are synthetic, from the memory-only harness; nothing was saved.
 
 | Image | Route / state | Theme | Viewport |
 |---|---|---|---|
-| [Today](today-light.jpg) | `/`, the work board with nothing being recorded | Light | 1440×1000 |
+| [Today](today-light.jpg) | `/`, with nothing being recorded | Light | 1440×1000 |
 | [Milking](milking-light.jpg) | `/milk/milking` while recording: three answered, three still amber, unsaved | Light | 1440×1000 |
 | [Check](check-light.jpg) | `/check` after a completed check | Light | 1440×1000 |
 | [Analytics](analytics-dark.jpg) | `/analytics`, the current week, both sessions | Dark | 1440×1000 |

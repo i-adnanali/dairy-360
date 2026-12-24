@@ -1,21 +1,21 @@
 {
-  "capturedOn": "2026-11-10",
-  "sourceCommit": "659dc3f0c8b0c228cc01ab75fd8e82ed1c9e0aef",
+  "capturedOn": "2026-12-24",
+  "sourceCommit": "ad5d4f983071478fcf421c75eaaf1c7569fbe4d0",
   "data": "Synthetic memory-only harness (npm run harness:app); production build served by npm run harness:serve. Nothing was saved: the milking capture shows typed, unsaved answers.",
   "captures": [
     {
       "image": "today-light.jpg",
       "snapshot": "today-light.json",
-      "state": "Today work board, nothing being recorded",
+      "state": "Today, nothing being recorded",
       "url": "http://localhost:6430/",
       "dark": false,
       "documentWidth": 1440,
       "height": 1000,
       "scripts": [
-        "main-6UM4LTG7.js"
+        "main-VBQCAJUL.js"
       ],
       "width": 1440,
-      "sha256": "89fbcbdbb54d73840684dd266828c3e64112138acbf779a40713f5a63878da64"
+      "sha256": "1173dbb563db8b42f2139e8bced86774883d7417ae4c6fc885cdd83bdc09286b"
     },
     {
       "image": "milking-light.jpg",
@@ -26,10 +26,10 @@
       "documentWidth": 1440,
       "height": 1000,
       "scripts": [
-        "main-6UM4LTG7.js"
+        "main-VBQCAJUL.js"
       ],
       "width": 1440,
-      "sha256": "b01c496fc5b6bde55fea0051336d3b533ccbd349fcc0e5e6ad78d85670e7cc9c"
+      "sha256": "16e77a510640e8ec1fcd9611e8380c315fa4c8afef5c85e5341b560b22c4185c"
     },
     {
       "image": "check-light.jpg",
@@ -40,10 +40,10 @@
       "documentWidth": 1440,
       "height": 1000,
       "scripts": [
-        "main-6UM4LTG7.js"
+        "main-VBQCAJUL.js"
       ],
       "width": 1440,
-      "sha256": "416a90e4e12b7b321ba4eb1cc9702d67994866dfc078652467b1bc918881624a"
+      "sha256": "96e4657cbcef95d40863ea6a675b9e3e9fda7fb27c6e84e65d3df75ce4ccbc45"
     },
     {
       "image": "analytics-dark.jpg",
@@ -54,10 +54,10 @@
       "documentWidth": 1440,
       "height": 1000,
       "scripts": [
-        "main-6UM4LTG7.js"
+        "main-VBQCAJUL.js"
       ],
       "width": 1440,
-      "sha256": "cc661f2507781d170f1411bac0d275147b87de3af15a1c2d6b92e08515474de3"
+      "sha256": "7997ddcca2ce2885a30c985df20eb5e7e3e85bfbaa78504d5ad93ba55ab8bd1b"
     },
     {
       "image": "herd-dark.jpg",
@@ -68,10 +68,10 @@
       "documentWidth": 1440,
       "height": 1000,
       "scripts": [
-        "main-6UM4LTG7.js"
+        "main-VBQCAJUL.js"
       ],
       "width": 1440,
-      "sha256": "d757989a29f589355b532bff9dc9b460c8de055ece2659fd2f02280b84555347"
+      "sha256": "99316fac7d6ead796ec74b1d5134d0c9bedc70949e4bfcffb0e113dcd38b3aad"
     },
     {
       "image": "health-mobile-light.jpg",
@@ -82,10 +82,10 @@
       "documentWidth": 390,
       "height": 844,
       "scripts": [
-        "main-6UM4LTG7.js"
+        "main-VBQCAJUL.js"
       ],
       "width": 390,
-      "sha256": "c253593dbad2569d1b4ce3db59e3d50e1374e50e746413069067eaefdd77e019"
+      "sha256": "c61931bfd35df5dd106a209a669df03030c0011835a2a43e7920da86ad4a7c78"
     },
     {
       "image": "today-mobile-dark.jpg",
@@ -96,10 +96,10 @@
       "documentWidth": 390,
       "height": 844,
       "scripts": [
-        "main-6UM4LTG7.js"
+        "main-VBQCAJUL.js"
       ],
       "width": 390,
-      "sha256": "e68ac9b1b749a2cc1de12ab9acc1baeace9c236b00034fe453cb4fc488741f5b"
+      "sha256": "f735698718d501dcf1f068a49580dbef1def0d9b392820911c396cf4930e53c0"
     }
   ]
 }
