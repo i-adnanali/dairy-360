@@ -37,6 +37,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | GET | `/verification?as_of=` | invariant violations (each with an optional `target`: an animal, or a milking or dispatch sheet), histogram, intervals, milk completeness, and the labour report |
 | POST | `/animals` | `addAcquiredAnimal` |
 | POST | `/animals/born-here` | `addFarmBornAnimal` — born on the farm, mother not known |
+| POST | `/animals/:id/correction` | `correctAnimal` — name, tag, post, sex, arrival or birth date; an absent key is untouched, `null` clears |
 | POST | `/events` | `appendLifeEvent` |
 | POST | `/breeding/events` | `recordBreedingEvent`, for any female; an optional `supersedes_id` corrects an event ([Breeding](breeding.md#correcting-a-breeding-event)) |
 | POST | `/calvings` | `recordCalving` — `calf_id` present means link mode; the calving warnings in [Breeding](breeding.md#calving-warnings) |

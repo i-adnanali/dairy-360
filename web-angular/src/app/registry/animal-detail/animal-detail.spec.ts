@@ -191,7 +191,16 @@ describe('AnimalDetailView Breeding tab', () => {
   it('the tab order is the mockup\'s', async () => {
     const el = await mount(detail({ reproduction: null }));
     const labels = [...el.querySelectorAll('[data-tab]')].map((b) => b.textContent?.trim());
-    expect(labels).toEqual(['Timeline', 'Breeding', 'Add an event', 'Correct a calving']);
+    expect(labels).toEqual(['Timeline', 'Breeding', 'Add an event', 'Correct details', 'Correct a calving']);
+  });
+  it('offers the details correction for a male and a departed animal too', async () => {
+    const bull = departed({ events: [] });
+    bull.animal = { ...bull.animal, sex: 'male' };
+    const el = await mount(bull);
+    (el.querySelector('[data-tab="details"]') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r));
+    TestBed.inject(ApplicationRef).tick();
+    expect(el.querySelector('app-details-form')).not.toBeNull();
   });
   it('falls back to Timeline when the next animal has no Breeding tab', async () => {
     const bull = detail({ reproduction: null });

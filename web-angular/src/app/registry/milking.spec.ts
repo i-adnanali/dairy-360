@@ -137,6 +137,25 @@ describe('MilkingRoster', () => {
     expect(req.request.headers.get('Idempotency-Key')).toBeTruthy();
   });
 
+  it('a correction shows who milked and sends the name back', async () => {
+    const saved = structuredClone(ROSTER);
+    saved.saved = 2;
+    saved.rows.forEach((r, i) => {
+      r.existing = {
+        id: 'mlk_' + i, animal_id: r.animal_id, occurred_on: saved.occurred_on, session: 'morning',
+        status: 'measured', yield_litres: 6, reason: null, occurred_time: null, observed_by: 'Bilal',
+        recorded_by: 'a', recorded_at: 't', source_form: 'recall', note: null,
+      };
+    });
+    const { el, fixture, http } = await mount(saved);
+    expect((el.querySelector('[data-role="observed_by"]') as HTMLInputElement).value).toBe('Bilal');
+    (el.querySelector('[data-role="correct"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    type(fixture, el, 'BD-0001', '7');
+    (el.querySelector('[data-role="submit"]') as HTMLButtonElement).click();
+    expect(http.expectOne(`${BASE}/milking/session`).request.body.observed_by).toBe('Bilal');
+  });
+
   it('sends NO yield_litres on a row that was not measured', async () => {
     // A number filed under a not-measured status is a contradiction, and the
     // server refuses it -- but it must never get that far.

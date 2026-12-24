@@ -93,6 +93,9 @@
                 appInput
                 density="comfortable"
               />
+              @if (payState.fieldError('occurred_on'); as msg) {
+                <span appErrorText size="xs" tone="soft" class="block">{{ msg }}</span>
+              }
             </label>
             <label class="space-y-1">
               <span class="block text-sm font-medium text-content-heading">

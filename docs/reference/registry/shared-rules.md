@@ -16,6 +16,8 @@ Date precision is explicit where supported. A stored first-of-month/year represe
 
 Recorder/source provenance is not authentication. Witness, milker, prescriber and administrator remain independent values. Older domains expose different source-reference fields; do not invent a common persisted field merely for UI consistency. Payroll and milk operational dates use their own exact-date contracts rather than inheriting animal-history precision fields.
 
+Nothing recorded as having happened may be dated after the farm's today. Every such route refuses it with `date_in_future` and the field, going by the real farm day and never the body's `as_of`; a month or year is judged by its first day. Prices, agreements and end dates may be settled ahead and are not checked, and a wage period needs only to have begun. The rule is in [routes.ts](../../../server/src/registry/routes.ts), so the CLI commands do not apply it.
+
 ## Corrections and retry guarantees
 
 | Domain | Correction model | HTTP request replay |
@@ -25,6 +27,8 @@ Recorder/source provenance is not authentication. Witness, milker, prescriber an
 | Feed | Atomic replacement plus immutable before/after revisions; expected revision/date conflicts | Durable successful request keys bound to route/body/provenance |
 | Health | Atomic record/revision/result transaction; expected revision and correction reason | Durable successful keys bound to method/path/body and saved response |
 | Assistant demo writes | Separate executor model | No cross-request replay guarantee |
+
+Milking, dispatch and payroll are corrected by saving the whole sheet again ([resave.ts](../../../server/src/registry/resave.ts)). A row that comes out the same is not written, so it keeps its recorder, time and source. A field the request leaves out keeps its saved value; an explicit `null` clears it. The pages show the saved milker, handler or payer when a sheet is reopened, and leave the field blank with a note when the rows carry different names.
 
 Writing registry routes require request keys and provenance as defined by their API. An exact retry must retain endpoint, payload and key. A changed request needs a new key. Durable Feed/Health failed transactions do not reserve a successful result. A server restart can invalidate process-local replay knowledge in older domains; do not advertise exactly-once behavior across that boundary.
 

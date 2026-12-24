@@ -35,6 +35,7 @@ import { RegistryError } from './errors';
 import { activeOn, allDestinations, expectedIn, getDestination, priceInForce } from './destinations';
 import { lactationCovering } from './milking';
 import { amountMinor } from './money';
+import { given, keep, sameFacts } from './resave';
 import type { Db } from './schema';
 import type {
   DestinationPriceRow,
@@ -87,7 +88,8 @@ export interface NormalizedDispatchEntry {
   litres: number | null;
   reason: string | null;
   observed_by: string | null;
-  note: string | null;
+  /** Absent keeps the note already on the row. */
+  note: string | null | undefined;
 }
 
 /**
@@ -155,7 +157,7 @@ export function assertDispatchEntry(raw: unknown): NormalizedDispatchEntry {
     litres,
     reason,
     observed_by: blank(e.observed_by as string | null | undefined),
-    note: blank(e.note as string | null | undefined),
+    note: given(e.note as string | null | undefined),
   };
 }
 
@@ -167,9 +169,18 @@ export interface SaveDispatchSessionInput {
   occurred_on: string;
   session: MilkingSession;
   occurred_time?: string | null;
-  /** Who handed the milk over. Each entry may override it. */
+  /**
+   * Who handed the milk over. Each entry may override it. Absent leaves the name
+   * on a row already saved; null clears it.
+   */
   observed_by?: string | null;
   entries: DispatchEntryInput[];
+  /**
+   * Destinations whose saved row goes: someone recorded as an extra who did not
+   * come after all. Same transaction as the rest, so the sheet and the bill can
+   * never disagree about them.
+   */
+  removed?: string[];
   provenance: Provenance;
 }
 
@@ -179,7 +190,9 @@ export interface SaveDispatchSessionResult {
   written: number;
   taken: number;
   none: number;
+  /** Rows already on record that this save changed. Untouched ones are not counted. */
   updated: number;
+  removed: number;
   /** Total litres out, and what was billed for them. */
   litres: number;
   amount_minor: number;
@@ -190,7 +203,8 @@ export interface SaveDispatchSessionResult {
  * Save a whole session. ALL ROWS OR NONE.
  *
  * An UPSERT rather than an insert, because correcting a figure is the ordinary
- * repair path and it conflicts on (destination_id, occurred_on, session).
+ * repair path and it conflicts on (destination_id, occurred_on, session). What a
+ * re-save leaves alone is resave.ts's two rules, plus the captured price below.
  *
  * ---------------------------------------------------------------------------
  * EVERY STANDING DESTINATION MUST BE ACCOUNTED FOR, AND THAT IS ENFORCED HERE
@@ -218,8 +232,8 @@ export function saveDispatchSession(
       'session',
     );
   }
-  const time = blank(input.occurred_time);
-  if (time !== null && !/^[0-2]\d:[0-5]\d$/.test(time)) {
+  const time = given(input.occurred_time);
+  if (time != null && !/^[0-2]\d:[0-5]\d$/.test(time)) {
     refuse('invalid_payload', `occurred_time must be HH:MM, got '${time}'`, 'occurred_time');
   }
   if (!Array.isArray(input.entries)) {
@@ -241,7 +255,16 @@ export function saveDispatchSession(
     seen.add(e.destination_id);
   }
 
-  const sessionHandler = blank(input.observed_by);
+  const removed = input.removed ?? [];
+  if (!Array.isArray(removed) || removed.some((id) => typeof id !== 'string')) {
+    refuse('invalid_payload', 'removed must be a list of destination ids', 'removed');
+  }
+  const both = removed.find((id) => seen.has(id));
+  if (both !== undefined) {
+    refuse('invalid_payload', `${both} is both answered and removed`, 'removed');
+  }
+
+  const sessionHandler = given(input.observed_by);
   const recordedAt = new Date().toISOString();
 
   const run = db.transaction((): SaveDispatchSessionResult => {
@@ -284,38 +307,45 @@ export function saveDispatchSession(
         );
       }
 
-      // The price is CAPTURED, with its lot size. Only for a billable
-      // destination that actually took milk: home has no price, and a `none`
-      // row is not a sale.
+      const existing = db
+        .prepare(
+          `SELECT * FROM registry_dispatches
+            WHERE destination_id = ? AND occurred_on = ? AND session = ?`,
+        )
+        .get(e.destination_id, input.occurred_on, input.session) as DispatchRow | undefined;
+
+      // The price is CAPTURED, with its lot size, ONCE: when the milk is first
+      // recorded. Correcting the litres later keeps it, because what the buyer
+      // was charged per litre did not change. Only for a billable destination
+      // that actually took milk: home has no price, and a `none` row is not a
+      // sale.
       let priceMinor: number | null = null;
       let priceUnitLitres: number | null = null;
       if (destination.billable && e.status === 'taken') {
-        const prices = db
-          .prepare(
-            `SELECT * FROM registry_destination_prices
-              WHERE destination_id = ? ORDER BY effective_from`,
-          )
-          .all(e.destination_id) as DestinationPriceRow[];
-        const inForce = priceInForce(prices, input.occurred_on);
-        if (inForce === null) {
-          refuse(
-            'no_price_in_force',
-            `${destination.name} has no agreed price covering ${input.occurred_on}, so this ` +
-              `milk cannot be billed. Set a price effective from that date or earlier, then ` +
-              `save again.`,
-            'destination_id',
-          );
+        if (existing && existing.price_minor !== null) {
+          priceMinor = existing.price_minor;
+          priceUnitLitres = existing.price_unit_litres;
+        } else {
+          const prices = db
+            .prepare(
+              `SELECT * FROM registry_destination_prices
+                WHERE destination_id = ? ORDER BY effective_from`,
+            )
+            .all(e.destination_id) as DestinationPriceRow[];
+          const inForce = priceInForce(prices, input.occurred_on);
+          if (inForce === null) {
+            refuse(
+              'no_price_in_force',
+              `${destination.name} has no agreed price covering ${input.occurred_on}, so this ` +
+                `milk cannot be billed. Set a price effective from that date or earlier, then ` +
+                `save again.`,
+              'destination_id',
+            );
+          }
+          priceMinor = inForce.price_minor;
+          priceUnitLitres = inForce.price_unit_litres;
         }
-        priceMinor = inForce.price_minor;
-        priceUnitLitres = inForce.price_unit_litres;
       }
-
-      const existing = db
-        .prepare(
-          `SELECT id FROM registry_dispatches
-            WHERE destination_id = ? AND occurred_on = ? AND session = ?`,
-        )
-        .get(e.destination_id, input.occurred_on, input.session) as { id: string } | undefined;
 
       const row: DispatchRow = {
         id: existing?.id ?? newDispatchId(),
@@ -327,13 +357,18 @@ export function saveDispatchSession(
         price_minor: priceMinor,
         price_unit_litres: priceUnitLitres,
         reason: e.reason,
-        occurred_time: time,
-        observed_by: e.observed_by ?? sessionHandler,
+        occurred_time: keep(time, existing?.occurred_time),
+        observed_by: e.observed_by ?? keep(sessionHandler, existing?.observed_by),
         recorded_by: input.provenance.recorded_by,
         recorded_at: recordedAt,
         source_form: input.provenance.source_form,
-        note: e.note,
+        note: keep(e.note, existing?.note),
       };
+
+      if (existing && sameFacts(row, existing)) {
+        rows.push(existing);
+        continue;
+      }
 
       db.prepare(
         `INSERT INTO registry_dispatches
@@ -362,6 +397,15 @@ export function saveDispatchSession(
       rows.push(row);
     }
 
+    let gone = 0;
+    for (const id of removed) {
+      gone += deleteDispatches(db, {
+        occurred_on: input.occurred_on,
+        session: input.session,
+        destination_id: id,
+      });
+    }
+
     return {
       occurred_on: input.occurred_on,
       session: input.session,
@@ -369,6 +413,7 @@ export function saveDispatchSession(
       taken: rows.filter((r) => r.status === 'taken').length,
       none: rows.filter((r) => r.status === 'none').length,
       updated,
+      removed: gone,
       litres: round2(rows.reduce((s, r) => s + (r.litres ?? 0), 0)),
       amount_minor: rows.reduce((s, r) => s + dispatchAmountMinor(r), 0),
       rows,

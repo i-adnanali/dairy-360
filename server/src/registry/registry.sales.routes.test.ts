@@ -158,6 +158,28 @@ test('POST /dispatch/session writes a session and bills it', async () => {
   assert.equal(r.amount_minor, 218_750, '12.5 L at Rs 7,000/40 L; home is not billed');
 });
 
+test('POST /dispatch/session keeps the handler when the body leaves it out, and removes who did not come', async () => {
+  const { ctx, dodhi, home } = await farm();
+  const day = { occurred_on: '2026-02-01', session: 'morning', ...PROV };
+  const answers = [
+    { destination_id: dodhi.id, status: 'taken', litres: 12.5 },
+    { destination_id: home.id, status: 'taken', litres: 3 },
+  ];
+  const sheetNow = async () =>
+    (await get(ctx, '/dispatch/sheet?on=2026-02-01&session=morning')).body as unknown as {
+      standing: { destination_id: string; existing: { observed_by: string | null } }[];
+      occasional: { destination_id: string; existing: object | null }[];
+    };
+  const ali = (await sheetNow()).occasional[0].destination_id;
+  await post(ctx, '/dispatch/session', { ...day, observed_by: 'Bilal', entries: [...answers, { destination_id: ali, status: 'taken', litres: 4 }] });
+  const { status, body } = await post(ctx, '/dispatch/session', { ...day, entries: answers, removed: [ali] });
+  assert.equal(status, 201);
+  assert.equal((body as { removed: number }).removed, 1);
+  const after = await sheetNow();
+  assert.deepEqual(after.standing.map((r) => r.existing.observed_by), ['Bilal', 'Bilal']);
+  assert.equal(after.occasional[0].existing, null);
+});
+
 test('an unanswered STANDING destination is a 400 that names it', async () => {
   const { ctx, dodhi } = await farm();
   const { status, body } = await post(ctx, '/dispatch/session', {

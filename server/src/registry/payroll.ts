@@ -41,6 +41,7 @@ import { randomUUID } from 'node:crypto';
 import { RegistryError } from './errors';
 import { agreedCash, skipsMonth } from './money';
 import { engagedDuring, getEngagement, getPerson } from './people';
+import { given, keep, sameFacts } from './resave';
 import type { Db } from './schema';
 import type {
   BenefitKind,
@@ -456,6 +457,8 @@ export interface SaveRunInput {
   to_on: string;
   entries: WagePeriodEntryInput[];
   provenance: Provenance;
+  /** Said on purpose: move the last day of wages already saved from this first day. */
+  allow_period_change?: boolean;
 }
 
 export interface SaveRunResult {
@@ -500,6 +503,7 @@ export function saveRun(db: Db, input: SaveRunInput): SaveRunResult {
     const answered = new Set<string>();
     const rows: WagePeriodRow[] = [];
     let updated = 0;
+    const moved: string[] = [];
 
     for (const raw of input.entries) {
       const engagement = getEngagement(db, raw.engagement_id);
@@ -576,9 +580,14 @@ export function saveRun(db: Db, input: SaveRunInput): SaveRunResult {
       }
 
       const existing = db
-        .prepare(`SELECT id FROM registry_wage_periods WHERE engagement_id = ? AND from_on = ?`)
-        .get(raw.engagement_id, fromOn) as { id: string } | undefined;
-      if (existing) updated++;
+        .prepare(`SELECT * FROM registry_wage_periods WHERE engagement_id = ? AND from_on = ?`)
+        .get(raw.engagement_id, fromOn) as WagePeriodRow | undefined;
+      if (existing && existing.to_on !== toOn) {
+        const person = getPerson(db, engagement.person_id);
+        moved.push(
+          `${person?.identifier ?? engagement.person_id} (${existing.from_on} to ${existing.to_on})`,
+        );
+      }
 
       const row: WagePeriodRow = {
         id: existing?.id ?? newWagePeriodId(),
@@ -587,12 +596,19 @@ export function saveRun(db: Db, input: SaveRunInput): SaveRunResult {
         from_on: fromOn,
         to_on: toOn,
         amount_minor: raw.amount_minor,
-        observed_by: blank(raw.observed_by),
+        observed_by: keep(given(raw.observed_by), existing?.observed_by),
         recorded_by: input.provenance.recorded_by,
         recorded_at: recordedAt,
         source_form: input.provenance.source_form,
-        note: blank(raw.note),
+        note: keep(given(raw.note), existing?.note),
       };
+
+      if (kind === 'wage') answered.add(raw.engagement_id);
+      if (existing && sameFacts(row, existing)) {
+        rows.push(existing);
+        continue;
+      }
+      if (existing) updated++;
 
       db.prepare(
         `INSERT INTO registry_wage_periods
@@ -613,7 +629,18 @@ export function saveRun(db: Db, input: SaveRunInput): SaveRunResult {
       ).run(row);
 
       rows.push(row);
-      if (kind === 'wage') answered.add(raw.engagement_id);
+    }
+
+    // The amount is what was agreed for the dates it was saved with. Moving the
+    // dates under it is either a repair or a slip, and only a person can say.
+    if (moved.length > 0 && input.allow_period_change !== true) {
+      refuse(
+        'wage_period_dates_change',
+        `${moved.join(', ')} already ${moved.length === 1 ? 'has a wage' : 'have wages'} saved ` +
+          `from this first day. Saving would change the last day to ${input.to_on}, and the ` +
+          `amount would then cover those dates instead. Nothing was saved.`,
+        'entries',
+      );
     }
 
     // Every permanent engagement running in this range needs an answer.

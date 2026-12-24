@@ -42,7 +42,8 @@ import { dayBoard } from './overview';
 import { applyRegistrySchema } from './schema';
 import { isRegistryError } from './errors';
 import type { Db } from './schema';
-import type { DestinationPriceRow, DestinationRow } from './types';
+import type { DispatchEntryInput } from './dispatch';
+import type { DestinationPriceRow, DestinationRow, DispatchRow } from './types';
 
 const PROV = { source_form: 'direct_entry' as const, recorded_by: 'adnan' };
 const RS_7000_PER_40L = 700_000;
@@ -403,12 +404,103 @@ test('re-saving a session CORRECTS in place rather than duplicating', () => {
   });
   saveDispatchSession(db, entries(40));
   const second = saveDispatchSession(db, entries(38));
-  assert.equal(second.updated, 2);
+  assert.equal(second.updated, 1, 'home was not touched, so it is not a correction');
   assert.equal(
     (db.prepare(`SELECT COUNT(*) n FROM registry_dispatches`).get() as { n: number }).n,
     2,
   );
   assert.equal(statement(db, dodhi.id)!.litres, 38);
+  db.close();
+});
+
+// --- what a correction leaves alone --------------------------------------------
+
+/** A saved morning: the dodhi, home and Ali, handed over by Bilal, from recall. */
+function savedMorning() {
+  const f = farm();
+  const day = { occurred_on: '2026-02-01', session: 'morning' as const };
+  const taken = (id: string, litres: number) => ({ destination_id: id, status: 'taken' as const, litres });
+  saveDispatchSession(f.db, {
+    ...day, observed_by: 'Bilal', occurred_time: '06:30',
+    entries: [taken(f.dodhi.id, 40), { ...taken(f.home.id, 5), note: 'for guests' }, taken(f.ali.id, 4)],
+    provenance: { source_form: 'recall', recorded_by: 'first' },
+  });
+  const row = (id: string) =>
+    f.db.prepare(`SELECT * FROM registry_dispatches WHERE destination_id = ?`).get(id) as DispatchRow | undefined;
+  return { ...f, day, taken, row };
+}
+
+test('correcting one buyer leaves every other row exactly as it was saved', () => {
+  const { db, day, taken, row, dodhi, home: h, ali } = savedMorning();
+  const before = [row(h.id), row(ali.id)];
+  const r = saveDispatchSession(db, {
+    ...day, provenance: { source_form: 'direct_entry', recorded_by: 'second' },
+    entries: [taken(dodhi.id, 38), taken(h.id, 5), taken(ali.id, 4)],
+  });
+  assert.deepEqual([row(h.id), row(ali.id)], before);
+  assert.equal(r.updated, 1);
+  const fixed = row(dodhi.id)!;
+  assert.equal(fixed.litres, 38);
+  assert.equal(fixed.recorded_by, 'second');
+  assert.equal(fixed.observed_by, 'Bilal', 'nobody said it was handed over by someone else');
+  assert.equal(fixed.occurred_time, '06:30');
+  db.close();
+});
+
+test('who handed over changes when a name is given, and clears only on an explicit null', () => {
+  const { db, day, taken, row, dodhi, home: h, ali } = savedMorning();
+  const again = (observed_by: string | null) =>
+    saveDispatchSession(db, {
+      ...day, observed_by, provenance: PROV,
+      entries: [taken(dodhi.id, 40), taken(h.id, 5), taken(ali.id, 4)],
+    });
+  again('Nadia');
+  assert.equal(row(ali.id)!.observed_by, 'Nadia');
+  assert.equal(row(h.id)!.note, 'for guests');
+  again(null);
+  assert.equal(row(ali.id)!.observed_by, null);
+  db.close();
+});
+
+test('CORRECTING LITRES DOES NOT RE-PRICE: the row keeps the rate it was sold at', () => {
+  const { db, day, taken, row, dodhi, home: h, ali } = savedMorning();
+  for (const d of [dodhi, ali]) {
+    setPrice(db, { destination_id: d.id, effective_from: '2026-01-01', price_minor: 760_000, price_unit_litres: 40, recorded_by: 'adnan' });
+  }
+  saveDispatchSession(db, { ...day, provenance: PROV, entries: [taken(dodhi.id, 38), taken(h.id, 5), taken(ali.id, 4)] });
+  assert.equal(row(dodhi.id)!.price_minor, RS_7000_PER_40L);
+  assert.equal(row(ali.id)!.price_minor, RS_9000_PER_40L);
+  db.close();
+});
+
+test('a row that was "nothing taken" captures the rate in force when milk is recorded on it', () => {
+  const { db, dodhi, home: h } = farm();
+  const day = { occurred_on: '2026-02-01', session: 'morning' as const, provenance: PROV };
+  const atHome = { destination_id: h.id, status: 'taken' as const, litres: 5 };
+  saveDispatchSession(db, { ...day, entries: [{ destination_id: dodhi.id, status: 'none' }, atHome] });
+  const r = saveDispatchSession(db, { ...day, entries: [{ destination_id: dodhi.id, status: 'taken', litres: 40 }, atHome] });
+  assert.equal(r.amount_minor, RS_7000_PER_40L);
+  db.close();
+});
+
+test('a saved extra who did not come after all is removed with the same save', () => {
+  const { db, day, taken, row, dodhi, home: h, ali } = savedMorning();
+  const r = saveDispatchSession(db, {
+    ...day, provenance: PROV, entries: [taken(dodhi.id, 40), taken(h.id, 5)], removed: [ali.id],
+  });
+  assert.equal(row(ali.id), undefined);
+  assert.equal(r.removed, 1);
+  assert.equal(statement(db, ali.id)!.billed_minor, 0);
+  db.close();
+});
+
+test('an expected buyer cannot be removed, nor anyone both answered and removed', () => {
+  const { db, day, taken, row, dodhi, home: h, ali } = savedMorning();
+  const save = (entries: DispatchEntryInput[], removed: string[]) =>
+    code(() => saveDispatchSession(db, { ...day, provenance: PROV, entries, removed }));
+  assert.equal(save([taken(h.id, 5)], [dodhi.id]), 'untouched_standing_destination');
+  assert.equal(save([taken(dodhi.id, 40), taken(h.id, 5), taken(ali.id, 4)], [ali.id]), 'invalid_payload');
+  assert.equal(row(dodhi.id)!.litres, 40);
   db.close();
 });
 

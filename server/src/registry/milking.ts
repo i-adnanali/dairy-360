@@ -34,6 +34,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { RegistryError } from './errors';
+import { given, keep, sameFacts } from './resave';
 import { getAnimal } from './store';
 import type { Db } from './schema';
 import type {
@@ -125,7 +126,8 @@ export interface NormalizedEntry {
   yield_litres: number | null;
   reason: string | null;
   observed_by: string | null;
-  note: string | null;
+  /** Absent keeps the note already on the row. */
+  note: string | null | undefined;
 }
 
 function refuse(code: ConstructorParameters<typeof RegistryError>[0], msg: string, field?: string): never {
@@ -198,7 +200,7 @@ export function assertMilkingEntry(e: MilkingEntryInput): NormalizedEntry {
     yield_litres: e.status === 'measured' ? (e.yield_litres as number) : null,
     reason,
     observed_by: blank(e.observed_by),
-    note: blank(e.note),
+    note: given(e.note),
   };
 }
 
@@ -217,7 +219,10 @@ export interface SaveMilkingSessionInput {
   session: MilkingSession;
   /** Optional and NEVER defaulted -- see MilkingSession in types.ts. */
   occurred_time?: string | null;
-  /** The session's milker. Each entry may override it. */
+  /**
+   * The session's milker. Each entry may override it. Absent leaves the name on a
+   * row already saved; null clears it.
+   */
   observed_by?: string | null;
   entries: MilkingEntryInput[];
   provenance: Provenance;
@@ -231,7 +236,7 @@ export interface SaveMilkingSessionResult {
   measured: number;
   milked_not_measured: number;
   not_milked: number;
-  /** Rows that already existed and were corrected rather than created. */
+  /** Rows on record that this save changed. Untouched ones are not counted. */
   updated: number;
   rows: RegistryMilkingRow[];
 }
@@ -247,6 +252,9 @@ export interface SaveMilkingSessionResult {
  * An UPSERT rather than an insert, because that is what update-in-place
  * correction means: re-saving a session with a fixed number is the ordinary
  * repair path, and it conflicts on (animal_id, occurred_on, session).
+ *
+ * A row that comes back unchanged is not written, and what a correction does not
+ * mention is kept -- see resave.ts.
  *
  * Entries NOT present are left alone. A partial payload corrects the rows it
  * names and does not delete the rest; removing a row is deleteMilking().
@@ -265,8 +273,8 @@ export function saveMilkingSession(
       'session',
     );
   }
-  const time = blank(input.occurred_time);
-  if (time !== null && !/^[0-2]\d:[0-5]\d$/.test(time)) {
+  const time = given(input.occurred_time);
+  if (time != null && !/^[0-2]\d:[0-5]\d$/.test(time)) {
     refuse('invalid_payload', `occurred_time must be HH:MM, got '${time}'`, 'occurred_time');
   }
   if (!Array.isArray(input.entries) || input.entries.length === 0) {
@@ -293,7 +301,7 @@ export function saveMilkingSession(
     seen.add(e.animal_id);
   }
 
-  const sessionMilker = blank(input.observed_by);
+  const sessionMilker = given(input.observed_by);
   const recordedAt = new Date().toISOString();
 
   const run = db.transaction((): SaveMilkingSessionResult => {
@@ -325,10 +333,10 @@ export function saveMilkingSession(
 
       const existing = db
         .prepare(
-          `SELECT id FROM registry_milkings
+          `SELECT * FROM registry_milkings
             WHERE animal_id = ? AND occurred_on = ? AND session = ?`,
         )
-        .get(e.animal_id, input.occurred_on, input.session) as { id: string } | undefined;
+        .get(e.animal_id, input.occurred_on, input.session) as RegistryMilkingRow | undefined;
 
       const row: RegistryMilkingRow = {
         id: existing?.id ?? newMilkingId(),
@@ -338,14 +346,19 @@ export function saveMilkingSession(
         status: e.status,
         yield_litres: e.yield_litres,
         reason: e.reason,
-        occurred_time: time,
+        occurred_time: keep(time, existing?.occurred_time),
         // The row's own milker wins; the session default fills the rest.
-        observed_by: e.observed_by ?? sessionMilker,
+        observed_by: e.observed_by ?? keep(sessionMilker, existing?.observed_by),
         recorded_by: input.provenance.recorded_by,
         recorded_at: recordedAt,
         source_form: input.provenance.source_form,
-        note: e.note,
+        note: keep(e.note, existing?.note),
       };
+
+      if (existing && sameFacts(row, existing)) {
+        rows.push(existing);
+        continue;
+      }
 
       db.prepare(
         `INSERT INTO registry_milkings

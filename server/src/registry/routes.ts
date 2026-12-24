@@ -108,6 +108,7 @@ import { recordBreedingEvent } from './breeding';
 import { breedingBoard } from './breeding-board';
 import { breedingFigures } from './breeding-figures';
 import { correctCalving, recordCalving } from './calving';
+import { correctAnimal } from './correct-animal';
 import {
   deleteMilkings,
   milkingReport,
@@ -216,6 +217,32 @@ function requirePrecision(b: Body, key = 'date_precision'): string {
     );
   }
   return v;
+}
+
+/**
+ * Refuse a date that has not come yet, on something recorded as having happened.
+ *
+ * Here and not in the domain functions, which never read a clock. Compared with
+ * the real farm day, not the body's `as_of`, or a client could lift the rule by
+ * sending one. A coarse date is stored as the first day of its month or year, so
+ * the plain comparison is right for those too. Prices, agreements and end dates
+ * do not come through here: those are often settled ahead.
+ */
+function notInFuture(on: unknown, field: string): void {
+  const today = farmToday();
+  if (typeof on !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(on) || on <= today) return;
+  throw new RegistryError(
+    'date_in_future',
+    `${on} has not happened yet; today is ${today}. Check the date.`,
+    field,
+  );
+}
+
+/** A required date on which something happened. `field` is the domain column, where it differs. */
+function requireHappened(b: Body, key: string, field = key): string {
+  const on = requireStr(b, key);
+  notInFuture(on, field);
+  return on;
 }
 
 function asOfFrom(b: Body): string {
@@ -418,8 +445,14 @@ export function registryRouter(db: Db): express.Router {
       res.json(entity==='crops' ? {...record, expenses:feedList(db,'expenses').filter(e=>e.crop_id===record.id), supply_days:cropDays(db,record.id)} : record);
     }));
     router.get('/feed/'+entity+'/:id/revisions', handle((req,res) => res.json(db.prepare('SELECT * FROM registry_feed_revisions WHERE entity=? AND entity_id=? ORDER BY revision').all(entity,req.params.id))));
-    router.post('/feed/'+entity, feedWrite(req => feedSave(db,entity,object(req.body))));
-    router.post('/feed/'+entity+'/:id', feedWrite(req => feedSave(db,entity,object(req.body),req.params.id)));
+    const save = (req: Request, id?: string) => {
+      const b = object(req.body);
+      // Only days, purchases and expenses have an `on`; a crop's dates may be plans.
+      notInFuture(b.on, 'on');
+      return feedSave(db, entity, b, id);
+    };
+    router.post('/feed/'+entity, feedWrite(req => save(req)));
+    router.post('/feed/'+entity+'/:id', feedWrite(req => save(req, req.params.id)));
     router.post('/feed/'+entity+'/:id/delete', feedWrite(req => feedRemove(db,entity,req.params.id,object(req.body))));
   }
 
@@ -620,11 +653,12 @@ export function registryRouter(db: Db): express.Router {
     '/animals',
     write(replays, (req, res) => {
       const b = body(req);
+      notInFuture(b.birth_on, 'birth_on');
       const result = addAcquiredAnimal(db, {
         sex: requireStr(b, 'sex') as RegistrySex,
         name: str(b, 'name'),
         species: str(b, 'species'),
-        acquired_on: requireStr(b, 'acquired_on'),
+        acquired_on: requireHappened(b, 'acquired_on', 'occurred_on'),
         date_precision: requirePrecision(b) as never,
         birth_on: str(b, 'birth_on'),
         birth_precision: str(b, 'birth_precision') as never,
@@ -652,7 +686,7 @@ export function registryRouter(db: Db): express.Router {
         sex: requireStr(b, 'sex') as RegistrySex,
         name: str(b, 'name'),
         species: str(b, 'species'),
-        birth_on: requireStr(b, 'birth_on'),
+        birth_on: requireHappened(b, 'birth_on'),
         birth_precision: requirePrecision(b, 'birth_precision') as never,
         sire_ref: str(b, 'sire_ref'),
         post_no: str(b, 'post_no'),
@@ -664,6 +698,40 @@ export function registryRouter(db: Db): express.Router {
     }),
   );
 
+  /**
+   * Correct an animal's own details. A key the body leaves out is not touched;
+   * an explicit null clears it, which is why presence is tested and not `str()`'s
+   * null.
+   */
+  router.post(
+    '/animals/:id/correction',
+    write(replays, (req, res) => {
+      const b = body(req);
+      notInFuture(b.birth_on, 'birth_on');
+      const id = req.params.id;
+      const given = (key: string) => (b[key] === undefined ? undefined : str(b, key));
+      const birthOn = given('birth_on');
+      const result = correctAnimal(db, {
+        animal_id: id,
+        name: given('name'),
+        tag_no: given('tag_no'),
+        post_no: given('post_no'),
+        sex: b.sex === undefined ? undefined : (requireStr(b, 'sex') as RegistrySex),
+        origin_on: b.origin_on === undefined ? undefined : requireHappened(b, 'origin_on'),
+        origin_precision:
+          b.origin_on === undefined ? undefined : (requirePrecision(b, 'origin_precision') as never),
+        birth:
+          birthOn === undefined || birthOn === null
+            ? birthOn
+            : { on: birthOn, precision: requirePrecision(b, 'birth_precision') as never },
+        reason: str(b, 'reason'),
+        provenance: provenance(b),
+        asOf: asOfFrom(b),
+      });
+      res.status(201).json({ ...result, animal: animalDetail(db, id) });
+    }),
+  );
+
   router.post(
     '/events',
     write(replays, (req, res) => {
@@ -672,7 +740,7 @@ export function registryRouter(db: Db): express.Router {
       const result = appendLifeEvent(db, {
         animal_id: animalId,
         type: requireStr(b, 'type') as never,
-        occurred_on: requireStr(b, 'occurred_on'),
+        occurred_on: requireHappened(b, 'occurred_on'),
         occurred_time: str(b, 'occurred_time'),
         date_precision: requirePrecision(b) as never,
         reason: str(b, 'reason'),
@@ -738,7 +806,7 @@ export function registryRouter(db: Db): express.Router {
       const result = recordBreedingEvent(db, {
         animal_id: animalId,
         type,
-        occurred_on: requireStr(b, 'occurred_on'),
+        occurred_on: requireHappened(b, 'occurred_on'),
         occurred_time: str(b, 'occurred_time'),
         date_precision: requirePrecision(b) as never,
         payload: b.payload,
@@ -765,7 +833,7 @@ export function registryRouter(db: Db): express.Router {
       const existing = str(b, 'calf_id');
       const result = recordCalving(db, {
         dam_id: damId,
-        occurred_on: requireStr(b, 'occurred_on'),
+        occurred_on: requireHappened(b, 'occurred_on'),
         occurred_time: str(b, 'occurred_time'),
         date_precision: requirePrecision(b) as never,
         calf: {
@@ -798,7 +866,7 @@ export function registryRouter(db: Db): express.Router {
       const b = body(req);
       const result = correctCalving(db, {
         calving_event_id: req.params.eventId,
-        occurred_on: requireStr(b, 'occurred_on'),
+        occurred_on: requireHappened(b, 'occurred_on'),
         occurred_time: str(b, 'occurred_time'),
         date_precision: requirePrecision(b) as never,
         assistance: b.assistance === undefined ? undefined : (str(b, 'assistance') as never),
@@ -836,10 +904,11 @@ export function registryRouter(db: Db): express.Router {
         throw new RegistryError('invalid_payload', 'entries must be an array', 'entries');
       }
       const result = saveMilkingSession(db, {
-        occurred_on: requireStr(b, 'occurred_on'),
+        occurred_on: requireHappened(b, 'occurred_on'),
         session: requireStr(b, 'session') as never,
-        occurred_time: str(b, 'occurred_time'),
-        observed_by: str(b, 'observed_by'),
+        // Absent and null differ here: absent keeps what a saved row already says.
+        occurred_time: b.occurred_time === undefined ? undefined : str(b, 'occurred_time'),
+        observed_by: b.observed_by === undefined ? undefined : str(b, 'observed_by'),
         entries: raw as never[],
         provenance: provenance(b),
       });
@@ -1029,11 +1098,13 @@ export function registryRouter(db: Db): express.Router {
       }
       res.status(201).json(
         saveDispatchSession(db, {
-          occurred_on: requireStr(b, 'occurred_on'),
+          occurred_on: requireHappened(b, 'occurred_on'),
           session: sessionOf(b.session),
-          occurred_time: str(b, 'occurred_time'),
-          observed_by: str(b, 'observed_by'),
+          // Absent and null differ here: absent keeps what a saved row already says.
+          occurred_time: b.occurred_time === undefined ? undefined : str(b, 'occurred_time'),
+          observed_by: b.observed_by === undefined ? undefined : str(b, 'observed_by'),
           entries: raw as never[],
+          removed: b.removed as string[] | undefined,
           provenance: provenance(b),
         }),
       );
@@ -1087,7 +1158,7 @@ export function registryRouter(db: Db): express.Router {
       res.status(201).json(
         recordPayment(db, {
           destination_id: requireStr(b, 'destination_id'),
-          occurred_on: requireStr(b, 'occurred_on'),
+          occurred_on: requireHappened(b, 'occurred_on'),
           amount_minor: requireNum(b, 'amount_minor'),
           method: requireStr(b, 'method') as PaymentMethod,
           reference: str(b, 'reference'),
@@ -1309,12 +1380,17 @@ export function registryRouter(db: Db): express.Router {
     '/payroll/run',
     write(replays, (req, res) => {
       const b = body(req);
+      const fromOn = requireStr(b, 'from_on');
+      const entries = Array.isArray(b.entries) ? (b.entries as WagePeriodEntryInput[]) : [];
+      // The first day only: a month's wages are often saved before it is over.
+      for (const e of entries) notInFuture(e?.from_on ?? fromOn, 'entries');
       res.status(201).json(
         saveRun(db, {
-          from_on: requireStr(b, 'from_on'),
+          from_on: fromOn,
           to_on: requireStr(b, 'to_on'),
-          entries: Array.isArray(b.entries) ? (b.entries as WagePeriodEntryInput[]) : [],
+          entries,
           provenance: provenance(b),
+          allow_period_change: b.allow_period_change === true,
         }),
       );
     }),
@@ -1348,7 +1424,7 @@ export function registryRouter(db: Db): express.Router {
       res.status(201).json(
         recordWagePayment(db, {
           person_id: requireStr(b, 'person_id'),
-          occurred_on: requireStr(b, 'occurred_on'),
+          occurred_on: requireHappened(b, 'occurred_on'),
           amount_minor: requireNum(b, 'amount_minor'),
           method: requireStr(b, 'method') as PaymentMethod,
           reference: str(b, 'reference'),

@@ -268,6 +268,35 @@ test('re-saving CORRECTS in place rather than adding a row', () => {
   assert.equal(rows[0].id, first.rows[0].id, 'and it keeps its id');
 });
 
+test('correcting one animal leaves the others exactly as saved, and keeps who milked', () => {
+  const db = freshDb();
+  const a = damInMilk(db, '2024-01-01');
+  const b = damInMilk(db, '2024-01-01');
+  const save = (litres: number, over: object = {}) =>
+    saveMilkingSession(db, {
+      occurred_on: '2024-06-01', session: 'morning', provenance: P,
+      entries: [
+        { animal_id: a, status: 'measured', yield_litres: litres },
+        { animal_id: b, status: 'not_milked', reason: 'dry quarter' },
+      ],
+      ...over,
+    });
+  save(60, { observed_by: 'Bilal', occurred_time: '05:10', provenance: { source_form: 'recall', recorded_by: 'first' } });
+  const untouched = milkingsForAnimal(db, b);
+
+  const second = save(6);
+  assert.deepEqual(milkingsForAnimal(db, b), untouched);
+  assert.equal(second.updated, 1);
+  const [fixed] = milkingsForAnimal(db, a);
+  assert.equal(fixed.yield_litres, 6);
+  assert.equal(fixed.observed_by, 'Bilal');
+  assert.equal(fixed.occurred_time, '05:10');
+  assert.equal(fixed.source_form, 'direct_entry');
+
+  save(6, { observed_by: null });
+  assert.equal(milkingsForAnimal(db, b)[0].observed_by, null, 'an explicit null clears it');
+});
+
 test('one animal twice in one session is refused', () => {
   const db = freshDb();
   const dam = damInMilk(db, '2024-01-01');

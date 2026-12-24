@@ -107,11 +107,17 @@ export type RegistryErrorCode =
   // A wage period overlapping another on the same engagement. The ONE hard rule
   // in a deliberately loose model -- overlap here is double payment.
   | 'overlapping_wage_period'
+  // The same run saved to a different last day would move a saved wage's dates
+  // while its amount stays: one month's pay covering two. allow_period_change.
+  | 'wage_period_dates_change'
   | 'untouched_permanent_engagement'
   // --- payload / dates ---
   | 'feed_conflict'
   | 'invalid_payload'
   | 'invalid_precision'
+  // Dated after today, on something recorded as having happened. No allow_*: it
+  // has not happened, so there is nothing for an operator to know better about.
+  | 'date_in_future'
   | 'precision_not_defaulted'
   // --- transport ---
   //

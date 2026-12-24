@@ -9,7 +9,7 @@ import { provideRouter } from '@angular/router';
 import { MilkingRosterScreen } from './milking-roster/milking-roster';
 import { DispatchSheetScreen } from './dispatch-sheet/dispatch-sheet';
 import { DestinationsList } from './destinations-list/destinations-list';
-import { sessionName, stepSession } from './milk-session-nav/milk-session-nav';
+import { MilkSessionNav, sessionName, stepSession } from './milk-session-nav/milk-session-nav';
 import { RegistryApi } from './api';
 import { Session } from './session';
 import type { DispatchSheet, MilkingRoster, RosterRow } from './types';
@@ -51,6 +51,36 @@ async function mount<T>(component: Type<T>, api: object) {
   }
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
+
+describe('picking a day on the session bar', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('stays put and says so for a day that has not come, and moves for one that has', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(MilkSessionNav);
+    fixture.componentRef.setInput('on', '2026-09-04');
+    fixture.componentRef.setInput('session', 'morning');
+    const moved: string[] = [];
+    fixture.componentInstance.changed.subscribe((s) => moved.push(s.on));
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('[data-role="on"]')!;
+    const pick = async (on: string) => {
+      input.value = on;
+      input.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+    };
+
+    await pick('2999-01-01');
+    expect(moved).toEqual([]);
+    expect(input.value).toBe('2026-09-04');
+    expect(el.querySelector('[data-role="not-yet"]')!.textContent).toContain('has not come yet');
+
+    await pick('2026-09-02');
+    expect(moved).toEqual(['2026-09-02']);
+    expect(el.querySelector('[data-role="not-yet"]')).toBeNull();
+  });
+});
 
 describe('session stepping', () => {
   afterEach(() => TestBed.resetTestingModule());

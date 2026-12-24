@@ -57,6 +57,8 @@ import { amountMinor, formatMinor, formatRate } from "../money";
 import { farmToday, likelySession } from "../today";
 import { urlParams } from "../url-state";
 import type { DispatchSheet, MilkingSession, SheetRow } from "../types";
+import { SEVERAL_NAMES, observerOn, observerToSend } from '../session-observer';
+import type { SessionObserver } from '../session-observer';
 import { Card } from "../../ui/surface";
 import { ErrorPanel } from "../../ui/surface";
 import { HelpText } from "../../ui/text";
@@ -157,6 +159,15 @@ export class DispatchSheetScreen {
     return raw === 'morning' || raw === 'evening' ? raw : likelySession();
   });
   protected readonly handedBy = signal('');
+  /** What the saved rows say, for a session opened again. */
+  protected readonly savedBy = signal<SessionObserver>({ name: '', several: false });
+  /** The last name typed here. It carries on to the next unsaved session. */
+  private typedBy = '';
+  protected setHandedBy(name: string): void {
+    this.typedBy = name;
+    this.handedBy.set(name);
+  }
+  protected readonly severalNames = SEVERAL_NAMES;
 
   protected readonly sheet = signal<DispatchSheet | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -207,10 +218,15 @@ export class DispatchSheetScreen {
             }
           : { ...EMPTY };
       }
+      const saved = [...s.standing, ...s.occasional].flatMap((r) => r.existing ?? []);
+      const observer = saved.length ? observerOn(saved) : { name: this.typedBy, several: false };
+      // Typed while the sheet was loading: that is an edit, and it stays.
+      if (this.handedBy() === observerAtLoad) this.handedBy.set(observer.name);
+      this.savedBy.set(saved.length ? observer : { name: '', several: false });
       this.drafts.set(drafts);
       this.sheet.set(s);
       this.loadError.set(null);
-      this.writer.accept({ drafts: this.drafts(), handedBy: observerAtLoad });
+      this.writer.accept({ drafts: this.drafts(), handedBy: observer.name });
     } catch (e) {
       if (generation !== this.loadGeneration) return;
       this.loadError.set(e instanceof Error ? e.message : String(e));
@@ -357,8 +373,17 @@ export class DispatchSheetScreen {
    */
   protected rateText(row: SheetRow): string {
     if (!row.billable) return 'not billed';
-    if (row.price === null) return 'no price agreed';
-    return formatRate(row.price.price_minor, row.price.price_unit_litres);
+    const price = this.priceOf(row);
+    if (price === null) return 'no price agreed';
+    return formatRate(price.price_minor, price.price_unit_litres);
+  }
+
+  /** The rate a saved row was sold at, which a later price never moves; else the one in force. */
+  private priceOf(row: SheetRow): { price_minor: number; price_unit_litres: number } | null {
+    const e = row.existing;
+    return e && e.price_minor !== null && e.price_unit_litres !== null
+      ? { price_minor: e.price_minor, price_unit_litres: e.price_unit_litres }
+      : row.price;
   }
 
   /**
@@ -377,16 +402,17 @@ export class DispatchSheetScreen {
    */
   protected rateState(row: SheetRow): CertaintyState | null {
     if (!row.billable) return 'absent';
-    if (row.price === null) return 'no-record';
+    if (this.priceOf(row) === null) return 'no-record';
     return null;
   }
 
   private rowAmountMinor(row: SheetRow): number {
     const d = this.draft(row.destination_id);
-    if (d.status !== 'taken' || !row.billable || row.price === null) return 0;
+    const price = this.priceOf(row);
+    if (d.status !== 'taken' || !row.billable || price === null) return 0;
     const litres = Number(d.litres);
     if (!Number.isFinite(litres)) return 0;
-    return amountMinor(litres, row.price.price_minor, row.price.price_unit_litres);
+    return amountMinor(litres, price.price_minor, price.price_unit_litres);
   }
 
   /**
@@ -416,7 +442,7 @@ export class DispatchSheetScreen {
     const d = this.draft(row.destination_id);
     if (d.status !== 'taken') return NO_RECORD;
     if (!row.billable) return 'not billed';
-    if (row.price === null) return 'no price';
+    if (this.priceOf(row) === null) return 'no price';
     return formatMinor(this.rowAmountMinor(row));
   }
 
@@ -424,7 +450,7 @@ export class DispatchSheetScreen {
     const d = this.draft(row.destination_id);
     if (d.status !== 'taken') return 'no-record';
     if (!row.billable) return 'absent';
-    if (row.price === null) return 'no-record';
+    if (this.priceOf(row) === null) return 'no-record';
     return 'known';
   }
 
@@ -576,14 +602,21 @@ export class DispatchSheetScreen {
             },
       );
 
+    // The one exception: an extra already SAVED on this session and then marked
+    // as not having come. Leaving it out would leave it on the bill.
+    const removed = allRows
+      .filter((r) => r.existing && (d[r.destination_id] ?? EMPTY).status === null)
+      .map((r) => r.destination_id);
+
     const result = await this.state.runRequest(
       () =>
         [
           {
             occurred_on: s.occurred_on,
             session: s.session,
-            observed_by: this.handedBy().trim().length > 0 ? this.handedBy().trim() : null,
+            ...observerToSend(this.handedBy(), this.savedBy().name),
             entries,
+            ...(removed.length ? { removed } : {}),
             ...this.session_.provenance(),
           },
         ] as const,
@@ -595,7 +628,8 @@ export class DispatchSheetScreen {
         `Saved ${sessionName({ on: s.occurred_on, session: s.session })} — ${result.written} ` +
           `${result.written === 1 ? 'buyer' : 'buyers'}, ${result.litres} L out, ` +
           `${formatMinor(result.amount_minor)} billed` +
-          (result.updated > 0 ? ` (${result.updated} corrected)` : ''),
+          (result.updated > 0 ? ` (${result.updated} corrected)` : '') +
+          (removed.length > 0 ? ` (${removed.length} removed)` : ''),
       );
       void this.identifiers.refresh();
       this.writer.accept();

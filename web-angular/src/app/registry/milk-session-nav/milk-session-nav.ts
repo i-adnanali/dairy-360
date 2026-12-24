@@ -12,7 +12,8 @@
 // after that yet.
 
 import { Segmented } from '../../ui/selection';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { HelpText } from '../../ui/text';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { farmToday } from '../today';
 import { feedDay, feedRelativeDay, feedWeekday } from '../feed-format';
 import type { MilkingSession } from '../types';
@@ -47,7 +48,7 @@ function shiftDay(on: string, days: number): string {
 @Component({
   selector: 'app-milk-session-nav',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Segmented],
+  imports: [HelpText, Segmented],
   templateUrl: './milk-session-nav.html',
   styleUrl: './milk-session-nav.css',
 })
@@ -74,10 +75,17 @@ export class MilkSessionNav {
   );
 
   protected step(by: -1 | 1): void {
+    this.notYet.set(null);
     this.changed.emit(stepSession({ on: this.on(), session: this.session() }, by));
   }
-  protected pickDay(v: string): void {
-    if (v.length > 0 && v !== this.on()) this.changed.emit({ on: v, session: this.session() });
+  /** The day just picked, when it has not come yet. Nothing can be recorded on it. */
+  protected readonly notYet = signal<string | null>(null);
+
+  protected pickDay(input: HTMLInputElement): void {
+    const v = input.value;
+    this.notYet.set(v > farmToday() ? feedDay(v) : null);
+    if (this.notYet()) input.value = this.on();
+    else if (v.length > 0 && v !== this.on()) this.changed.emit({ on: v, session: this.session() });
   }
   protected pick(s: MilkingSession): void {
     if (s !== this.session()) this.changed.emit({ on: this.on(), session: s });

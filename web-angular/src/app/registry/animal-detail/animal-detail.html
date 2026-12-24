@@ -135,6 +135,9 @@
           @case ('add-event') {
             <app-event-form [animalId]="d.animal.id" [saved]="onSaved" />
           }
+          @case ('details') {
+            <app-details-form [detail]="d" [saved]="onSaved" />
+          }
           @case ('correct') {
             <app-correction-form [events]="d.events" [done]="onCorrected" />
             <div class="mt-5">

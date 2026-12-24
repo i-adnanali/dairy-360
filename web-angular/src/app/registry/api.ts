@@ -379,6 +379,15 @@ export class RegistryApi {
     )));
   }
 
+  /** Name, tag, post, sex, arrival or birth. A key left out is not touched; null clears it. */
+  correctAnimal(id: string, body: Record<string, unknown>, idempotencyKey: string): Promise<{
+    note_event_id: string; animal: AnimalDetail;
+  }> {
+    return unwrap(firstValueFrom(this.http.post<{ note_event_id: string; animal: AnimalDetail }>(
+      `${BASE}/animals/${id}/correction`, body, RegistryApi.keyed(idempotencyKey),
+    )));
+  }
+
   correctCalving(eventId: string, body: Record<string, unknown>, idempotencyKey: string): Promise<{
     dam_id: string; calf_id: string; calving_event_id: string; birth_event_id: string;
     departure_event_id: string | null;
@@ -465,12 +474,12 @@ export class RegistryApi {
 
   saveDispatchSession(body: Record<string, unknown>, idempotencyKey: string): Promise<{
     occurred_on: string; session: MilkingSessionValue;
-    written: number; taken: number; none: number; updated: number;
+    written: number; taken: number; none: number; updated: number; removed: number;
     litres: number; amount_minor: number;
   }> {
     return unwrap(firstValueFrom(this.http.post<{
     occurred_on: string; session: MilkingSessionValue;
-    written: number; taken: number; none: number; updated: number;
+    written: number; taken: number; none: number; updated: number; removed: number;
     litres: number; amount_minor: number;
   }>(
       `${BASE}/dispatch/session`, body, RegistryApi.keyed(idempotencyKey),

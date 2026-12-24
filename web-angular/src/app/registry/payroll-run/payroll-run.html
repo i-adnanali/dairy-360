@@ -27,13 +27,13 @@
           </label>
           <div class="space-y-1">
             <app-identifier-input
-              help="Who handed over the wages, if you know. Pick the name from the list, so it is spelled the same on every record."
+              [help]="savedBy().several ? severalNames : 'Who handed over the wages, if you know. Pick the name from the list, so it is spelled the same on every record.'"
               [suggestions]="identifiers.values().observed_by"
               field="observed_by"
               label="Paid out by"
               name="observed_by"
               [value]="observedBy()"
-              (changed)="observedBy.set($event)"
+              (changed)="setObservedBy($event)"
             />
           </div>
         </div>
@@ -286,11 +286,23 @@
             </span>
           </div>
 
-          @if (state.formError([]); as msg) {
+          @if (state.formError(['entries']); as msg) {
             <p appErrorPanel data-role="save-error">{{ msg }}</p>
           }
           @if (state.fieldError('entries'); as msg) {
             <p appErrorPanel data-role="entries-error">{{ msg }}</p>
+          }
+          @if (state.hasCode('wage_period_dates_change')) {
+            <button
+              appButton
+              variant="secondary"
+              type="button"
+              data-role="change-dates"
+              [busy]="state.submitting()"
+              (click)="save(true)"
+            >
+              Change the saved dates
+            </button>
           }
 
           @if (!allAnswered() || !dailyAnswered()) {

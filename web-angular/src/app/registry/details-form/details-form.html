@@ -1,0 +1,90 @@
+    <form data-page-layout="entry" [appWriteLock]="state" class="space-y-4" (submit)="onSubmit($event)">
+      <div appCard>
+        <div appSectionLabel legend>Sex</div>
+        <app-chip-group
+          name="sex"
+          label="Sex"
+          [options]="sexChips"
+          [value]="sex()"
+          (changed)="sex.set($any($event))"
+        />
+        @if (state.fieldError('sex'); as e) {
+          <p appErrorText class="mt-2" data-role="error-sex">{{ e }}</p>
+        }
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+          <label class="block">
+            <span appFieldLabel>Name</span>
+            <input data-role="name" [value]="name()" (input)="name.set($any($event.target).value)" appInput class="w-full" />
+          </label>
+          <label class="block">
+            <span appFieldLabel>Post no.</span>
+            <input data-role="post_no" [value]="postNo()" (input)="postNo.set($any($event.target).value)" appInput class="w-full" />
+          </label>
+          <label class="block">
+            <span appFieldLabel>Ear tag</span>
+            <input data-role="tag_no" [value]="tagNo()" (input)="tagNo.set($any($event.target).value)" appInput class="w-full" />
+          </label>
+        </div>
+      </div>
+
+      @if (mother(); as m) {
+        <p appHelp data-role="birth-from-calving">
+          Born at a calving of {{ m }}, so its birth date is that calving’s date.
+          <a appTextLink [routerLink]="['/animals', m]" [queryParams]="{ tab: 'correct' }">Correct it on {{ m }}</a>
+        </p>
+      } @else {
+        <app-precision-date
+          data-role="origin"
+          [label]="bornHere() ? 'When was it born?' : 'When did it arrive on the farm?'"
+          [explain]="false"
+          [allowTime]="false"
+          [initialValue]="originWas()"
+          [resetKey]="resetKey()"
+          [error]="state.fieldError('origin_on') ?? state.fieldError('origin_precision')"
+          (changed)="originDate.set($event)"
+        />
+      }
+      @if (!bornHere()) {
+        <app-precision-date
+          data-role="birth"
+          label="Birth date (optional)"
+          [explain]="false"
+          [allowTime]="false"
+          [initialValue]="birthWas()"
+          [resetKey]="resetKey()"
+          [error]="state.fieldError('birth_on') ?? state.fieldError('birth_precision')"
+          (changed)="birthDate.set($event)"
+        />
+      }
+
+      <label class="block">
+        <span appFieldLabel>Why the change? (optional note)</span>
+        <input data-role="reason" [value]="reason()" (input)="reason.set($any($event.target).value)" appInput class="w-full max-w-md" />
+      </label>
+      <p appHelp size="xs">The old values stay on the Timeline, in a note.</p>
+
+      @if (state.formError(fields); as e) {
+        <p appErrorPanel data-role="error-form">{{ e }}</p>
+      }
+
+      <div class="flex items-center gap-3">
+        @if (session.ready()) {
+          <button
+            type="submit"
+            data-role="submit"
+            [appButtonDisabled]="!canSubmit()"
+            appButton
+            reason="details-submit-reason"
+            [busy]="state.submitting()"
+          >
+            Save correction
+          </button>
+        } @else {
+          <app-session-required what="a correction" />
+        }
+        @if (blockedReason(); as r) {
+          <span appHelp data-role="blocked" id="details-submit-reason">{{ r }}</span>
+        }
+      </div>
+    </form>

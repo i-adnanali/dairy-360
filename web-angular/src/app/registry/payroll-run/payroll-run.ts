@@ -8,6 +8,8 @@ import { RowDivider } from "../../ui/surface";
 import { untracked } from '@angular/core';
 import { writerDraft, replacesContext } from "../writer-draft";
 import { WriteLock } from "../write-lock";
+import { SEVERAL_NAMES, observerOn, observerToSend } from "../session-observer";
+import type { SessionObserver } from "../session-observer";
 import { SummaryBar } from "../../ui/surface";
 // `/payroll` -- the monthly run (docs/records/REGISTRY_PAYROLL.md §12.1).
 //
@@ -168,6 +170,14 @@ export class PayrollRunScreen {
   protected readonly from = computed(() => this.url.value().from);
   protected readonly to = computed(() => this.url.value().to);
   protected readonly observedBy = signal('');
+  /** What the saved wages say, for a run opened again. */
+  protected readonly savedBy = signal<SessionObserver>({ name: '', several: false });
+  /** The last name typed here. It carries on to the next unsaved run. */
+  private typedBy = '';
+  protected setObservedBy(name: string): void {
+    this.typedBy = name;
+    this.observedBy.set(name);
+  }
 
   protected readonly run = signal<PayrollRun | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -185,6 +195,7 @@ export class PayrollRunScreen {
   protected readonly drafts = signal<DihariDraft[]>([]);
 
   protected readonly formatMinor = formatMinor;
+  protected readonly severalNames = SEVERAL_NAMES;
 
   constructor() {
     void this.identifiers.refresh();
@@ -216,6 +227,8 @@ export class PayrollRunScreen {
     const observerAtLoad = this.observedBy();
     this.run.set(null);
     this.tablePage.set(1);
+    // A refusal is about the dates it was refused for.
+    if (!this.state.locked()) this.state.error.set(null);
     try {
       const r = await this.api.payrollRun(from, to);
       if (generation !== this.loadGeneration) return;
@@ -229,13 +242,18 @@ export class PayrollRunScreen {
         const minor = row.existing?.amount_minor ?? row.suggested_minor;
         next[row.engagement.id] = minor === null || minor === undefined ? '' : minorToRupees(minor);
       }
+      const saved = r.permanent.flatMap((row) => row.existing ?? []);
+      const opened = saved.length ? observerOn(saved) : { name: this.typedBy, several: false };
+      // Typed while the run was loading: that is an edit, and it stays.
+      if (this.observedBy() === observerAtLoad) this.observedBy.set(opened.name);
+      this.savedBy.set(saved.length ? opened : { name: '', several: false });
       this.amounts.set(next);
       this.drafts.set([]);
       this.loadError.set(null);
       this.writer.accept({
         amounts: this.amounts(),
         drafts: this.drafts(),
-        observedBy: observerAtLoad,
+        observedBy: opened.name,
       });
     } catch (e) {
       if (generation !== this.loadGeneration) return;
@@ -314,7 +332,8 @@ export class PayrollRunScreen {
     if (this.state.locked()) return;
     this.drafts.update((d) => [
       ...d,
-      { engagement_id: '', on: this.to(), amount: this.suggestedDihari() },
+      // Never a day that has not been worked yet.
+      { engagement_id: '', on: this.to() < farmToday() ? this.to() : farmToday(), amount: this.suggestedDihari() },
     ]);
   }
 
@@ -372,7 +391,7 @@ export class PayrollRunScreen {
       !this.state.submitting() && this.allAnswered() && this.dailyAnswered() && this.run() !== null,
   );
 
-  protected async save(): Promise<void> {
+  protected async save(changeDates = false): Promise<void> {
     const r = this.run();
     if (!r || !this.canSave()) return;
 
@@ -386,15 +405,15 @@ export class PayrollRunScreen {
       entries.push({ engagement_id: d.engagement_id, from_on: d.on, amount_minor: minor });
     }
 
-    const observed = this.observedBy().trim();
+    const paidBy = observerToSend(this.observedBy(), this.savedBy().name);
     const result = await this.state.runRequest(
       () =>
         [
           {
             from_on: this.from(),
             to_on: this.to(),
-            entries:
-              observed.length > 0 ? entries.map((e) => ({ ...e, observed_by: observed })) : entries,
+            entries: entries.map((e) => ({ ...e, ...paidBy })),
+            ...(changeDates ? { allow_period_change: true } : {}),
             ...this.session.provenance(),
           },
         ] as const,

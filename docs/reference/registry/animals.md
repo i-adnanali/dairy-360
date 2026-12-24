@@ -6,7 +6,7 @@ Current reference for animal identity, effective lifecycle events and derived he
 
 `registry_animals` holds identity; `registry_animal_events` holds source history. Status, parentage and lactations are projections rebuilt from effective events. Superseded events remain available for provenance. Serial allocation is durable and independent of editable tag/name text.
 
-Animal events are append-only. Per-connection SQLite configuration and triggers participate in that guarantee; opening a new connection must preserve the required settings. Corrections append superseding facts rather than rewriting original history. Identity corrections follow their separate domain path.
+Animal events are append-only. Per-connection SQLite configuration and triggers participate in that guarantee; opening a new connection must preserve the required settings. Corrections append superseding facts rather than rewriting original history. Identity corrections follow their separate domain path: *Correct details* on the animal's page (`correctAnimal`) changes the name, tag, post, sex, arrival or birth date in one step. Dates are corrected by superseding events, a calf's sex is corrected on its dam's calving too, and a note event keeps the old values. A calf's birth date is still corrected through its dam's calving.
 
 Every animal has exactly one origin event. It is `acquired` for an animal that came from elsewhere (`addAcquiredAnimal`; the arrival date may be a guessed year and the seller may be blank). It is `birth` for an animal born on the farm, and that birth is written in one of two ways. Normally a dam's calving writes it. For an adult born on the farm whose mother nobody remembers, `addFarmBornAnimal` writes it with `dam_id: null` and no calving. The birth date is required, and an estimated year is acceptable. Parentage then holds a dam edge of certainty `unknown` with no parent, which keeps invariant 7 true without inventing a dam. Such an animal calves, dries off and is milked like any other. It cannot yet be linked to a calving remembered later ([OPEN-061](../../OPEN.md#open-061)), so enter the mother and her calving instead whenever she is known, even roughly.
 
@@ -29,6 +29,7 @@ Reads work without a recording session; writes retain recorder/source and target
 ## Interfaces and source
 
 - [entry.ts](../../../server/src/registry/entry.ts): identity operations (`addAcquiredAnimal`, `addFarmBornAnimal`, life events).
+- [correct-animal.ts](../../../server/src/registry/correct-animal.ts): corrections to an animal's own details.
 - [calving.ts](../../../server/src/registry/calving.ts): calving transaction and validation.
 - [project.ts](../../../server/src/registry/project.ts): effective-history projection.
 - [routes.ts](../../../server/src/registry/routes.ts): HTTP requests, validation and error mapping.

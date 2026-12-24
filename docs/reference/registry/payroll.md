@@ -12,6 +12,8 @@ Milk, flour, accommodation and other benefits remain quantities/terms, not inven
 
 Wage periods belong to engagements and store the actual recorded earned amount. Suggested amounts from terms are aids, not proof that wages were paid. Wage-period overlaps are invalid; an engagement overlap is a separate review concern. Bonuses use their supported kind and date contract.
 
+A run is matched to saved wages by its first day. Saving it with a different last day would move the dates under an amount already agreed, so it is refused (`wage_period_dates_change`) unless the request carries `allow_period_change`; the page offers that as *Change the saved dates*.
+
 Payments belong to a person, allowing one handover to settle multiple engagements. Balance is `sum(wage period amounts) − sum(payment amounts)` across that person's engagements. Positive means the farm owes the person. Cash/bank payments must be positive. Adjustments are signed with a note; deductions reduce the balance through an adjustment rather than a fictitious negative wage.
 
 Money is integer minor units. Dates are exact operational dates; animal-history precision does not apply. Saved wage amounts are authoritative rather than recomputed from today's package. [money.ts](../../../server/src/registry/money.ts) owns suggestion arithmetic and rounding.

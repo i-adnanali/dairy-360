@@ -14,7 +14,7 @@ import {
   perLitreLabel,
   rupeesToMinor,
 } from './money';
-import type { DispatchSheet, SheetRow } from './types';
+import type { Dispatch, DispatchSheet, SheetRow } from './types';
 
 // ---------------------------------------------------------------------------
 // money -- the factor of forty
@@ -281,6 +281,73 @@ describe('DispatchSheetScreen', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-role="litres-dst_ali"]')).not.toBeNull();
     expect((el.querySelector('[data-role="submit"]') as HTMLButtonElement).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  // --- reopening a saved session -------------------------------------------
+
+  const savedRow = (id: string, litres: number, over: Partial<Dispatch> = {}): Dispatch => ({
+    id: 'dsp_' + id, destination_id: id, occurred_on: '2026-02-01', session: 'morning', status: 'taken',
+    litres, price_minor: 700_000, price_unit_litres: 40, reason: null, occurred_time: null,
+    observed_by: 'Bilal', recorded_by: 'a', recorded_at: 't', source_form: 'recall', note: null, ...over,
+  });
+  function savedApi(ali: Partial<Dispatch> = {}) {
+    const api = new FakeApi();
+    api.sheet.standing[0].existing = savedRow('dst_dodhi', 40);
+    api.sheet.standing[1].existing = savedRow('dst_home', 3, { price_minor: null, price_unit_litres: null });
+    api.sheet.occasional[0].existing = savedRow('dst_ali', 4, ali);
+    return api;
+  }
+  const by = (el: HTMLElement) => el.querySelector('[data-role="observed_by"]') as HTMLInputElement;
+  async function submit(fixture: { whenStable(): Promise<unknown> }, el: HTMLElement) {
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+  }
+
+  it('shows who handed over a saved session, and sends the name back', async () => {
+    const api = savedApi();
+    const { fixture, el } = await renderSheet(api);
+    expect(by(el).value).toBe('Bilal');
+    await submit(fixture, el);
+    expect(api.saved!['observed_by']).toBe('Bilal');
+  });
+
+  it('clearing that name says so; two saved names are left alone unless one is typed', async () => {
+    const api = savedApi();
+    const { fixture, el } = await renderSheet(api);
+    by(el).value = '';
+    by(el).dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await submit(fixture, el);
+    expect(api.saved!['observed_by']).toBeNull();
+    TestBed.resetTestingModule();
+
+    const two = savedApi({ observed_by: 'Nadia' });
+    const r = await renderSheet(two);
+    expect(by(r.el).value).toBe('');
+    expect(r.el.textContent).toContain('More than one name is saved');
+    await submit(r.fixture, r.el);
+    expect(two.saved).not.toHaveProperty('observed_by');
+  });
+
+  it("removes a saved extra who didn't come, in the same save, and says it will", async () => {
+    const api = savedApi();
+    const { fixture, el } = await renderSheet(api);
+    (el.querySelector('[data-role="remove-dst_ali"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-role="will-remove-dst_ali"]')).not.toBeNull();
+    await submit(fixture, el);
+    expect(api.saved!['removed']).toEqual(['dst_ali']);
+    expect((api.saved!['entries'] as { destination_id: string }[]).map((e) => e.destination_id)).toEqual([
+      'dst_dodhi', 'dst_home',
+    ]);
+  });
+
+  it('shows the rate a saved row was sold at, not the one agreed since', async () => {
+    const api = savedApi();
+    api.sheet.standing[0].price!.price_minor = 760_000;
+    const { el } = await renderSheet(api);
+    expect(el.querySelector('[data-row="dst_dodhi"] [data-role="rate"]')!.textContent).toContain('Rs 7,000.00 / 40 L');
+    expect(el.querySelector('[data-role="amount-dst_dodhi"]')!.textContent).toContain('Rs 7,000.00');
   });
 
   it('says production is a LOWER BOUND when something was not weighed, without alarming', async () => {

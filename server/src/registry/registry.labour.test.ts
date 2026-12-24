@@ -41,6 +41,7 @@ import {
   setTerm,
   termInForce,
   termsFor,
+  type SaveRunInput,
 } from './payroll';
 import {
   recordWagePayment,
@@ -58,7 +59,7 @@ import { AS_OF, staffedHerd } from './fixtures';
 import { applyRegistrySchema } from './schema';
 import { isRegistryError } from './errors';
 import type { Db } from './schema';
-import type { EngagementRow, PersonRow } from './types';
+import type { EngagementRow, PersonRow, WagePeriodRow } from './types';
 
 const PROV = { source_form: 'direct_entry' as const, recorded_by: 'adnan' };
 const RS_25K = 2_500_000;
@@ -562,13 +563,71 @@ test('re-saving the same period UPDATES rather than duplicating', () => {
   const second = saveRun(db, {
     from_on: '2026-09-01', to_on: '2026-09-30', entries: entries(2_400_000), provenance: PROV,
   });
-  assert.equal(second.updated, 2);
+  assert.equal(second.updated, 1, 'only the figure that changed');
   const run = payrollRun(db, '2026-09-01', '2026-09-30');
   assert.equal(run.permanent.length, 2);
   assert.equal(
     run.permanent.find((r) => r.person.identifier === 'imran')?.existing?.amount_minor,
     2_400_000,
   );
+});
+
+/** A saved September: a note, who paid it, and who recorded it from what. */
+function savedSeptember() {
+  const f = farm();
+  saveRun(f.db, {
+    from_on: '2026-09-01', to_on: '2026-09-30',
+    entries: [
+      { engagement_id: f.imranJob.id, amount_minor: 2_200_000, note: 'four days leave', observed_by: 'guard' },
+      { engagement_id: f.abdulJob.id, amount_minor: 2_000_000, observed_by: 'guard' },
+    ],
+    provenance: { source_form: 'recall', recorded_by: 'first' },
+  });
+  const rows = () =>
+    f.db.prepare('SELECT * FROM registry_wage_periods ORDER BY engagement_id').all() as WagePeriodRow[];
+  const again = (to_on: string, imran: number, over: Partial<SaveRunInput> = {}) =>
+    saveRun(f.db, {
+      from_on: '2026-09-01', to_on, provenance: PROV,
+      entries: [
+        { engagement_id: f.imranJob.id, amount_minor: imran },
+        { engagement_id: f.abdulJob.id, amount_minor: 2_000_000 },
+      ],
+      ...over,
+    });
+  return { ...f, rows, again };
+}
+
+test('saving a saved month again changes nothing nobody changed', () => {
+  const { rows, again } = savedSeptember();
+  const before = rows();
+  assert.equal(again('2026-09-30', 2_200_000).updated, 0);
+  assert.deepEqual(rows(), before);
+});
+
+test('correcting one wage keeps its note and payer, and leaves the other row alone', () => {
+  const { rows, again, imranJob, abdulJob } = savedSeptember();
+  const before = rows();
+  again('2026-09-30', 2_300_000);
+  const row = (list: WagePeriodRow[], id: string) => list.find((r) => r.engagement_id === id)!;
+  assert.deepEqual(row(rows(), abdulJob.id), row(before, abdulJob.id));
+  const fixed = row(rows(), imranJob.id);
+  assert.equal(fixed.amount_minor, 2_300_000);
+  assert.equal(fixed.note, 'four days leave');
+  assert.equal(fixed.observed_by, 'guard');
+  assert.equal(fixed.recorded_by, PROV.recorded_by);
+});
+
+test('a saved wage period is not stretched to other dates without being told to', () => {
+  const { rows, again } = savedSeptember();
+  const before = rows();
+  const r = refusal(() => again('2026-10-31', 2_200_000));
+  assert.equal(r.code, 'wage_period_dates_change');
+  assert.match(r.message, /2026-09-01 to 2026-09-30/);
+  assert.match(r.message, /2026-10-31/);
+  assert.deepEqual(rows(), before);
+
+  again('2026-09-20', 2_200_000, { allow_period_change: true });
+  assert.deepEqual(rows().map((w) => w.to_on), ['2026-09-20', '2026-09-20']);
 });
 
 test('a bonus needs no agreement behind it', () => {

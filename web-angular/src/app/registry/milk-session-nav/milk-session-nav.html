@@ -19,7 +19,7 @@
         aria-label="Date"
         [value]="on()"
         [disabled]="disabled()"
-        (change)="pickDay($any($event.target).value)"
+        (change)="pickDay($any($event.target))"
       />
     </label>
     <button
@@ -54,4 +54,7 @@
       Evening
     </button>
   </div>
+  @if (notYet(); as day) {
+    <p appHelp role="status" data-role="not-yet">{{ day }} has not come yet.</p>
+  }
 </div>

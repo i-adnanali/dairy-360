@@ -9,6 +9,7 @@ import { PersonDetail } from "./person-detail/person-detail";
 import { RegistryApi, ApiError } from './api';
 import { Session } from './session';
 import { formatPeriodRate } from './money';
+import { farmToday } from './today';
 import type { PayrollRun, PayrollRunRow, WageBalanceRow, WageStatement } from './types';
 
 // ---------------------------------------------------------------------------
@@ -362,6 +363,47 @@ describe('PayrollRunScreen', () => {
     expect(el.querySelector('[data-role="already-saved"]')!.textContent).toContain('Rs 22,000.00');
   });
 
+  function savedRunApi(observed_by: string | null = 'guard') {
+    const api = new FakeApi();
+    for (const row of api.run.permanent) {
+      row.existing = {
+        id: 'wag_' + row.engagement.id, engagement_id: row.engagement.id, kind: 'wage',
+        from_on: '2026-09-01', to_on: '2026-09-30', amount_minor: 2_200_000, observed_by,
+        recorded_by: 'a', recorded_at: 't', source_form: 'direct_entry', note: null,
+      };
+    }
+    return api;
+  }
+
+  it('shows who paid out a saved run, and sends the name back', async () => {
+    const api = savedRunApi();
+    const { el } = await render(PayrollRunScreen, api);
+    expect(el.querySelector<HTMLInputElement>('[data-role="observed_by"]')!.value).toBe('guard');
+    el.querySelector<HTMLButtonElement>('[data-role="save"]')!.click();
+    await Promise.resolve();
+    const entries = api.saved!['entries'] as { observed_by?: string }[];
+    expect(entries.map((e) => e.observed_by)).toEqual(['guard', 'guard']);
+  });
+
+  it('asks before moving the dates of wages already saved, and then says so to the server', async () => {
+    const api = savedRunApi();
+    const message = 'imran already has a wage for 2026-09-01 to 2026-09-30.';
+    const accept = api.saveRun.bind(api);
+    api.saveRun = () =>
+      Promise.reject(new ApiError({ error: 'wage_period_dates_change', field: 'entries', message }, true));
+    const { fixture, el } = await render(PayrollRunScreen, api);
+    el.querySelector<HTMLButtonElement>('[data-role="save"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-role="entries-error"]')!.textContent).toContain(message);
+    expect(el.querySelector('[data-role="save-error"]')).toBeNull();
+
+    api.saveRun = accept;
+    el.querySelector<HTMLButtonElement>('[data-role="change-dates"]')!.click();
+    await fixture.whenStable();
+    expect(api.saved!['allow_period_change']).toBe(true);
+  });
+
   it('totals from what is TYPED, so the footer moves as the operator edits', async () => {
     const { fixture, el } = await render(PayrollRunScreen, new FakeApi());
     expect(el.querySelector('[data-role="total"]')!.textContent).toContain('Rs 45,000.00');
@@ -393,6 +435,14 @@ describe('PayrollRunScreen', () => {
     expect(el.querySelector('[data-role="blocked"]')!.textContent).toContain(
       'incomplete daily wage',
     );
+  });
+
+  it('offers today for a new dihari day while the month is still running', async () => {
+    // The page opens on the current month, whose last day has usually not come.
+    const { fixture, el } = await render(PayrollRunScreen, new FakeApi());
+    el.querySelector<HTMLButtonElement>('[data-role="add-day"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('[data-role="dihari-draft"] input[type="date"]')!.value).toBe(farmToday());
   });
 
   it('sends a dihari day with its OWN date, not the run range', async () => {
@@ -718,6 +768,26 @@ describe('PersonDetail', () => {
     expect(api.payment!['amount_minor']).toBe(1_000_000);
     expect(api.payment!['person_id']).toBe('per_imran');
     expect(api.payment!['method']).toBe('cash');
+  });
+
+  it('shows why a payment date was refused, beside the date', async () => {
+    const api = new FakeApi();
+    api.statement = structuredClone(STATEMENT);
+    const message = '2030-01-01 has not happened yet.';
+    api.recordWagePayment = () =>
+      Promise.reject(new ApiError({ error: 'date_in_future', field: 'occurred_on', message }, true));
+    const { fixture, el } = await render(PersonDetail, api, { id: 'per_imran' });
+    el.querySelector<HTMLButtonElement>('[data-role="show-payment"]')!.click();
+    fixture.detectChanges();
+    const amount = el.querySelector<HTMLInputElement>('input[name="amount_minor"]')!;
+    amount.value = '10000';
+    amount.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const form = el.querySelector('[data-role="payment-form"]') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(form.querySelector('input[name="occurred_on"]')!.closest('label')!.textContent).toContain(message);
   });
 
   it('renders somebody on file with no stint at all', async () => {

@@ -62,6 +62,8 @@ import { ElementRef } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RegistryApi } from "../api";
 import { FormState } from "../form-state";
+import { SEVERAL_NAMES, observerOn, observerToSend } from '../session-observer';
+import type { SessionObserver } from '../session-observer';
 import { Session } from "../session";
 import { SessionRequired } from "../session-required/session-required";
 import { WriteLog, focusAfterWrite } from "../after-write";
@@ -189,6 +191,11 @@ export class MilkingRosterScreen {
     return raw === 'morning' || raw === 'evening' ? raw : likelySession();
   });
   protected readonly milkedBy = signal('');
+  /** What the saved rows say, for a session opened again. */
+  protected readonly savedBy = signal<SessionObserver>({ name: '', several: false });
+  /** The last name typed here. It carries on to the next unsaved session. */
+  private typedBy = '';
+  protected readonly severalNames = SEVERAL_NAMES;
 
   /** §6's no-record glyph, for the template. An en dash. */
   protected readonly noRecord = NO_RECORD;
@@ -279,9 +286,14 @@ export class MilkingRosterScreen {
             }
           : { ...EMPTY };
       }
+      const saved = r.rows.flatMap((row) => row.existing ?? []);
+      const opened = saved.length ? observerOn(saved) : { name: this.typedBy, several: false };
+      // Typed while the roster was loading: that is an edit, and it stays.
+      if (this.milkedBy() === observer) this.milkedBy.set(opened.name);
+      this.savedBy.set(saved.length ? opened : { name: '', several: false });
       this.drafts.set(drafts);
       this.roster.set(r);
-      this.acceptBaseline(observer);
+      this.acceptBaseline(opened.name);
       this.loadError.set(null);
     } catch (e) {
       if (generation !== this.loadGeneration) return;
@@ -394,7 +406,9 @@ export class MilkingRosterScreen {
   }
 
   protected setMilkedBy(value: string): void {
-    if (!this.state.locked()) this.milkedBy.set(value);
+    if (this.state.locked()) return;
+    this.typedBy = value;
+    this.milkedBy.set(value);
   }
 
   protected setReason(id: string, v: string): void {
@@ -602,7 +616,7 @@ export class MilkingRosterScreen {
           {
             occurred_on: r.occurred_on,
             session: r.session,
-            observed_by: blank(this.milkedBy()),
+            ...observerToSend(this.milkedBy(), this.savedBy().name),
             entries,
             ...this.session_.provenance(),
           },
@@ -639,8 +653,4 @@ export class MilkingRosterScreen {
       }, 0);
     }
   }
-}
-
-function blank(v: string): string | null {
-  return v.trim().length === 0 ? null : v.trim();
 }

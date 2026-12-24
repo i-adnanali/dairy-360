@@ -31,7 +31,7 @@
     />
     <div class="milk-by">
       <app-identifier-input
-        help="Who did the milking, if you know."
+        [help]="savedBy().several ? severalNames : 'Who did the milking, if you know.'"
         field="observed_by"
         label="Milked by"
         [value]="milkedBy()"

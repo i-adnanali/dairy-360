@@ -18,6 +18,7 @@ import { lifeStageLabel } from "../life-stage";
 import { EventList } from "../event-list/event-list";
 import { EventForm } from "../event-form/event-form";
 import { CorrectionForm } from "../correction-form/correction-form";
+import { DetailsForm } from "../details-form/details-form";
 import type { AnimalDetail as Detail } from "../types";
 import { Certainty, Qualifier } from "../../ui/certainty";
 import { NO_RECORD } from "../precision-display";
@@ -31,7 +32,7 @@ import { BreedingForm } from "../breeding-form/breeding-form";
 import type { BreedingKind } from "../breeding-form/breeding-form";
 import type { CheckMethod, TimelineEvent } from "../types";
 
-type Tab = 'events' | 'breeding' | 'add-event' | 'correct';
+type Tab = 'events' | 'breeding' | 'add-event' | 'details' | 'correct';
 
 /** The entry form's words for each check method. */
 const METHOD_WORDS: Record<CheckMethod, string> = {
@@ -50,6 +51,7 @@ const METHOD_WORDS: Record<CheckMethod, string> = {
     Button,
     Certainty,
     CorrectionForm,
+    DetailsForm,
     ErrorPanel,
     EventForm,
     EventList,
@@ -183,6 +185,7 @@ export class AnimalDetailView {
       { id: 'events', label: 'Timeline' },
       ...(breeding ? [{ id: 'breeding' as const, label: 'Breeding' }] : []),
       { id: 'add-event', label: 'Add an event' },
+      { id: 'details', label: 'Correct details' },
       { id: 'correct', label: 'Correct a calving' },
     ];
   });
@@ -210,7 +213,7 @@ export class AnimalDetailView {
     // animal does not offer falls back to Timeline through current().
     inject(ActivatedRoute).queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
       const t = q.get('tab');
-      if (t === 'events' || t === 'breeding' || t === 'add-event' || t === 'correct') this.tab.set(t);
+      if (t === 'events' || t === 'breeding' || t === 'add-event' || t === 'details' || t === 'correct') this.tab.set(t);
     });
     // Reload whenever the route id changes, so navigating between animals does
     // not leave a stale record on screen -- which, in a view whose whole job is
