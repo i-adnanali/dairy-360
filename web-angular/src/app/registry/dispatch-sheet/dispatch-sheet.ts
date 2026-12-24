@@ -81,6 +81,12 @@ interface Draft {
   reason: string;
 }
 
+/** A litres figure that no longer says what was saved. */
+interface LitresChange {
+  from: number;
+  to: number;
+}
+
 const EMPTY: Draft = { status: null, litres: '', reason: '' };
 
 @Component({
@@ -245,14 +251,55 @@ export class DispatchSheetScreen {
     return feedDay(on);
   }
 
-  protected readonly statusText = computed(() => {
+  /**
+   * What differs from the saved session, one entry a change: a saved row
+   * answered differently, an extra added since, or another name. A regular row
+   * that was never saved is not a change; "Partly saved" already says it.
+   */
+  private readonly changes = computed(() => {
     const s = this.sheet();
-    if (!s) return '';
-    const saved = s.standing.filter((r) => r.existing).length;
-    if (saved === s.standing.length) return 'Saved';
-    return saved > 0 ? 'Partly saved' : 'Not saved yet';
+    if (!s) return [];
+    const drafts = this.drafts();
+    const found: (LitresChange | null)[] = [];
+    for (const row of [...s.standing, ...s.occasional]) {
+      const d = drafts[row.destination_id] ?? EMPTY;
+      const was = row.existing;
+      if (!was) {
+        if (!row.standing && d.status !== null) found.push(null);
+        continue;
+      }
+      const to = Number(d.litres);
+      if (was.status === 'taken' && d.status === 'taken') {
+        const from = was.litres ?? 0;
+        if (d.litres.trim() === '' || !Number.isFinite(to)) found.push(null);
+        else if (to !== from) found.push({ from, to });
+      } else if (was.status !== d.status || (was.reason ?? '') !== d.reason.trim()) found.push(null);
+    }
+    if (this.handedBy().trim() !== this.savedBy().name) found.push(null);
+    return found;
   });
-  protected readonly statusTone = computed(() => (this.statusText() === 'Saved' ? 'saved' : 'open'));
+
+  /**
+   * Read from what is on screen, not only from what is stored: "Saved" over a
+   * figure changed since is how a correction gets left behind unsaved.
+   */
+  private readonly status = computed((): { text: string; tone: 'saved' | 'correcting' | 'open' } => {
+    const s = this.sheet();
+    if (!s) return { text: '', tone: 'open' };
+    const saved = s.standing.filter((r) => r.existing).length;
+    if (saved === 0) return { text: 'Not saved yet', tone: 'open' };
+    const changes = this.changes();
+    if (changes.length === 1) {
+      const [c] = changes;
+      return { text: '1 change not saved' + (c ? `: ${c.from} → ${c.to} L` : ''), tone: 'correcting' };
+    }
+    if (changes.length > 1) return { text: `${changes.length} changes not saved`, tone: 'correcting' };
+    return saved === s.standing.length
+      ? { text: 'Saved', tone: 'saved' }
+      : { text: 'Partly saved', tone: 'open' };
+  });
+  protected readonly statusText = computed(() => this.status().text);
+  protected readonly statusTone = computed(() => this.status().tone);
 
   /**
    * Animals whose milk may not be sold this session, from the same session's

@@ -142,7 +142,7 @@ class FakeApi {
   }
 }
 
-async function renderSheet(api: FakeApi) {
+async function renderSheet(api: FakeApi, recording = true) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -151,7 +151,7 @@ async function renderSheet(api: FakeApi) {
     ],
   });
   const session = TestBed.inject(Session);
-  session.set('direct_entry', 'adnan');
+  if (recording) session.set('direct_entry', 'adnan');
 
   const fixture = TestBed.createComponent(DispatchSheetScreen);
   fixture.detectChanges();
@@ -340,6 +340,91 @@ describe('DispatchSheetScreen', () => {
     expect((api.saved!['entries'] as { destination_id: string }[]).map((e) => e.destination_id)).toEqual([
       'dst_dodhi', 'dst_home',
     ]);
+  });
+
+  it('asks to start recording when the keyboard saves before it is on, and keeps the figures', async () => {
+    const api = new FakeApi();
+    const { fixture, el } = await renderSheet(api, false);
+    for (const id of ['dst_dodhi', 'dst_home']) {
+      const input = el.querySelector(`[data-role="litres-${id}"]`) as HTMLInputElement;
+      input.value = '12';
+      input.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const session = TestBed.inject(Session);
+    expect(el.querySelector('[data-role="error-form"]')).toBeNull();
+    expect([session.setupOpen(), session.purpose()]).toEqual([true, 'this session']);
+    expect(api.saved).toBeNull();
+    expect((el.querySelector('[data-role="litres-dst_dodhi"]') as HTMLInputElement).value).toBe('12');
+    // Recording on, the same keystroke saves.
+    session.set('direct_entry', 'adnan');
+    fixture.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(api.saved).not.toBeNull();
+  });
+
+  // --- the badge in the header ---------------------------------------------
+
+  const badge = (el: HTMLElement) => el.querySelector('[data-role="status"]') as HTMLElement;
+  function typeInto(fixture: { detectChanges(): void }, input: HTMLInputElement, v: string) {
+    input.value = v;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+  const litres = (el: HTMLElement, id: string) =>
+    el.querySelector(`[data-role="litres-${id}"]`) as HTMLInputElement;
+
+  it('stops saying Saved once a saved figure is changed, and shows the old one', async () => {
+    const { fixture, el } = await renderSheet(savedApi());
+    expect(badge(el).textContent).toBe('Saved');
+    typeInto(fixture, litres(el, 'dst_dodhi'), '9');
+    expect(badge(el).textContent).toBe('1 change not saved: 40 → 9 L');
+    expect(badge(el).dataset['state']).toBe('correcting');
+    typeInto(fixture, litres(el, 'dst_home'), '2');
+    expect(badge(el).textContent).toBe('2 changes not saved');
+  });
+
+  it('says Saved again when the saved figure is typed back', async () => {
+    const { fixture, el } = await renderSheet(savedApi());
+    typeInto(fixture, litres(el, 'dst_dodhi'), '9');
+    typeInto(fixture, litres(el, 'dst_dodhi'), '40.0');
+    expect(badge(el).textContent).toBe('Saved');
+    expect(badge(el).dataset['state']).toBe('saved');
+  });
+
+  it('counts a changed name and a removed extra as changes too', async () => {
+    const { fixture, el } = await renderSheet(savedApi());
+    typeInto(fixture, by(el), 'Nadia');
+    expect(badge(el).textContent).toBe('1 change not saved');
+    (el.querySelector('[data-role="remove-dst_ali"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(badge(el).textContent).toBe('2 changes not saved');
+  });
+
+  it('counts an extra buyer added to a saved session', async () => {
+    const api = savedApi();
+    api.sheet.occasional[0].existing = null;
+    const { fixture, el } = await renderSheet(api);
+    expect(badge(el).textContent).toBe('Saved');
+    (el.querySelector('[data-role="add-dst_ali"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(badge(el).textContent).toBe('1 change not saved');
+  });
+
+  it('keeps Not saved yet and Partly saved for sheets that were never finished', async () => {
+    const fresh = await renderSheet(new FakeApi());
+    typeInto(fresh.fixture, litres(fresh.el, 'dst_dodhi'), '9');
+    expect(badge(fresh.el).textContent).toBe('Not saved yet');
+    TestBed.resetTestingModule();
+    const api = savedApi();
+    api.sheet.standing[1].existing = null;
+    const part = await renderSheet(api);
+    typeInto(part.fixture, litres(part.el, 'dst_home'), '2');
+    expect(badge(part.el).textContent).toBe('Partly saved');
   });
 
   it('shows the rate a saved row was sold at, not the one agreed since', async () => {

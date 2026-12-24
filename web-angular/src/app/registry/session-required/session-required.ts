@@ -27,8 +27,25 @@
 // bug; and a hidden-but-present submit inside a <form> is still reachable with
 // Enter, which is why this is an @if at the call site and not a wrapper that
 // projects its content.
+//
+// ---------------------------------------------------------------------------
+// IT ANSWERS FOR THE KEYBOARD TOO
+// ---------------------------------------------------------------------------
+// Taking the button away does not take Enter or Cmd/Ctrl+Enter away: both still
+// submit the form, whose handler then asked for provenance nobody had given and
+// showed the operator the thrown error. So while this stands in a form, a
+// submit of that form is caught here first and becomes the question it should
+// have been. What was typed stays typed.
 
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  inject,
+  input,
+} from '@angular/core';
 
 import { Session } from "../session";
 
@@ -49,4 +66,21 @@ export class SessionRequired {
   readonly what = input.required<string>();
 
   protected readonly session = inject(Session);
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const destroyed = inject(DestroyRef);
+    afterNextRender(() => {
+      const form = host.closest('form');
+      if (!form) return;
+      const ask = (e: Event) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.session.requestSetup(this.what());
+      };
+      // Capture: ahead of the form's own (submit), which was bound before this.
+      form.addEventListener('submit', ask, { capture: true });
+      destroyed.onDestroy(() => form.removeEventListener('submit', ask, { capture: true }));
+    });
+  }
 }
