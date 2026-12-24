@@ -36,19 +36,20 @@ A record that shows its own uncertainty and provenance. Approximate dates stay a
 
 ## Capabilities and Constraints
 
-- **Delivered (v0.15.0):**
-  - Today board
+- **Delivered (as of 24 December 2026):**
+  - Today: one ranked list, and what buyers owe
   - Herd (animals, calvings, health, breeding, life report)
-  - Milk (milking roster, dispatch, buyers, statements)
+  - Milk (milking roster, dispatch by week or by session, buyers, statements)
   - Feed
   - Labour (people, payroll)
   - Analytics
+  - Farm monitor (camera events and which were flagged)
   - Data checks
   - Command palette
   - Assistant (page and side panel)
   - Light / dark / system theme
 - **Not delivered:**
-  - A Farm Monitor review screen. Farm events are reachable only through the assistant.
+  - Flagging or re-grading a camera event on the Farm monitor page. That goes through the assistant, on approval.
   - A dedicated lactation view.
   - A departure flow outside generic events and corrections.
 - **Terminology** (binding: use the farm's own words, in English UI text):
@@ -68,21 +69,23 @@ A record that shows its own uncertainty and provenance. Approximate dates stay a
   - Calf age and double-entry thresholds.
   - Staff opening balances.
   - Leave deductibility.
+  - The farm's real session times. The app knows only morning and evening.
 
 ## Brand Commitments
 
-- Name: **Dairy 360**. The browser title still reads "Dairy Farm Agent", which is legacy.
+- Name: **Dairy 360**, also in the browser tab, after the page's name ("Payroll · Dairy 360").
 - Voice: plain and exact. State uncertainty next to the value it qualifies, and never round it away.
-- No logo or other identity assets exist yet.
+- The browser-tab icon is the only identity asset. No logo exists yet.
 
 ## Evidence on Hand
 
 - Synthetic, memory-only fixtures:
   - `npm run harness:app`: 31 animals with milk, health, feed and payroll records.
-  - `npm run harness:analytics`
-- Screenshots: docs/images/current/ (10 Nov 2026, after the section restructure).
+  - `npm run harness:analytics`: 30 milked animals over three months and the current one.
+  - `npm run harness:breeding`: eleven females, one in each breeding state.
+- Screenshots: docs/images/current/ (24 Dec 2026, after the header and Today were slimmed).
 - Earlier design reviews in docs/reviews/ (untracked). The 6 Nov 2026 UI audit was acted on by the November restructure and removed from the tree; git history has it.
-- **No real herd data is entered yet.** The persistent registry is empty. Future work must not present synthetic animals, figures, people or testimonials as real farm data.
+- **Real use has started with milk sales; no real animals are entered yet.** The persistent registry holds real records, so treat it as live. Never copy its names or figures into this public repository. Future work must not present synthetic animals, figures, people or testimonials as real farm data.
 
 ## Product Principles
 
