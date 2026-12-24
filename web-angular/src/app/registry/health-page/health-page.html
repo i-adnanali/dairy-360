@@ -599,6 +599,20 @@
                             [attr.aria-describedby]="writeState.fieldError(f.key) ? 'health-error-' + f.key : null"
                             [(ngModel)]="form[f.key]"
                           />
+                        } @else if (f.type === 'number') {
+                          <!-- type written out, not bound: only then does the form hand back a number. -->
+                          <input
+                            appInput
+                            type="number"
+                            [id]="'health-' + f.key"
+                            [name]="f.key"
+                            [attr.name]="f.key"
+                            [attr.aria-invalid]="writeState.fieldError(f.key) ? true : null"
+                            [attr.aria-describedby]="writeState.fieldError(f.key) ? 'health-error-' + f.key : null"
+                            [(ngModel)]="form[f.key]"
+                            [required]="!!f.required"
+                            step="any"
+                          />
                         } @else {
                           <input
                             appInput

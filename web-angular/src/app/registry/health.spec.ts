@@ -77,6 +77,50 @@ describe('health management', () => {
     expect(field('duplicate_reason').hidden).toBe(false);
   });
 
+  it('sends a typed dose amount as a number, and a cleared one as unknown', async () => {
+    const f = TestBed.createComponent(HealthPage), c = f.componentInstance as any;
+    await f.whenStable();
+    TestBed.inject(Session).set('direct_entry', 'operator');
+    await c.create('administrations');
+    await f.whenStable();
+    f.detectChanges();
+    const amount = f.nativeElement.querySelector('#health-amount') as HTMLInputElement;
+    expect(amount.type).toBe('number');
+    const enter = (v: string) => {
+      amount.value = v;
+      amount.dispatchEvent(new Event('input'));
+    };
+    enter('2.5');
+    expect(c.form.amount).toBe(2.5);
+    enter('');
+    expect(c.form.amount).toBeNull();
+    c.dateEntry = { status: 'complete', reading: '', value: { occurred_on: '2026-09-01', date_precision: 'day', occurred_time: null } };
+    enter('10');
+    write.mockImplementation((_path: string, body: object) =>
+      Promise.resolve({ ...body, id: 'adm_1', entity: 'administrations', revision: 1 }));
+    await c.save();
+    expect(c.error()).toBe('');
+    expect(write.mock.calls[0][1].amount).toBe(10);
+  });
+
+  it('typing the amount a saved dose already has is not a change', async () => {
+    const f = TestBed.createComponent(HealthPage), c = f.componentInstance as any;
+    await f.whenStable();
+    TestBed.inject(Session).set('direct_entry', 'operator');
+    await c.edit({
+      id: 'adm_1', entity: 'administrations', revision: 1, recorded_by: 'a', source_form: 'recall',
+      occurred_on: '2026-09-01', date_precision: 'day', occurred_time: null, amount: 10, unit: 'ml',
+      milk_withdrawal: { state: 'unknown' }, meat_withdrawal: { state: 'unknown' },
+    });
+    c.beginCorrection();
+    await f.whenStable();
+    f.detectChanges();
+    const amount = f.nativeElement.querySelector('#health-amount') as HTMLInputElement;
+    amount.value = '10';
+    amount.dispatchEvent(new Event('input'));
+    expect(c.meaningfulChange()).toBe(false);
+  });
+
   it('gates forms and submissions until provenance is set, preserving the draft', async () => {
     const f = TestBed.createComponent(HealthPage),
       c = f.componentInstance as any;
