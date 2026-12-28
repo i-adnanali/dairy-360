@@ -33,6 +33,7 @@ import {
 import { RegistryApi } from "../api";
 import { WriteLog } from "../after-write";
 import { ChipGroup } from "../chip-group/chip-group";
+import { RecordingMemory } from "../recording-memory";
 import { Session } from "../session";
 import { Target } from "../target";
 import type { SourceForm } from "../types";
@@ -66,6 +67,7 @@ export class SessionGate {
 
   protected readonly session = inject(Session);
   private readonly drafts = inject(DraftRegistry);
+  private readonly memory = inject(RecordingMemory);
   protected readonly target = inject(Target);
 
   /**
@@ -192,6 +194,7 @@ export class SessionGate {
     this.target.enter();
     const changed = this.session.ready();
     this.session.set(f, who);
+    this.memory.remember();
     const label = this.forms.find((x) => x.value === f)?.label ?? f;
     this.writeLog.announce(`${changed ? 'Recording changed' : 'Recording started'}: ${who.trim()} · ${label}`);
   }

@@ -15,10 +15,8 @@
 // is the cheap path; asserting a witness takes a deliberate act, which is the
 // same shape as precision-before-date.
 //
-// Nothing is persisted. A page reload asks again, on purpose: the tripwire list
-// for this cycle forbids local state that outlives a page load, and a
-// remembered `recorded_by` is exactly how a second person's entries get
-// attributed to the first.
+// This service holds one tab's recording and persists nothing itself.
+// recording-memory.ts carries it across reloads and tabs, and says what ends it.
 
 import { Injectable, computed, signal } from '@angular/core';
 import type { SourceForm } from './types';
@@ -83,6 +81,24 @@ export class Session {
     this.setupOpen.set(false);
     this.purpose.set(null);
     setTimeout(() => requestAnimationFrame(() => focusRecordingControl(null)), 0);
+  }
+
+  /** Carry on with a recording started on another page load or tab. Never moves focus. */
+  resume(form: SourceForm, who: string): void {
+    if (this.setupOpen()) {
+      // The question on screen has just been answered elsewhere: close it.
+      this.set(form, who);
+      return;
+    }
+    this.sourceForm.set(form);
+    this.recordedBy.set(who);
+    this.interrupted.set(false);
+  }
+
+  /** Recording ended without anybody pressing Stop here. Never moves focus. */
+  end(): void {
+    this.sourceForm.set(null);
+    this.recordedBy.set('');
   }
 
   private restoreFocus(): void {

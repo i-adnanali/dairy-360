@@ -27,6 +27,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { Session } from "../session";
+import { RecordingMemory } from "../recording-memory";
 import { Target } from "../target";
 
 @Component({
@@ -48,11 +49,12 @@ export class SessionBar implements OnInit {
 
   ngOnInit() {
     if (this.mode() === 'session') return;
-    void this.target.probe();
+    this.memory.watch(this.destroyRef);
+    void this.memory.check();
 
     // Re-ask on every navigation.
     //
-    // The gate probes once per page load, so a server replaced on that port
+    // The gate probes once per recording, so a server replaced on that port
     // while the app stayed loaded -- killing the harness and starting the real
     // server is exactly that -- would leave the amber banner showing over
     // writes going to dairy.db. A stale signal that is wrong in the dangerous
@@ -68,10 +70,11 @@ export class SessionBar implements OnInit {
         filter((e) => e instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(() => void this.target.reprobe());
+      .subscribe(() => void this.memory.check());
   }
 
   private readonly drafts = inject(DraftRegistry);
+  private readonly memory = inject(RecordingMemory);
   private readonly writeLog = inject(WriteLog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly menuOpen = signal(false);
@@ -99,6 +102,7 @@ export class SessionBar implements OnInit {
     this.menuOpen.set(false);
     if (this.drafts.hasChanges() && !(await this.drafts.request())) return;
     this.session.stop();
+    this.memory.forget();
     this.writeLog.announce('Recording stopped. Nothing more will be saved until you start again.');
   }
 }

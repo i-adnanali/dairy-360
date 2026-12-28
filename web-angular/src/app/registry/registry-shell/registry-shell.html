@@ -167,9 +167,11 @@
         <main [inert]="assistant.modal() || setupPanel()" class="phase7-content relative flex-1 overflow-y-auto px-4 py-4">
           @if (writeOnlyRoute() && !session.ready()) {
             <!-- A page that is nothing but a form asks first, and says what for. -->
-            <div class="session-inline">
-              <app-session-gate [dismissible]="false" [purpose]="writeOnlyPurpose()" (cancelled)="leaveWriteOnly()" />
-            </div>
+            @if (memory.settled()) {
+              <div class="session-inline">
+                <app-session-gate [dismissible]="false" [purpose]="writeOnlyPurpose()" (cancelled)="leaveWriteOnly()" />
+              </div>
+            }
           } @else {
             <router-outlet />
           }

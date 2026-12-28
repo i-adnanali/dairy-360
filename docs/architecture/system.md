@@ -26,7 +26,7 @@ flowchart LR
 | Registry | `registry_*` source records; derived animal projections | Explicit forms/HTTP or CLI with domain validation |
 | Assistant demo domains | Demo animals, milk, health, vendors and deliveries | Demo seed and approved assistant executors |
 | Farm monitoring | Normalized `farm_events` and classification | Optional ingestion, deterministic classification and approved flagging |
-| Browser | Unsaved drafts, recording session, chat history and display state | Transient client state; never proof that a write succeeded |
+| Browser | Unsaved drafts, chat history and display state; the current recording (who, source, database name, farm day) in `localStorage` until it ends | Client state; never proof that a write succeeded |
 
 The demo seed resets its own tables and preserves registry records. It is not a registry fixture loader. Registry assistant tools are read-only. A demo animal and a registry animal are not interchangeable identities. Never use real farm records in test fixtures.
 

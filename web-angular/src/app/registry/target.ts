@@ -23,10 +23,10 @@
 // /check having no badge that turns green: a check you stop reading has stopped
 // being a check.
 //
-// Nothing here is persisted. A reload asks again, on purpose -- the tripwire
-// list for this cycle forbids local state that outlives a page load, and a
-// remembered acknowledgement is one made about a database you may no longer be
-// pointed at.
+// Nothing here is persisted. recording-memory.ts carries a recording across
+// reloads together with the NAME of the database it was confirmed for, and only
+// resumes it while the server still gives that name. So an acknowledgement is
+// never reused for a database it was not made about.
 
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { RegistryApi } from './api';
@@ -113,7 +113,7 @@ export class Target {
    * Re-ask, and if the database changed under a live session, send the operator
    * back to the gate.
    *
-   * The gate runs once per page load, so without this the app could keep
+   * The gate runs once per recording, so without this the app could keep
    * showing "Harness" while the process on that port had been replaced by the
    * real server -- killing the harness and starting the real server is exactly
    * that sequence. A stale signal that is wrong in the dangerous direction is

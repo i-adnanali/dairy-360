@@ -27,6 +27,7 @@ import { Shortcuts } from "../../core/shortcuts";
 import { WriteLog } from "../after-write";
 import { Assistant } from "../../core/assistant";
 import { AssistantPanel } from "../../components/assistant-panel/assistant-panel";
+import { RecordingMemory } from "../recording-memory";
 import { Session } from "../session";
 import { SessionBar } from "../session-bar/session-bar";
 import { SessionGate } from "../session-gate/session-gate";
@@ -61,6 +62,7 @@ export class RegistryShell {
     document.querySelector<HTMLElement>('.mobile-menu-toggle')?.focus();
   }
   protected readonly session = inject(Session);
+  protected readonly memory = inject(RecordingMemory);
   protected readonly writeLog = inject(WriteLog);
   protected readonly assistant = inject(Assistant);
   /**
