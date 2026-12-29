@@ -24,7 +24,7 @@ import { Button } from "../../ui/button";
 import { Card, ErrorPanel, StatusBadge } from "../../ui/surface";
 import { TextLink } from "../../ui/text";
 import { SectionHeading } from "../../ui/heading";
-import { dayStanding, feedDay, feedLabel, feedProvenance, feedRelativeDay, feedWeekday } from "../feed-format";
+import { dayStanding, feedDay, feedDelivery, feedLabel, feedProvenance, feedRelativeDay, feedWeekday } from "../feed-format";
 import { FieldLabel, HelpText } from "../../ui/text";
 import { PageHeading } from "../../ui/heading";
 import { FeedEditor } from "../feed-editor/feed-editor";
@@ -95,6 +95,7 @@ export class FeedDailyScreen {
   /** Correction history opens under the record's own actions, and closes again. */
   historyOpen = false;
   protected readonly day = feedDay;
+  protected readonly delivery = feedDelivery;
   protected readonly label = feedLabel;
   protected heading(): string {
     const on = this.draft.on;
@@ -359,13 +360,17 @@ export class FeedDailyScreen {
       })
       .join(', ');
   }
+  private purchaseName(id: string | null): string {
+    const p = this.purchases().find((x) => x.id === id);
+    return p ? 'Purchase of ' + feedDelivery(p) : 'A purchase no longer listed';
+  }
   sourceNames(l: FeedLine) {
     return l.sources
       .map((s) =>
         s.kind === 'crop'
           ? 'Own crop: ' + (this.crops().find((c) => c.id === s.ref_id)?.label ?? s.ref_id)
           : s.kind === 'purchase'
-            ? 'Purchase of ' + feedDay(this.purchases().find((p) => p.id === s.ref_id)?.on ?? s.ref_id)
+            ? this.purchaseName(s.ref_id)
             : feedLabel(s.kind) + ' source',
       )
       .join('; ');
@@ -475,7 +480,7 @@ export class FeedDailyScreen {
   protected readonly recordName: FeedNames = (kind, id) => {
     if (kind === 'purchase') {
       const p = this.purchases().find((x) => x.id === id);
-      return p ? 'purchase of ' + feedDay(p.on) : 'a purchase no longer listed';
+      return p ? 'purchase of ' + feedDelivery(p) : 'a purchase no longer listed';
     }
     const r = (kind === 'item' ? this.items() : this.crops()).find((x) => x.id === id);
     return r?.label ?? `a ${kind} no longer listed`;

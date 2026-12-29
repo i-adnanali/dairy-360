@@ -13,7 +13,8 @@
             "
             [value]="text()"
             (input)="setText($any($event.target).value)"
-            placeholder="2019, Mar 2019, or 6 Jul 2023"
+            [attr.data-field]="field()"
+            [placeholder]="needsMonth() ? '6 Nov 2026, or Nov 2026' : '2019, Mar 2019, or 6 Jul 2023'"
             appInput
             class="w-56"
           />
@@ -37,6 +38,7 @@
         }
       </div>
 
+      @if (!needsMonth()) {
       <!-- Disabled rather than hidden where it cannot apply, so the reason is
            readable before it is needed. 'estimated' stores January 1, so it can
            only qualify a bare year -- a specific day at estimated precision is a
@@ -63,6 +65,7 @@
           }
         </span>
       </label>
+      }
 
       @switch (entry().status) {
         @case ('complete') {

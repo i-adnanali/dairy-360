@@ -201,7 +201,7 @@
                     }
                   </li>
                 } @empty {
-                  <li class="text-sm text-content-muted">No purchases in this range.</li>
+                  <li class="text-sm text-content-muted">{{ o.month_only_left_out ? 'None counted in this range.' : 'No purchases in this range.' }}</li>
                 }
               </ul>
             </section>
@@ -275,7 +275,7 @@
                           <td appCell><span appBadge [tone]="cropTone(r)">{{ cropStatusLabel(r) }}</span></td>
                         }
                         @case ('purchases') {
-                          <td appCell class="whitespace-nowrap">{{ day(r.on) }}</td>
+                          <td appCell class="whitespace-nowrap">{{ delivery(r) }}</td>
                           <td appCell><a appTextLink tone="strong" [routerLink]="['/feed/purchases', r.id]">{{ itemName(r.item_id) }}</a></td>
                           <td appCell tone="secondary">{{ r.supplier || '—' }}</td>
                           <td appCell numeric>{{ r.quantity === null ? 'Unmeasured' : r.quantity + ' ' + r.unit }}</td>
@@ -362,7 +362,7 @@
               <div><dt>{{ label(k) }}</dt><dd>{{ cropDate(d, k) }}</dd></div>
             }
           } @else {
-            <div><dt>Delivered</dt><dd>{{ day(d.on) }}</dd></div>
+            <div><dt>Delivered</dt><dd>{{ delivery(d) }}</dd></div>
             <div><dt>Supplier</dt><dd>{{ d.supplier || 'Not specified' }}</dd></div>
             <div><dt>Quantity</dt><dd class="tabular-nums">{{ d.quantity === null ? 'Unmeasured' : d.quantity + ' ' + d.unit }}</dd></div>
             <div><dt>Price agreement</dt><dd>{{ agreement(d) }}</dd></div>

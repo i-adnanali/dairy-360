@@ -34,6 +34,8 @@ export interface FeedRecord {
   crop_id: string;
   item_id: string;
   on: string;
+  /** "month" where only a purchase's month is known, stored as its 1st; otherwise empty. */
+  on_precision?: string | null;
   supplier: string | null;
   quantity: number | null;
   unit: string | null;
@@ -114,6 +116,7 @@ export function blankFeed(): FeedRecord {
     crop_id: '',
     item_id: '',
     on: '',
+    on_precision: null,
     supplier: null,
     quantity: null,
     unit: null,
@@ -161,6 +164,8 @@ export interface FeedOverview {
   mixed_days: number;
   purchase_cost_minor: number;
   unknown_costs: number;
+  /** Purchases known only by a month this range covers in part: in no figure here. */
+  month_only_left_out: number;
   expense_cost_minor: number;
   crops: FeedRecord[];
   quantities: { item_id: string; unit: string; quantity: number; unmeasured: number }[];
@@ -172,7 +177,7 @@ type FeedIdentity = Pick<FeedRecord, 'id' | 'revision' | 'notes' | 'source_form'
 export type FeedItem = FeedIdentity & Pick<FeedRecord, 'label' | 'category' | 'archived'>;
 export type FeedCrop = FeedIdentity & Pick<FeedRecord, 'item_id' | 'plot' | 'acreage' | 'status' | 'sowing_on' | 'sowing_precision' | 'cutting_start_on' | 'cutting_start_precision' | 'cutting_end_on' | 'cutting_end_precision'>;
 export type FeedExpense = FeedIdentity & Pick<FeedRecord, 'crop_id' | 'on' | 'category' | 'amount_minor'>;
-export type FeedPurchase = FeedIdentity & Pick<FeedRecord, 'item_id' | 'on' | 'supplier' | 'quantity' | 'unit' | 'pricing' | 'basis_quantity' | 'basis_price_minor' | 'basis_unit' | 'goods_minor' | 'transport_minor' | 'other_minor' | 'total_minor'>;
+export type FeedPurchase = FeedIdentity & Pick<FeedRecord, 'item_id' | 'on' | 'on_precision' | 'supplier' | 'quantity' | 'unit' | 'pricing' | 'basis_quantity' | 'basis_price_minor' | 'basis_unit' | 'goods_minor' | 'transport_minor' | 'other_minor' | 'total_minor'>;
 export type FeedSale = FeedIdentity & Pick<FeedRecord, 'crop_id' | 'buyer' | 'kanals' | 'rate_minor' | 'agreed_on' | 'agreed_precision'>;
 export type FeedSalePayment = FeedIdentity & Pick<FeedRecord, 'sale_id' | 'on' | 'amount_minor' | 'method'>;
 export type FeedWireRecord = FeedItem | FeedCrop | FeedExpense | FeedPurchase | FeedSale | FeedSalePayment;

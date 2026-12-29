@@ -8,6 +8,7 @@ import { amountMinor } from "./money";
 import { milkingRoster } from "./milking";
 import { effectiveEvents } from "./project";
 import { snapshot } from "./store";
+import { farmToday } from "./time";
 import { SOURCE_FORMS, type DatePrecision } from "./types";
 import type { Db } from "./schema";
 
@@ -159,6 +160,29 @@ function provenance(b: FeedData): FeedData {
     source_ref: text(b, "source_ref"),
     observed_by: text(b, "observed_by"),
   };
+}
+/**
+ * When a purchase arrived: the day, or only its month, stored as the 1st with
+ * `on_precision: "month"`. An exact day carries no precision, as every purchase
+ * recorded before months were accepted. A bare year is refused: it would put the
+ * cost in no particular month of the overview.
+ */
+function deliveryDate(b: FeedData): FeedData {
+  const precision = text(b, "on_precision") ?? "day";
+  if (!text(b, "on") || !["day", "month"].includes(precision))
+    fail("on", "Enter the delivery date. If you do not know the day, enter the month, such as Nov 2026.");
+  const on = feedDate(b.on);
+  if (precision === "day") return { on };
+  if (!on.endsWith("-01"))
+    fail("on", "A delivery known only by its month cannot name a day. Enter the month, or the full date.");
+  return { on, on_precision: "month" };
+}
+/** The first and last day a purchase can have arrived. It cannot have arrived after today. */
+function deliveryDays(p: FeedRecord, today: string): [string, string] {
+  const on = String(p.on);
+  if (p.on_precision !== "month") return [on, on];
+  const end = new Date(Date.UTC(+on.slice(0, 4), +on.slice(5, 7), 0)).toISOString().slice(0, 10);
+  return [on, end > today ? today : end];
 }
 /** `<key>_on` with `<key>_precision`, for each key: both, or neither. */
 function datedFields(b: FeedData, keys: string[]): FeedData {
@@ -384,7 +408,7 @@ function normalize(
     return {
       ...base,
       item_id,
-      on: feedDate(b.on),
+      ...deliveryDate(b),
       supplier: text(b, "supplier"),
       quantity,
       unit,
@@ -771,12 +795,19 @@ export function feedHistory(db: Db, from: string, to: string) {
     return { on, summary: byDate.get(on) ?? null };
   });
 }
-export function feedOverview(db: Db, from: string, to: string) {
+export function feedOverview(db: Db, from: string, to: string, today = farmToday()) {
   const days = feedHistory(db, from, to),
     accounts = days.flatMap((d) => (d.summary ? [d.summary] : []));
-  const purchases = feedList(db, "purchases").filter(
-      (p) => String(p.on) >= from && String(p.on) <= to,
-    ),
+  // A purchase known only by its month counts where the whole month is in range.
+  // In part of it, it may have come on either side: it is left out, and said so.
+  const near = feedList(db, "purchases").filter((p) => {
+      const [first, last] = deliveryDays(p, today);
+      return first <= to && last >= from;
+    }),
+    purchases = near.filter((p) => {
+      const [first, last] = deliveryDays(p, today);
+      return first >= from && last <= to;
+    }),
     expenses = feedList(db, "expenses").filter(
       (p) => String(p.on) >= from && String(p.on) <= to,
     );
@@ -842,6 +873,7 @@ export function feedOverview(db: Db, from: string, to: string) {
       0,
     ),
     unknown_costs: purchases.filter((p) => p.total_minor === null).length,
+    month_only_left_out: near.length - purchases.length,
     expense_cost_minor: expenses.reduce(
       (n, p) => n + Number(p.amount_minor),
       0,

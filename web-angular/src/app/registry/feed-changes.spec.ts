@@ -98,3 +98,9 @@ describe('the history panel', () => {
     expect(text()).not.toContain('Loading history…');
   });
 });
+
+it('a delivery corrected from its month to its first day is a change, and reads as one', () => {
+  const month = { on: '2025-11-01', on_precision: 'month' };
+  expect(feedChanges(month, { on: '2025-11-01' }, () => '')).toEqual([{ label: 'Date', from: 'Nov 2025', to: '1 Nov 2025' }]);
+  expect(feedChanges(null, month, () => '')).toEqual([{ label: 'Date', from: null, to: 'Nov 2025' }]);
+});

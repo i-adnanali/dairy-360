@@ -94,3 +94,14 @@ export function dayStanding(summary: { completeness?: string } | null): {
     ? { label: 'Partial', tone: 'warning' }
     : { label: 'Recorded', tone: 'success' };
 }
+
+type Delivery = { on: string; on_precision?: string | null };
+/** When a purchase arrived: "14 Nov", or "Nov 2026" where only its month is known. */
+export function feedDelivery(p: Delivery): string {
+  return p.on_precision === 'month' ? feedApproxDate(p.on, 'month') : feedDay(p.on);
+}
+/** Whether it can have arrived between two dates; an empty one is open. A month counts wherever it touches them. */
+export function deliveredWithin(p: Delivery, from: string, to: string): boolean {
+  const latest = p.on_precision === 'month' ? p.on.slice(0, 7) + '-31' : p.on;
+  return (!from || latest >= from) && (!to || p.on <= to);
+}

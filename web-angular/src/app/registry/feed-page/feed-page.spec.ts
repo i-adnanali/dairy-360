@@ -17,7 +17,7 @@ function deferred<T>() {
 const row = (id: string) => ({ ...blankFeed(), id });
 const revisions = (id: string) => [{ id, revision: 1, operation: 'create', recorded_at: '2026-10-05', before_json: '{}', after_json: '{}', provenance: '{}' }];
 const overview = (from: string): FeedOverview => ({ from, to: '2026-10-05', days: [], recorded: 0, partial: 0,
-  unrecorded: 0, assessments: {}, own_days: 0, purchased_days: 0, mixed_days: 0, purchase_cost_minor: 0,
+  unrecorded: 0, month_only_left_out: 0, assessments: {}, own_days: 0, purchased_days: 0, mixed_days: 0, purchase_cost_minor: 0,
   unknown_costs: 0, expense_cost_minor: 0, crops: [], quantities: [] });
 
 describe('feed page revision history ownership', () => {
@@ -111,6 +111,12 @@ describe('feed lists', () => {
     await f.whenStable();
     expect(f.componentInstance.filtered().map((r) => r.id)).toEqual(['2', '1']);
     TestBed.resetTestingModule();
+    const m = setup('purchases', [{ ...row('1'), item_id: 'item', on: '2026-11-01', on_precision: 'month' }]);
+    await m.whenStable(); m.detectChanges();
+    expect(m.nativeElement.querySelector('[data-role="feed-table-purchases"] tbody td').textContent).toBe('Nov 2026');
+    m.componentInstance.from = '2026-11-20';
+    expect(m.componentInstance.filtered().length).toBe(1);
+    TestBed.resetTestingModule();
     const g = setup('crops', [
       { ...row('x'), label: 'Old', status: 'finished' },
       { ...row('y'), label: 'Maize', status: 'cutting' },
@@ -128,6 +134,7 @@ describe('removing a feed record', () => {
     ['sale_payments', { sale_id: 'sale', on: '2026-12-01', amount_minor: 300000 }, `Payment · Buyer A · ${feedDay('2026-12-01')} · Rs 3,000.00`],
     ['expenses', { crop_id: 'crop', on: '2026-12-01' }, `Expense · ${feedDay('2026-12-01')}`],
     ['purchases', { item_id: 'item', on: '2026-12-01' }, `Purchase · ${feedDay('2026-12-01')}`],
+    ['purchases', { item_id: 'item', on: '2026-11-01', on_precision: 'month' }, 'Purchase · Nov 2026'],
   ] as const)('sends %s to its own route and names it', async (entity, fields, named) => {
     const feedWrite = vi.fn().mockResolvedValue({ removed: 'record' });
     TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]),
@@ -218,6 +225,14 @@ describe('the overview figures say what they count', () => {
     const { figure } = await show({ unknown_costs: 1, purchase_cost_minor: 0, quantities: bought(0) });
     expect(figure('purchase-costs')).toContain('Cost unknown');
     expect(figure('purchase-costs')).not.toContain('Rs 0.00');
+  });
+  it('says when a month-only purchase was left out of part of its month', async () => {
+    const some = await show({ purchase_cost_minor: 4350000, quantities: bought(0), month_only_left_out: 1 });
+    expect(some.figure('purchase-costs')).toContain('1 purchase known only by its month left out: these dates cover part of that month');
+    TestBed.resetTestingModule();
+    const only = await show({ quantities: [], month_only_left_out: 2 });
+    expect(only.figure('purchase-costs')).toContain('2 purchases known only by their month left out');
+    expect(only.figure('purchase-costs')).not.toContain('No purchases in these dates');
   });
   it('no purchases is said as that, not as every total being known', async () => {
     const { figure } = await show({});

@@ -529,7 +529,7 @@ test("refusals speak plainly and never print a stored field name", () => {
   assert.equal(says(() => f.save("items", { category: "other", archived: false })), "Enter the name.");
   assert.equal(says(() => f.save("items", { label: "Wanda", archived: false })), "Choose the category.");
   assert.equal(says(() => f.save("purchases", { ...purchase, item_id: "" })), "Choose the feed item.");
-  assert.match(says(() => f.save("purchases", { ...purchase, on: "" })), /^Enter the full date/);
+  assert.match(says(() => f.save("purchases", { ...purchase, on: "" })), /^Enter the delivery date/);
   assert.match(says(() => f.save("purchases", { ...purchase, quantity: 5 })), /^Enter the unit/);
   assert.match(says(() => f.save("purchases", { ...purchase, quantity: -5, unit: "kg" })), /quantity.*above zero/i);
   assert.equal(says(() => f.save("purchases", { ...purchase, pricing: "total" })), "Enter the goods total.");
@@ -558,5 +558,59 @@ test("a refused feed line says which line", () => {
     () => f.day("2026-08-01", { additional_status: "none" }),
     /Other feed is listed, but additional feed is not marked as given/,
   );
+  f.db.close();
+});
+
+test("a purchase whose day is forgotten is held to its month, and an exact one is stored as before", () => {
+  const f = usualDay();
+  const buy = (over: FeedData) => f.save("purchases", { item_id: f.khal.id, pricing: "unknown", ...over });
+  const month = buy({ on: "2026-08-01", on_precision: "month" });
+  assert.deepEqual([month.on, month.on_precision], ["2026-08-01", "month"]);
+  for (const over of [{}, { on_precision: null }, { on_precision: "day" }])
+    assert.equal("on_precision" in buy({ on: "2026-08-14", ...over }), false);
+  // Learning the day later corrects it.
+  const known = feedSave(f.db, "purchases", { ...month, ...by, on: "2026-08-01", on_precision: null }, month.id);
+  assert.equal("on_precision" in known, false);
+  assert.deepEqual(checkFeed(f.db), []);
+  f.db.close();
+});
+
+test("a month-only purchase refuses a day it does not know, a bare year and no date, in plain words", () => {
+  const f = usualDay();
+  const refused = (over: FeedData, message: RegExp) =>
+    assert.throws(() => f.save("purchases", { item_id: f.khal.id, pricing: "unknown", ...over }),
+      (e: Error & { field?: string }) => (assert.match(e.message, message), assert.equal(e.field, "on"), true));
+  refused({ on: "2026-08-14", on_precision: "month" }, /month/);
+  refused({ on: "2026-01-01", on_precision: "year" }, /month/);
+  refused({ on: "", on_precision: "month" }, /delivery date.*month/);
+  refused({ on: "" }, /delivery date.*month/);
+  f.db.close();
+});
+
+test("a month-only purchase can feed any day of its month, never a day before it", () => {
+  const f = usualDay();
+  const p = f.save("purchases", { item_id: f.khal.id, pricing: "unknown", on: "2026-08-01", on_precision: "month" });
+  const from = [f.line(f.khal.id, [{ kind: "purchase", ref_id: p.id }])];
+  assert.doesNotThrow(() => f.day("2026-08-03", { fresh_status: "none", assessment: "not_applicable", lines: from }));
+  assert.throws(() => f.day("2026-07-31", { fresh_status: "none", assessment: "not_applicable", lines: from }), /delivered after/);
+  f.db.close();
+});
+
+test("the overview counts a month-only purchase only where its whole month is in range", () => {
+  const f = usualDay();
+  f.save("purchases", { item_id: f.khal.id, pricing: "total", goods_minor: 500000, quantity: 10, unit: "bag", on: "2026-08-01", on_precision: "month" });
+  const counted = (from: string, to: string, today = "2026-12-29") => {
+    const o = feedOverview(f.db, from, to, today);
+    return [o.purchase_cost_minor, o.quantities.length, o.month_only_left_out];
+  };
+  assert.deepEqual(counted("2026-08-01", "2026-08-31"), [500000, 1, 0]);
+  assert.deepEqual(counted("2026-07-15", "2026-12-29"), [500000, 1, 0]);
+  // Part of the month: it may have come on either side, so neither side claims it.
+  assert.deepEqual(counted("2026-08-10", "2026-08-31"), [0, 0, 1]);
+  assert.deepEqual(counted("2026-08-01", "2026-08-15"), [0, 0, 1]);
+  assert.deepEqual(counted("2026-09-01", "2026-09-30"), [0, 0, 0]);
+  // This month is whole up to today: nothing can have been delivered later.
+  assert.deepEqual(counted("2026-08-01", "2026-08-15", "2026-08-15"), [500000, 1, 0]);
+  assert.equal(feedFirstDay(f.db, "2026-08-31"), "2026-08-01");
   f.db.close();
 });

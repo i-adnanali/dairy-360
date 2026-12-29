@@ -525,7 +525,8 @@ async function dayScreen(start: string, saved: Record<string, unknown> = {}) {
       { ...blankFeed(), id: 'khal', label: 'Khal', category: 'concentrate' }],
     crops: [{ ...blankFeed(), id: 'crop', label: 'Berseem 2026-27', status: 'cutting' }],
     purchases: [{ ...blankFeed(), id: 'early', item_id: 'khal', on: '2026-09-08' },
-      { ...blankFeed(), id: 'late', item_id: 'khal', on: '2026-09-20' }],
+      { ...blankFeed(), id: 'late', item_id: 'khal', on: '2026-09-20' },
+      { ...blankFeed(), id: 'month', item_id: 'khal', on: '2026-09-01', on_precision: 'month' }],
   };
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
     { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { paramMap: { get: () => current } } } },
@@ -751,6 +752,16 @@ describe('errors in the feed forms', () => {
   });
 });
 
+it('a month-only purchase is offered as a source, and named, by its month', async () => {
+  const s = await dayScreen(on);
+  s.c.addLine(); s.c.draft.lines[0].item_id = 'khal';
+  s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck(); await s.rest();
+  expect(s.f.nativeElement.textContent).toContain('Purchase Sep 2026 · ');
+  s.c.toggleSource(s.c.draft.lines[0], 'purchase', 'month');
+  expect(s.c.sourceNames(s.c.draft.lines[0])).toBe('Purchase of Sep 2026');
+  document.body.replaceChildren();
+});
+
 describe('someone else saved first', () => {
   it('shows what they changed in words', async () => {
     const day = { ...blankFeed(), id: 'd', on, revision: 1, recorded_by: 'a', source_form: 'recall', fresh_status: 'unknown', additional_status: 'none', assessment: 'unknown' };
@@ -847,5 +858,58 @@ describe('starting a day from another one', () => {
     await s.c.load(); await s.rest();
     expect(s.c.loaded()).toBe(true);
     expect(s.c.loadError()).toBe('');
+  });
+});
+
+describe('a purchase whose day is forgotten', () => {
+  afterEach(() => document.body.replaceChildren());
+  const form = async (record: object | null = null) => {
+    const write = vi.fn().mockResolvedValue({ ...blankFeed(), id: 'saved', revision: 1 });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
+      { provide: RegistryApi, useValue: { feedWrite: write } }] });
+    TestBed.inject(Session).set('direct_entry', 'farmer');
+    const f = TestBed.createComponent(FeedEditor);
+    document.body.append(f.nativeElement);
+    f.componentRef.setInput('entity', 'purchases');
+    if (record) f.componentRef.setInput('record', record);
+    await settle(f); await settle(f);
+    const box = () => f.nativeElement.querySelector('[data-role="date-text"]') as HTMLInputElement;
+    const type = async (v: string) => { box().value = v; box().dispatchEvent(new Event('input', { bubbles: true })); await settle(f); };
+    const save = async () => { await f.componentInstance.save(); await settle(f); await settle(f); };
+    return { f, c: f.componentInstance, write, box, type, save };
+  };
+  it('is saved by its month', async () => {
+    const s = await form();
+    await s.type('Nov 2026'); await s.save();
+    expect(s.write.mock.calls[0][1]).toMatchObject({ on: '2026-11-01', on_precision: 'month' });
+  });
+  it('an exact day is saved as a day', async () => {
+    const s = await form();
+    await s.type('14 Nov 2026'); await s.save();
+    expect(s.write.mock.calls[0][1]).toMatchObject({ on: '2026-11-14', on_precision: null });
+  });
+  it('a bare year is not sent, and the date box is where the reader lands', async () => {
+    const s = await form();
+    await s.type('2026'); await s.save();
+    expect(s.write).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(s.box());
+  });
+  it('a refusal of the date lands on the date box', async () => {
+    const s = await form();
+    s.write.mockRejectedValue(new ApiError({ error: 'invalid_payload', field: 'on', message: 'Enter the delivery date.' }, true));
+    await s.save();
+    expect(document.activeElement).toBe(s.box());
+    expect(document.getElementById(s.box().getAttribute('aria-describedby')!)!.textContent).toContain('Enter the delivery date.');
+  });
+  it.each([
+    [{ on: '2026-11-01', on_precision: 'month' }, 'Nov 2026'],
+    [{ on: '2026-11-01' }, '1 Nov 2026'],
+  ])('opening a saved one shows what is known and changes nothing', async (date, shown) => {
+    const s = await form({ id: 'p', revision: 1, item_id: 'khal', pricing: 'unknown', transport_minor: 0, other_minor: 0, ...date });
+    expect(s.box().value).toBe(shown);
+    expect(s.c.writer.meaningful()).toBe(false);
+  });
+  it('a new form starts with nothing to lose', async () => {
+    expect((await form()).c.writer.meaningful()).toBe(false);
   });
 });

@@ -4,7 +4,7 @@
 // `"rate_minor":3500000`, and the one changed field had to be found by eye in
 // two blocks of twenty. The stored revision is untouched; this only reads it.
 
-import { feedApproxDate, feedDay, feedLabel, feedProvenance } from './feed-format';
+import { feedApproxDate, feedDelivery, feedLabel, feedProvenance } from './feed-format';
 import { type FeedLine } from './feed-model';
 import { formatMinor } from './money';
 
@@ -35,6 +35,7 @@ const NOT_LISTED = new Set([
 /** Shown together with the field they belong to. */
 const PART_OF: Record<string, string> = {
   unit: 'quantity',
+  on_precision: 'on',
   basis_quantity: 'basis_price_minor',
   basis_unit: 'basis_price_minor',
   sowing_precision: 'sowing_on',
@@ -76,7 +77,7 @@ function value(r: Stored, key: string, name: FeedNames): string {
   if (key === 'quantity') return quantity(r);
   if (v === null || v === undefined || v === '') return 'not set';
   if (key === 'item_id') return name('item', String(v));
-  if (key === 'on') return feedDay(String(v));
+  if (key === 'on') return feedDelivery({ on: String(v), on_precision: r['on_precision'] as string | null });
   if (key.endsWith('_on')) return feedApproxDate(String(v), r[key.replace(/_on$/, '_precision')] as string | null);
   if (key === 'basis_price_minor') return `${formatMinor(Number(v))} for ${r['basis_quantity']} ${r['basis_unit']}`;
   if (key.endsWith('_minor')) return formatMinor(Number(v));

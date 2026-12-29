@@ -73,10 +73,13 @@ export class FeedEditor {
     'separate_labour',
     'other',
   ];
-  /** The approximate dates this form carries, as `<key>_on` and `<key>_precision`. */
+  /**
+   * The approximate dates this form carries, as `<key>_on` and `<key>_precision`;
+   * a purchase's own date is plain `on` and `on_precision`.
+   */
   get dateKeys(): string[] {
     return (
-      ({ crops: ['sowing', 'cutting_start', 'cutting_end'], sales: ['agreed'] } as Record<string, string[]>)[
+      ({ crops: ['sowing', 'cutting_start', 'cutting_end'], sales: ['agreed'], purchases: ['on'] } as Record<string, string[]>)[
         this.entity()
       ] ?? []
     );
@@ -172,12 +175,24 @@ export class FeedEditor {
     if (await this.writer.transition(() => this.cancelled.emit()))
       setTimeout(() => this.origin?.focus());
   }
+  private dateFields(k: string): [string, string] {
+    return [k === 'on' ? 'on' : k + '_on', k + '_precision'];
+  }
+  /** What a finished or emptied date box says in the record. An exact delivery day carries no precision. */
+  private dateAnswer(k: string, entry: DateEntry): Record<string, string | null> {
+    const [on, precision] = this.dateFields(k);
+    const value = entry.status === 'complete' ? entry.value : null;
+    return k === 'on'
+      ? { [on]: value?.occurred_on ?? '', [precision]: value?.date_precision === 'month' ? 'month' : null }
+      : { [on]: value?.occurred_on ?? null, [precision]: value?.date_precision ?? null };
+  }
   dateValue(k: string): PrecisionDate | null {
     const draft = this.draft as any;
-    return draft[k + '_on']
+    const [on, precision] = this.dateFields(k);
+    return draft[on]
       ? {
-          occurred_on: draft[k + '_on'],
-          date_precision: draft[k + '_precision'],
+          occurred_on: draft[on],
+          date_precision: draft[precision] ?? 'day',
           occurred_time: null,
         }
       : null;
@@ -191,11 +206,7 @@ export class FeedEditor {
           ? '?'
           : '';
     this.guesses[k] = entry.status === 'complete' && entry.value.date_precision === 'estimated';
-    if (entry.status !== 'incomplete')
-      Object.assign(this.draft, {
-        [k + '_on']: entry.status === 'complete' ? entry.value.occurred_on : null,
-        [k + '_precision']: entry.status === 'complete' ? entry.value.date_precision : null,
-      });
+    if (entry.status !== 'incomplete') Object.assign(this.draft, this.dateAnswer(k, entry));
   }
   constructor() {
     inject(DestroyRef).onDestroy(() => ++this.compareGeneration);
@@ -216,8 +227,9 @@ export class FeedEditor {
       this.dateGeneration++;
       for (const k of this.dateKeys) {
         const d = this.draft as unknown as Record<string, unknown>;
-        const on = String(d[k + '_on'] ?? ''),
-          p = d[k + '_precision'];
+        const [onField, precisionField] = this.dateFields(k);
+        const on = String(d[onField] ?? ''),
+          p = d[precisionField];
         this.dates[k] =
           p === 'month' ? on.slice(0, 7) : p === 'year' || p === 'estimated' ? on.slice(0, 4) : on;
         this.guesses[k] = p === 'estimated';
@@ -315,13 +327,13 @@ export class FeedEditor {
       // An untouched control retains the stored date and its exact precision.
       if (!e) continue;
       if (e.status === 'incomplete') {
-        this.localError = `Finish or clear the ${this.words(k)} date.`;
+        // A purchase cannot go without its date, so the reader is taken to the box.
+        if (k === 'on')
+          this.state.error.set(new ApiError({ error: 'incomplete_date', field: 'on', message: 'Finish the delivery date.' }, true));
+        else this.localError = `Finish or clear the ${this.words(k)} date.`;
         return;
       }
-      Object.assign(body, {
-        [k + '_on']: e.status === 'complete' ? e.value.occurred_on : null,
-        [k + '_precision']: e.status === 'complete' ? e.value.date_precision : null,
-      });
+      Object.assign(body, this.dateAnswer(k, e));
     }
     const r = await this.state.runRequest(
       () => [this.entity() + (this.draft.id ? '/' + this.draft.id : ''), body] as const,

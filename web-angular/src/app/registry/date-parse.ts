@@ -83,7 +83,7 @@ export const AMBIGUOUS_MESSAGE =
   'Ambiguous — 06/07/2023 could be June or July, and guessing wrong produces a date ' +
   'nothing can detect as wrong. Type the month as a word (6 Jul 2023) or use 2023-07-06.';
 
-const UNPARSED_MESSAGE =
+export const UNPARSED_MESSAGE =
   'Not a date this understands. Try 2019, Mar 2019, 6 Jul 2023, or 2023-07-06.';
 
 /** How the reading is described back, per precision. */

@@ -274,3 +274,32 @@ describe('PrecisionDate existing values', () => {
     expect(fixture.componentInstance.entry().status).toBe('incomplete');
   });
 });
+
+describe('PrecisionDateControl — where at least the month is needed', () => {
+  const makeMonth = () => {
+    const m = make();
+    m.fixture.componentRef.setInput('needsMonth', true);
+    m.fixture.detectChanges();
+    return m;
+  };
+  it('takes a day or a month', () => {
+    const { type, val } = makeMonth();
+    type('Nov 2026');
+    expect(val()).toMatchObject({ occurred_on: '2026-11-01', date_precision: 'month' });
+    type('14 Nov 2026');
+    expect(val()).toMatchObject({ occurred_on: '2026-11-14', date_precision: 'day' });
+  });
+  it('asks for the month when only a year is typed', () => {
+    const { el, type, last } = makeMonth();
+    type('2026');
+    expect(last().status).toBe('incomplete');
+    expect(el.querySelector('[data-role="incomplete"]')!.textContent).toContain('Add the month');
+  });
+  it('offers no guess at the year, and no year as an example', () => {
+    const { el, type, last } = makeMonth();
+    type('some day');
+    expect(last()).toMatchObject({ status: 'incomplete', message: 'Not a date this understands. Try Nov 2026, or 6 Nov 2026.' });
+    expect(el.querySelector('[data-role="estimated"]')).toBeNull();
+    expect((el.querySelector('[data-role="date-text"]') as HTMLInputElement).placeholder).toBe('6 Nov 2026, or Nov 2026');
+  });
+});

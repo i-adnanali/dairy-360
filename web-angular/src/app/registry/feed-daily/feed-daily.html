@@ -222,7 +222,7 @@
                           [name]="'source' + i"
                           [checked]="hasSource(l, 'purchase', p.id)"
                           (change)="toggleSource(l, 'purchase', p.id)"
-                        />Purchase {{ day(p.on) }} · {{ p.supplier || 'supplier unspecified' }}</label
+                        />Purchase {{ delivery(p) }} · {{ p.supplier || 'supplier unspecified' }}</label
                       >
                     }
                   }

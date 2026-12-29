@@ -1,4 +1,4 @@
-import { dayStanding, feedDay, feedLabel, feedProvenance, feedRelativeDay, feedWeekday } from './feed-format';
+import { dayStanding, feedDay, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, deliveredWithin, feedDelivery } from './feed-format';
 import { SECTIONS, activeViewPath } from './navigation';
 
 describe('feed formatting', () => {
@@ -50,5 +50,19 @@ describe('the Breeding view', () => {
     expect(herd.views.map((v) => v.label)).toEqual(['Animals', 'Calvings', 'Health', 'Breeding']);
     expect(herd.views.find((v) => v.label === 'Breeding')!.path).toBe('/animals/breeding');
     expect(activeViewPath(herd, '/animals/breeding?animal=BD-0007')).toBe('/animals/breeding');
+  });
+});
+
+describe('a delivery date', () => {
+  it('shows a month as a month, never as its first day', () => {
+    expect(feedDelivery({ on: '2026-11-01', on_precision: 'month' })).toBe('Nov 2026');
+    expect(feedDelivery({ on: '2025-11-01', on_precision: null })).toBe('1 Nov 2025');
+    expect(feedDelivery({ on: '2025-11-01' })).toBe('1 Nov 2025');
+  });
+  it('is inside a range wherever its month touches it', () => {
+    const nov = { on: '2026-11-01', on_precision: 'month' };
+    expect([['2026-11-10', '2026-11-20'], ['2026-11-30', ''], ['', '2026-11-01'], ['2026-12-01', ''], ['', '2026-10-31']]
+      .map(([from, to]) => deliveredWithin(nov, from, to))).toEqual([true, true, true, false, false]);
+    expect(deliveredWithin({ on: '2026-11-01' }, '2026-11-10', '2026-11-20')).toBe(false);
   });
 });

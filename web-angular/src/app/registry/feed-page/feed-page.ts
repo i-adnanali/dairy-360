@@ -27,7 +27,7 @@ import { Cell } from "../../ui/cell";
 import { ScrollRegion } from "../../ui/scroll-region";
 import { NgTemplateOutlet } from '@angular/common';
 import { SectionHeading } from "../../ui/heading";
-import { dayStanding, feedApproxDate, feedDay, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
+import { dayStanding, deliveredWithin, feedApproxDate, feedDay, feedDelivery, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
 import { FieldLabel, HelpText } from "../../ui/text";
 import { PageHeading } from "../../ui/heading";
 
@@ -83,6 +83,7 @@ export class FeedPage {
   readonly historyFor = signal<string | null>(null);
   readonly state = new FormState<unknown>();
   protected readonly day = feedDay;
+  protected readonly delivery = feedDelivery;
   protected readonly relDay = feedRelativeDay;
   protected readonly weekday = feedWeekday;
   protected readonly label = feedLabel;
@@ -180,7 +181,7 @@ export class FeedPage {
   title() {
     const d = this.detail();
     if (this.id === 'new') return this.mode === 'crops' ? 'Add crop' : 'Record purchase';
-    if (this.id && d) return this.mode === 'crops' ? d.label : `${this.itemName(d.item_id)}, ${feedDay(d.on)}`;
+    if (this.id && d) return this.mode === 'crops' ? d.label : `${this.itemName(d.item_id)}, ${feedDelivery(d)}`;
     return (
       { overview: 'Feed', daily: 'Feeding days', crops: 'Fodder crops', purchases: 'Feed purchases', items: 'Feed catalogue' } as Record<string, string>
     )[this.mode] ?? 'Feed';
@@ -227,9 +228,16 @@ export class FeedPage {
     return this.money(o.unknown_costs && !o.purchase_cost_minor ? null : o.purchase_cost_minor);
   }
   purchaseCostNote(o: FeedOverview): string {
-    if (!o.quantities.length) return 'No purchases in these dates';
-    if (!o.unknown_costs) return 'Every purchase total is known';
-    return `${o.unknown_costs} ${o.unknown_costs === 1 ? 'purchase' : 'purchases'} with an unknown total, not included`;
+    const n = o.month_only_left_out;
+    const leftOut = n
+      ? `${n} ${n === 1 ? 'purchase known only by its month' : 'purchases known only by their month'} left out: these dates cover part of that month`
+      : '';
+    const counted = !o.quantities.length
+      ? leftOut ? '' : 'No purchases in these dates'
+      : !o.unknown_costs
+        ? 'Every purchase total is known'
+        : `${o.unknown_costs} ${o.unknown_costs === 1 ? 'purchase' : 'purchases'} with an unknown total, not included`;
+    return [counted, leftOut].filter(Boolean).join(' · ');
   }
   agreement(r: FeedRecord) {
     return r.pricing === 'rate'
@@ -259,8 +267,7 @@ export class FeedPage {
         this.mode === 'crops' ?
         ((!this.cropSearch || (r.label + ' ' + (r.plot ?? '')).toLowerCase().includes(this.cropSearch.toLowerCase())) && (!this.cropStatus || (this.cropStatus === 'archived' ? r.archived : r.status === this.cropStatus && !r.archived))) :
         ((!this.itemFilter || r.item_id === this.itemFilter) &&
-          (!this.from || r.on >= this.from) &&
-          (!this.to || r.on <= this.to)),
+          deliveredWithin(r, this.from, this.to)),
     );
     if (this.mode === 'purchases') return rows.sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0));
     if (this.mode === 'items') return rows.sort((a, b) => Number(a.archived) - Number(b.archived) || a.label.localeCompare(b.label));
@@ -354,7 +361,7 @@ export class FeedPage {
   protected removalName(record: FeedRecord, entity: Removable): string {
     const noun = feedLabel(REMOVABLE[entity]);
     if (entity === 'sales') return `${noun} · ${record.buyer} · ${kanals(record.kanals ?? 0)}`;
-    const on = feedDay(record.on);
+    const on = feedDelivery(record);
     if (entity === 'sale_payments') {
       const buyer = this.detail()?.sales?.find((s) => s.id === record.sale_id)?.buyer;
       return [noun, buyer, on, formatMinor(record.amount_minor ?? 0)].filter(Boolean).join(' · ');

@@ -46,7 +46,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { canEstimate, parseDateEntry } from "../date-parse";
+import { UNPARSED_MESSAGE, canEstimate, parseDateEntry } from "../date-parse";
 import type { DateEntry, PrecisionDate } from "../date-parse";
 import { Card } from "../../ui/surface";
 import { ErrorPanel } from "../../ui/surface";
@@ -94,6 +94,10 @@ export class PrecisionDateControl {
   readonly initialValue = input<PrecisionDate | null>(null);
   readonly resetKey = input<string | number>(0);
   readonly allowTime = input(true);
+  /** Where a year alone is too little to file the record by: a day or a month is asked for. */
+  readonly needsMonth = input(false);
+  /** The stored field, so a refusal naming it lands on this box. */
+  readonly field = input<string | null>(null);
   private readonly initializationError = signal('');
   readonly raw = computed(() => ({
     text: this.text(),
@@ -121,16 +125,22 @@ export class PrecisionDateControl {
 
   protected readonly canEstimate = computed(() => canEstimate(this.text()));
 
-  readonly entry = computed<DateEntry>(() =>
-    this.initializationError()
-      ? { status: 'incomplete', message: this.initializationError() }
-      : parseDateEntry(this.text(), {
-          // Held but not applied where it cannot apply: the parser ignores it above
-          // a year, so a stale tick cannot alter a month or a day.
-          estimated: this.estimated(),
-          time: this.allowTime() ? this.time() : '',
-        }),
-  );
+  readonly entry = computed<DateEntry>(() => {
+    if (this.initializationError()) return { status: 'incomplete', message: this.initializationError() };
+    const typed = parseDateEntry(this.text(), {
+      // Held but not applied where it cannot apply: the parser ignores it above
+      // a year, so a stale tick cannot alter a month or a day.
+      estimated: this.estimated(),
+      time: this.allowTime() ? this.time() : '',
+    });
+    if (!this.needsMonth()) return typed;
+    if (typed.status === 'complete' && !['day', 'month'].includes(typed.value.date_precision))
+      return { status: 'incomplete', message: `Add the month, such as Nov ${typed.value.occurred_on.slice(0, 4)}.` };
+    // The usual message offers a bare year as an example, which this box refuses.
+    if (typed.status === 'incomplete' && typed.message === UNPARSED_MESSAGE)
+      return { status: 'incomplete', message: 'Not a date this understands. Try Nov 2026, or 6 Nov 2026.' };
+    return typed;
+  });
 
   protected readonly precision = computed(() => {
     const e = this.entry();
