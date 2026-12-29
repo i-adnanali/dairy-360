@@ -330,6 +330,9 @@ test("v7 upgrade adds feed while preserving populated milk, animal and payroll r
     "daily",
     "expenses",
     "purchases",
+    // Migration 17's two, before the crops they point at.
+    "sale_payments",
+    "sales",
     "crops",
     "items",
     "revisions",
@@ -349,8 +352,8 @@ test("v7 upgrade adds feed while preserving populated milk, animal and payroll r
   f.db.exec('ALTER TABLE registry_destinations DROP COLUMN standing_session');
   f.db.pragma("user_version = 7");
   const result = applyRegistrySchema(f.db);
-  assert.equal(result.applied, 9);
-  assert.equal(result.to, 16);
+  assert.equal(result.applied, 10);
+  assert.equal(result.to, 17);
   assert.deepEqual(
     tables.map((t) => f.db.prepare("SELECT * FROM " + t).all()),
     before,

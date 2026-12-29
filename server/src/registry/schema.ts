@@ -1689,6 +1689,16 @@ ALTER TABLE registry_destinations ADD COLUMN standing_session TEXT
   );
 `;
 
+// Migration 17: fodder sold standing, by the kanal, and what each buyer has paid.
+// Two plain CREATEs beside the feed tables; nothing existing is touched. These are
+// NOT milk: they never reach registry_payments or a buyer's milk balance.
+const MIGRATION_17_FODDER_SALES = `
+CREATE TABLE registry_feed_sales (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, crop_id TEXT NOT NULL REFERENCES registry_feed_crops(id), data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE registry_feed_sale_payments (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, sale_id TEXT NOT NULL REFERENCES registry_feed_sales(id), data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE INDEX registry_feed_sales_crop ON registry_feed_sales(crop_id);
+CREATE INDEX registry_feed_sale_payments_sale ON registry_feed_sale_payments(sale_id);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_1_REGISTRY) },
   { up: (db) => db.exec(MIGRATION_2_ESTIMATED_JAN_FIRST), rebuildsTables: true },
@@ -1730,6 +1740,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_15_EXCEPT_MONTH) },
   // One ADD COLUMN. No table is rebuilt, so no `rebuildsTables`.
   { up: (db) => db.exec(MIGRATION_16_ONE_SESSION) },
+  // Two plain CREATEs. No table is rebuilt, so no `rebuildsTables`.
+  { up: (db) => db.exec(MIGRATION_17_FODDER_SALES) },
 ];
 
 /** The version a fully-migrated database reports. */
@@ -1956,6 +1968,8 @@ export const REGISTRY_TABLES = [
   'registry_feed_recipients',
   'registry_feed_revisions',
   'registry_feed_requests',
+  'registry_feed_sales',
+  'registry_feed_sale_payments',
 
   'registry_animal_events',
   'registry_animal_status',

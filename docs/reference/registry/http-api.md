@@ -98,6 +98,18 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | POST | `/feed/daily` | Create with provenance and revision 0 |
 | POST | `/feed/daily/:id` | Correct with expected revision |
 | POST | `/feed/daily/:id/delete` | Remove with reference protection; identities refuse and use archive instead |
+| GET | `/feed/sales` | List records |
+| GET | `/feed/sales/:id` | Review record |
+| GET | `/feed/sales/:id/revisions` | Recoverable correction history |
+| POST | `/feed/sales` | Create with provenance and revision 0 |
+| POST | `/feed/sales/:id` | Correct with expected revision |
+| POST | `/feed/sales/:id/delete` | Remove with reference protection; identities refuse and use archive instead |
+| GET | `/feed/sale_payments` | List records |
+| GET | `/feed/sale_payments/:id` | Review record |
+| GET | `/feed/sale_payments/:id/revisions` | Recoverable correction history |
+| POST | `/feed/sale_payments` | Create with provenance and revision 0 |
+| POST | `/feed/sale_payments/:id` | Correct with expected revision |
+| POST | `/feed/sale_payments/:id/delete` | Remove with reference protection; identities refuse and use archive instead |
 
 
 ## Requests and errors

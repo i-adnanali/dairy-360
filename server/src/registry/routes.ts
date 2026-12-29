@@ -2,7 +2,7 @@ import { registryList } from './lists';
 import { analytics } from './analytics';
 import { healthWithdrawals } from './health-reads';
 import { healthRouter } from './health-routes';
-import { checkFeed, feedList, feedGet, feedDaily, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, cropDays, object, type FeedEntity } from './feed';
+import { checkFeed, feedList, feedGet, feedDaily, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, cropDays, object, FEED_ENTITIES } from './feed';
 // Animal registry -- HTTP routes for the entry UI.
 //
 // ---------------------------------------------------------------------------
@@ -439,7 +439,7 @@ export function registryRouter(db: Db): express.Router {
     res.json(feedOverview(db,String(req.query.from ?? first ?? farmToday()),String(req.query.to ?? farmToday())));
   }));
   router.get('/feed/daily/on/:on', handle((req,res) => res.json(feedDaily(db,req.params.on))));
-  for (const entity of ['items','crops','expenses','purchases','daily'] as FeedEntity[]) {
+  for (const entity of FEED_ENTITIES) {
     router.get('/feed/'+entity, handle((_req,res) => res.json(feedList(db,entity))));
     router.get('/feed/'+entity+'/:id', handle((req,res) => {
       const record = feedGet(db,entity,req.params.id);
@@ -448,8 +448,11 @@ export function registryRouter(db: Db): express.Router {
     router.get('/feed/'+entity+'/:id/revisions', handle((req,res) => res.json(db.prepare('SELECT * FROM registry_feed_revisions WHERE entity=? AND entity_id=? ORDER BY revision').all(entity,req.params.id))));
     const save = (req: Request, id?: string) => {
       const b = object(req.body);
-      // Only days, purchases and expenses have an `on`; a crop's dates may be plans.
+      // Only days, purchases, expenses and payments have an `on`; a crop's dates may be plans.
       notInFuture(b.on, 'on');
+      // An approximate date is stored as the first day of its month or year, so
+      // "agreed this month" has already happened.
+      notInFuture(b.agreed_on, 'agreed_on');
       return feedSave(db, entity, b, id);
     };
     router.post('/feed/'+entity, feedWrite(req => save(req)));

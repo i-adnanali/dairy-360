@@ -10,7 +10,24 @@ import { snapshot } from "./store";
 import { SOURCE_FORMS, type DatePrecision } from "./types";
 import type { Db } from "./schema";
 
-export type FeedEntity = "items" | "crops" | "expenses" | "purchases" | "daily";
+export type FeedEntity =
+  | "items"
+  | "crops"
+  | "expenses"
+  | "purchases"
+  | "daily"
+  | "sales"
+  | "sale_payments";
+/** Every entity, a record's parent before the record itself. */
+export const FEED_ENTITIES: readonly FeedEntity[] = [
+  "items",
+  "crops",
+  "expenses",
+  "purchases",
+  "daily",
+  "sales",
+  "sale_payments",
+];
 export type FeedData = Record<string, unknown>;
 export interface FeedRecord extends FeedData {
   id: string;
@@ -102,6 +119,24 @@ function provenance(b: FeedData): FeedData {
     observed_by: text(b, "observed_by"),
   };
 }
+/** `<key>_on` with `<key>_precision`, for each key: both, or neither. */
+function datedFields(b: FeedData, keys: string[]): FeedData {
+  const dates: FeedData = {};
+  for (const k of keys) {
+    const on = text(b, k + "_on"),
+      precision = text(b, k + "_precision");
+    if (on) {
+      feedDate(on, k + "_on");
+      assertDatePrecision({
+        occurred_on: on,
+        date_precision: precision as DatePrecision,
+      });
+    } else if (precision) fail(k + "_on", "A date precision needs a date.");
+    dates[k + "_on"] = on;
+    dates[k + "_precision"] = precision;
+  }
+  return dates;
+}
 export function feedList(db: Db, entity: FeedEntity): FeedRecord[] {
   return (
     db
@@ -152,6 +187,22 @@ export function feedRecipients(db: Db, on: string) {
   );
   return { on, herd, milking: herd.filter((a) => milk.has(a.id)) };
 }
+/** What a season's deal comes to, in paisa. A rate is always per ONE kanal. */
+export const saleDue = (kanals: number, rate_minor: number): number =>
+  amountMinor(kanals, rate_minor, 1);
+/** The record each entity hangs from, as its own indexed column. */
+function parentColumn(entity: FeedEntity): string | null {
+  return (
+    (
+      {
+        expenses: "crop_id",
+        purchases: "item_id",
+        sales: "crop_id",
+        sale_payments: "sale_id",
+      } as Partial<Record<FeedEntity, string>>
+    )[entity] ?? null
+  );
+}
 function normalize(
   db: Db,
   entity: FeedEntity,
@@ -180,23 +231,9 @@ function normalize(
     };
   }
   if (entity === "crops") {
-    const dates: FeedData = {};
-    for (const k of ["sowing", "cutting_start", "cutting_end"]) {
-      const on = text(b, k + "_on"),
-        precision = text(b, k + "_precision");
-      if (on) {
-        feedDate(on, k + "_on");
-        assertDatePrecision({
-          occurred_on: on,
-          date_precision: precision as DatePrecision,
-        });
-      } else if (precision) fail(k + "_on", "A date precision needs a date.");
-      dates[k + "_on"] = on;
-      dates[k + "_precision"] = precision;
-    }
     return {
       ...base,
-      ...dates,
+      ...datedFields(b, ["sowing", "cutting_start", "cutting_end"]),
       label: text(b, "label", true),
       plot: text(b, "plot"),
       acreage: number(b, "acreage"),
@@ -220,6 +257,44 @@ function normalize(
         "other",
       ]),
       amount_minor: number(b, "amount_minor", true, true),
+    };
+  }
+  if (entity === "sales") {
+    const crop_id = text(b, "crop_id", true)!;
+    feedGet(db, "crops", crop_id);
+    if (old && old.crop_id !== crop_id)
+      fail("crop_id", "This sale belongs to another crop.");
+    const kanals = number(b, "kanals", true)!,
+      rate_minor = number(b, "rate_minor", false, true);
+    if (rate_minor === 0)
+      fail(
+        "rate_minor",
+        "Enter a rate above zero, or leave it blank until it is agreed.",
+      );
+    if (rate_minor !== null && !Number.isSafeInteger(saleDue(kanals, rate_minor)))
+      fail("rate_minor", "The calculated amount is too large.");
+    return {
+      ...base,
+      ...datedFields(b, ["agreed"]),
+      crop_id,
+      buyer: text(b, "buyer", true),
+      kanals,
+      rate_minor,
+    };
+  }
+  if (entity === "sale_payments") {
+    const sale_id = text(b, "sale_id", true)!;
+    feedGet(db, "sales", sale_id);
+    if (old && old.sale_id !== sale_id)
+      fail("sale_id", "This payment belongs to another sale.");
+    const amount_minor = number(b, "amount_minor", true, true);
+    if (amount_minor === 0) fail("amount_minor", "Enter a payment above zero.");
+    return {
+      ...base,
+      sale_id,
+      on: feedDate(b.on),
+      amount_minor,
+      method: choice(b, "method", ["cash", "bank"]),
     };
   }
   if (entity === "purchases") {
@@ -488,14 +563,12 @@ export function feedSave(
             "A feeding summary already exists on that date. Open it to review; it will not be overwritten.",
           );
       }
-      const cols =
-        entity === "expenses"
-          ? { crop_id: record.crop_id }
-          : entity === "purchases"
-            ? { item_id: record.item_id }
-            : entity === "daily"
-              ? { on_date: record.on }
-              : {};
+      const parent = parentColumn(entity);
+      const cols = parent
+        ? { [parent]: record[parent] }
+        : entity === "daily"
+          ? { on_date: record.on }
+          : {};
       const keys = ["id", "revision", "data", ...Object.keys(cols)],
         values = [
           record.id,
@@ -599,6 +672,16 @@ export function feedRemove(
         fail(
           "id",
           "This purchase is linked to feeding history. Correct the feeding sources first, or retain and correct this purchase.",
+        );
+      if (
+        entity === "sales" &&
+        db
+          .prepare("SELECT 1 FROM registry_feed_sale_payments WHERE sale_id=?")
+          .get(id)
+      )
+        fail(
+          "id",
+          "This sale has payments. Remove its payments first, or correct the sale.",
         );
       audit(db, entity, id, old.revision + 1, "remove", old, null, b);
       db.prepare(`DELETE FROM registry_feed_${entity} WHERE id=?`).run(id);
@@ -736,13 +819,8 @@ export function checkFeed(
   const issues: { invariant: number; name: string; detail: string }[] = [];
   const issue = (detail: string) =>
     issues.push({ invariant: 29, name: "feed-record-integrity", detail });
-  for (const entity of [
-    "items",
-    "crops",
-    "expenses",
-    "purchases",
-    "daily",
-  ] as FeedEntity[]) {
+  for (const entity of FEED_ENTITIES) {
+    const parent = parentColumn(entity);
     for (const row of db
       .prepare(`SELECT * FROM registry_feed_${entity}`)
       .all() as FeedData[]) {
@@ -757,8 +835,7 @@ export function checkFeed(
           if (JSON.stringify(value) !== JSON.stringify(r[key]))
             issue(`${entity} ${r.id}: inconsistent ${key}.`);
         if (
-          (entity === "purchases" && r.item_id !== row.item_id) ||
-          (entity === "expenses" && r.crop_id !== row.crop_id) ||
+          (parent && r[parent] !== row[parent]) ||
           (entity === "daily" && r.on !== row.on_date)
         )
           issue(`${entity} ${r.id}: relationship disagrees with record.`);
