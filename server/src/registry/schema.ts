@@ -1699,6 +1699,20 @@ CREATE INDEX registry_feed_sales_crop ON registry_feed_sales(crop_id);
 CREATE INDEX registry_feed_sale_payments_sale ON registry_feed_sale_payments(sale_id);
 `;
 
+// Migration 18: 'purchased' as a feed source, for files that lack it. Migration 8
+// names it, but some files were created from an early draft of migration 8 that did
+// not, so there every feeding from purchased stock failed to save. Rebuilt from the
+// text of migration 8, so a file that was already right is unchanged in meaning.
+const MIGRATION_18_PURCHASED_SOURCE = `
+CREATE TABLE registry_feed_sources_new (id TEXT PRIMARY KEY, line_id TEXT NOT NULL REFERENCES registry_feed_lines(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK(kind IN ('crop','purchase','purchased','other','unknown')), crop_id TEXT REFERENCES registry_feed_crops(id), purchase_id TEXT REFERENCES registry_feed_purchases(id), CHECK((kind='crop' AND crop_id IS NOT NULL AND purchase_id IS NULL) OR (kind='purchase' AND purchase_id IS NOT NULL AND crop_id IS NULL) OR (kind IN ('purchased','other','unknown') AND crop_id IS NULL AND purchase_id IS NULL)));
+INSERT INTO registry_feed_sources_new (id, line_id, kind, crop_id, purchase_id)
+  SELECT id, line_id, kind, crop_id, purchase_id FROM registry_feed_sources;
+DROP TABLE registry_feed_sources;
+ALTER TABLE registry_feed_sources_new RENAME TO registry_feed_sources;
+CREATE INDEX registry_feed_sources_crop ON registry_feed_sources(crop_id);
+CREATE INDEX registry_feed_sources_purchase ON registry_feed_sources(purchase_id);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_1_REGISTRY) },
   { up: (db) => db.exec(MIGRATION_2_ESTIMATED_JAN_FIRST), rebuildsTables: true },
@@ -1742,6 +1756,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_16_ONE_SESSION) },
   // Two plain CREATEs. No table is rebuilt, so no `rebuildsTables`.
   { up: (db) => db.exec(MIGRATION_17_FODDER_SALES) },
+  // Rebuilds registry_feed_sources to widen its `kind` CHECK. Nothing points at it.
+  { up: (db) => db.exec(MIGRATION_18_PURCHASED_SOURCE), rebuildsTables: true },
 ];
 
 /** The version a fully-migrated database reports. */

@@ -544,11 +544,11 @@ test('a fresh database lands on the current target version, now 17', () => {
   // letting TARGET_VERSION verify itself against itself.
   const db = freshDb();
   assert.equal(db.pragma('user_version', { simple: true }), TARGET_VERSION);
-  assert.equal(TARGET_VERSION, 17);
+  assert.equal(TARGET_VERSION, 18);
   db.close();
 });
 
-test('migrations 2 through 17 upgrade a v1 database and PRESERVE its rows', () => {
+test('migrations 2 through 18 upgrade a v1 database and PRESERVE its rows', () => {
   // The rebuild is create-copy-drop-rename. The copy is the part that would
   // silently lose data if it were wrong, so it is tested with data present --
   // even though the real database was empty when this shipped.
@@ -570,13 +570,13 @@ test('migrations 2 through 17 upgrade a v1 database and PRESERVE its rows', () =
 
   const result = runMigrations(db);
   assert.equal(result.from, 1);
-  assert.equal(result.to, 17);
+  assert.equal(result.to, 18);
   assert.equal(
     result.applied,
-    16,
+    17,
     'the estimated-convention rebuild, the milking table, the override columns, ' +
       'the four sales tables, the six labour tables, the staff-destination rebuild, ' +
-      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger, the yearly-benefit rebuild, the except-month columns, the one-session column AND the fodder-sales tables',
+      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger, the yearly-benefit rebuild, the except-month columns, the one-session column, the fodder-sales tables AND the feed-source rebuild',
   );
 
   const rows = db
@@ -674,12 +674,12 @@ test('migration 4 MOVES a payload override into the columns, and out of the payl
 
   const result = runMigrations(db);
   assert.equal(result.from, 3);
-  assert.equal(result.to, 17);
+  assert.equal(result.to, 18);
   assert.equal(
     result.applied,
-    14,
+    15,
     'the override rebuild, the sales tables, the labour tables, the staff rebuild, ' +
-      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger, the yearly-benefit rebuild, the except-month columns, the one-session column and the fodder-sales tables',
+      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger, the yearly-benefit rebuild, the except-month columns, the one-session column, the fodder-sales tables and the feed-source rebuild',
   );
 
   const rows = db
@@ -1393,8 +1393,8 @@ test('migration 10: every existing row survives unchanged, with its triggers and
 
   const result = runMigrations(db);
   assert.equal(result.from, 9);
-  assert.equal(result.to, 17);
-  assert.equal(result.applied, 8);
+  assert.equal(result.to, 18);
+  assert.equal(result.applied, 9);
 
   assert.deepEqual(snapshot(), before, 'every column of every row is unchanged');
 
@@ -1433,8 +1433,8 @@ test('migration 10: every existing row survives unchanged, with its triggers and
   db.close();
 });
 
-test('the schema version is 17', () => {
-  assert.equal(TARGET_VERSION, 17);
+test('the schema version is 18', () => {
+  assert.equal(TARGET_VERSION, 18);
 });
 
 // ---------------------------------------------------------------------------
@@ -1472,7 +1472,7 @@ test('migration 11 keeps every row of a version-10 database', () => {
 
   const result = runMigrations(db);
   assert.equal(result.from, 10);
-  assert.equal(result.to, 17);
+  assert.equal(result.to, 18);
 
   assert.deepEqual(snapshot(), before, 'same ids, types and payloads');
   assert.throws(
@@ -1519,7 +1519,7 @@ test('migration 12 turns one override into a one-element list', () => {
 
   const result = runMigrations(db);
   assert.equal(result.from, 11);
-  assert.equal(result.to, 17);
+  assert.equal(result.to, 18);
 
   const rows = db
     .prepare(`SELECT id, override_checks, override_reason FROM registry_animal_events ORDER BY id`)
@@ -1617,8 +1617,8 @@ test('migration 12 keeps the append-only triggers and every index', () => {
 // Migration 13 -- two calving window names join the override vocabulary
 // ---------------------------------------------------------------------------
 
-test('TARGET_VERSION is 17', () => {
-  assert.equal(TARGET_VERSION, 17);
+test('TARGET_VERSION is 18', () => {
+  assert.equal(TARGET_VERSION, 18);
 });
 
 test('migration 13 accepts the calving window names', () => {
@@ -1668,8 +1668,8 @@ test('migration 13 keeps every row of a version-12 database', () => {
 
   const result = runMigrations(db);
   assert.equal(result.from, 12);
-  assert.equal(result.to, 17);
-  assert.equal(result.applied, 5);
+  assert.equal(result.to, 18);
+  assert.equal(result.applied, 6);
 
   assert.deepEqual(snapshot(), before, 'every column of every row is identical');
   assert.deepEqual(db.pragma('foreign_key_check'), []);
@@ -1729,8 +1729,8 @@ test('migration 14 keeps every benefit row of a version-13 database', () => {
 
   const result = runMigrations(db);
   assert.equal(result.from, 13);
-  assert.equal(result.to, 17);
-  assert.equal(result.applied, 4);
+  assert.equal(result.to, 18);
+  assert.equal(result.applied, 5);
 
   assert.deepEqual(rows(), before.map((r) => ({ ...r, month: null, except_month: null })), 'only empty months are added');
   assert.deepEqual(
@@ -1821,7 +1821,7 @@ test('migration 16 leaves an existing destination expected in every session', ()
      VALUES ('dst_1','Bashir','dodhi',1,1,'2026-01-01','adnan','t')`,
   ).run();
   const before = db.prepare(`SELECT * FROM registry_destinations`).all() as object[];
-  assert.equal(runMigrations(db).applied, 2);
+  assert.equal(runMigrations(db).applied, 3);
   assert.deepEqual(
     db.prepare(`SELECT * FROM registry_destinations`).all(),
     before.map((r) => ({ ...r, standing_session: null })),

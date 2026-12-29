@@ -352,8 +352,8 @@ test("v7 upgrade adds feed while preserving populated milk, animal and payroll r
   f.db.exec('ALTER TABLE registry_destinations DROP COLUMN standing_session');
   f.db.pragma("user_version = 7");
   const result = applyRegistrySchema(f.db);
-  assert.equal(result.applied, 10);
-  assert.equal(result.to, 17);
+  assert.equal(result.applied, 11);
+  assert.equal(result.to, 18);
   assert.deepEqual(
     tables.map((t) => f.db.prepare("SELECT * FROM " + t).all()),
     before,
@@ -388,5 +388,55 @@ test("unlinked purchased sources count honestly; linked purchases cannot change 
   feedSave(f.db, "daily", { ...f.daily, lines }, f.daily.id);
   assert.equal(feedOverview(f.db, AS_OF, AS_OF).purchased_days, 1);
   assert.deepEqual(checkFeed(f.db), []);
+  f.db.close();
+});
+
+test("migration 18 lets an older file record purchased stock, and keeps every source", () => {
+  // Some files were created from an early draft of migration 8 whose source kinds
+  // had no 'purchased'. Every feeding with that source then failed to save.
+  const f = fixture();
+  const shape = () =>
+    f.db
+      .prepare(
+        "SELECT type, name, sql FROM sqlite_master WHERE tbl_name='registry_feed_sources' ORDER BY name",
+      )
+      .all() as { type: string; name: string; sql: string | null }[];
+  const names = shape().map((o) => o.name);
+  const rows = () =>
+    f.db.prepare("SELECT * FROM registry_feed_sources ORDER BY id").all();
+  const before = rows();
+  assert.ok(before.length > 0, "the fixture has sources to keep");
+  f.db.exec(`
+    CREATE TABLE draft (id TEXT PRIMARY KEY, line_id TEXT NOT NULL REFERENCES registry_feed_lines(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK(kind IN ('crop','purchase','other','unknown')), crop_id TEXT REFERENCES registry_feed_crops(id), purchase_id TEXT REFERENCES registry_feed_purchases(id), CHECK((kind='crop' AND crop_id IS NOT NULL AND purchase_id IS NULL) OR (kind='purchase' AND purchase_id IS NOT NULL AND crop_id IS NULL) OR (kind IN ('other','unknown') AND crop_id IS NULL AND purchase_id IS NULL)));
+    INSERT INTO draft SELECT * FROM registry_feed_sources;
+    DROP TABLE registry_feed_sources;
+    ALTER TABLE draft RENAME TO registry_feed_sources;
+    CREATE INDEX registry_feed_sources_crop ON registry_feed_sources(crop_id);
+    CREATE INDEX registry_feed_sources_purchase ON registry_feed_sources(purchase_id);
+  `);
+  f.db.pragma("user_version = 17");
+  const lines = structuredClone(f.daily.lines as FeedData[]);
+  lines[0].sources = [{ kind: "purchased", ref_id: null }];
+  const save = () =>
+    feedSave(f.db, "daily", { ...f.daily, lines }, f.daily.id);
+  assert.throws(save, /CHECK constraint failed/, "the older file refuses it");
+
+  assert.equal(applyRegistrySchema(f.db).applied, 1);
+
+  assert.deepEqual(rows(), before);
+  assert.deepEqual(shape().map((o) => o.name), names, "same indexes");
+  assert.equal(f.db.pragma("foreign_keys", { simple: true }), 1);
+  save();
+  assert.deepEqual(checkFeed(f.db), []);
+  // The rest of the rule still holds: purchased stock names no record.
+  const line = f.db.prepare("SELECT id FROM registry_feed_lines").get() as { id: string };
+  const crop = f.db.prepare("SELECT id FROM registry_feed_crops").get() as { id: string };
+  assert.throws(
+    () =>
+      f.db
+        .prepare("INSERT INTO registry_feed_sources VALUES ('x',?,'purchased',?,NULL)")
+        .run(line.id, crop.id),
+    /CHECK constraint failed/,
+  );
   f.db.close();
 });

@@ -43,6 +43,8 @@ Migration 8 adds ten `registry_feed_*` tables, with no seed data and no alterati
 
 Migration 17 adds `registry_feed_sales` and `registry_feed_sale_payments` in the same shape, each pointing at its crop or its sale. Totals are derived on every read by `cropSales` in [feed-sales.ts](../../../server/src/registry/feed-sales.ts) and never stored.
 
+Migration 18 rebuilds `registry_feed_sources`, keeping every row, so that a file created from an early draft of migration 8 also accepts purchased stock with no linked invoice as a source.
+
 Every successful create/update/remove appends an immutable before/after revision with operation, recorder, source and server timestamp in the same transaction. Items/crops archive; expense, purchase, daily, sale and payment removal retains revisions. A referenced purchase cannot be removed or changed to a different item or a delivery after its linked feeding. Detail screens expose correction history; removed IDs remain readable through their `/revisions` endpoint and backup, without a one-click restore action. To restore, review the prior content and enter a new effective record.
 
 Whole-summary replacement and its revision are atomic. Expected revisions reject stale edits with HTTP 409. The daily conflict panel loads the occupied date alongside the preserved draft and requires explicit adoption. An occupied date is never overwritten.

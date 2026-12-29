@@ -15,7 +15,7 @@ import { cropSales, type SalesSummary, type SaleView } from "./feed-sales";
 import { dumpRecordTables } from "./backup";
 import type { RegistryError } from "./errors";
 import { harnessApp } from "./harness";
-import { applyRegistrySchema, REGISTRY_TABLES } from "./schema";
+import { MIGRATIONS, REGISTRY_TABLES } from "./schema";
 import { farmToday } from "./time";
 
 const by = { source_form: "direct_entry", recorded_by: "tester" };
@@ -257,7 +257,6 @@ test("migration 17 adds two empty tables to a full version-16 database and chang
   const { db } = staffedHerd(AS_OF);
   addFeedFixtures(db, AS_OF);
   db.exec("DROP TABLE registry_feed_sale_payments; DROP TABLE registry_feed_sales");
-  db.pragma("user_version = 16");
   const older = REGISTRY_TABLES.filter((t) => !t.startsWith("registry_feed_sale"));
   const state = () => ({
     schema: db
@@ -266,7 +265,8 @@ test("migration 17 adds two empty tables to a full version-16 database and chang
     rows: older.map((t) => db.prepare(`SELECT * FROM ${t}`).all()),
   });
   const before = state();
-  assert.deepEqual(applyRegistrySchema(db), { from: 16, to: 17, applied: 1 });
+  // This one alone: a later migration may rebuild a table this one must not touch.
+  MIGRATIONS[16].up(db);
   assert.deepEqual(state(), before);
   assert.equal(count(db, "registry_feed_sales"), 0);
   assert.equal(count(db, "registry_feed_sale_payments"), 0);
