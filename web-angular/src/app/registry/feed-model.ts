@@ -58,6 +58,40 @@ export interface FeedRecord {
   expenses?: FeedRecord[];
   supply_days?: string[];
   expense_minor?: number;
+  // A season's sale of standing fodder, and what has been paid against it.
+  buyer: string;
+  kanals: number | null;
+  rate_minor: number | null;
+  agreed_on: string | null;
+  agreed_precision: string | null;
+  sale_id: string;
+  method: string;
+  sales?: SaleView[];
+  sales_summary?: SalesSummary;
+}
+/** One sale with the server's arithmetic. A null amount means no rate is agreed. */
+export interface SaleView extends FeedRecord {
+  due_minor: number | null;
+  paid_minor: number;
+  /** Positive: owes. Negative: in credit. */
+  balance_minor: number | null;
+  /** Newest first. */
+  payments: FeedRecord[];
+}
+/** The server half is feed-sales.ts, which says what each figure counts. */
+export interface SalesSummary {
+  sales: number;
+  unrated: number;
+  kanals_sold: number;
+  kanals_total: number | null;
+  kanals_kept: number | null;
+  kanals_over: number;
+  due_minor: number;
+  paid_minor: number;
+  owed_minor: number;
+  credit_minor: number;
+  expense_minor: number;
+  net_minor: number | null;
 }
 export const categories = ['fresh_fodder', 'silage', 'concentrate', 'addition', 'other'];
 export function blankFeed(): FeedRecord {
@@ -101,6 +135,13 @@ export function blankFeed(): FeedRecord {
     recorded_by: '',
     source_ref: null,
     recorded_at: '',
+    buyer: '',
+    kanals: null,
+    rate_minor: null,
+    agreed_on: null,
+    agreed_precision: null,
+    sale_id: '',
+    method: 'cash',
   };
 }
 export interface FeedDay {
@@ -132,7 +173,9 @@ export type FeedItem = FeedIdentity & Pick<FeedRecord, 'label' | 'category' | 'a
 export type FeedCrop = FeedIdentity & Pick<FeedRecord, 'item_id' | 'plot' | 'acreage' | 'status' | 'sowing_on' | 'sowing_precision' | 'cutting_start_on' | 'cutting_start_precision' | 'cutting_end_on' | 'cutting_end_precision'>;
 export type FeedExpense = FeedIdentity & Pick<FeedRecord, 'crop_id' | 'on' | 'category' | 'amount_minor'>;
 export type FeedPurchase = FeedIdentity & Pick<FeedRecord, 'item_id' | 'on' | 'supplier' | 'quantity' | 'unit' | 'pricing' | 'basis_quantity' | 'basis_price_minor' | 'basis_unit' | 'goods_minor' | 'transport_minor' | 'other_minor' | 'total_minor'>;
-export type FeedWireRecord = FeedItem | FeedCrop | FeedExpense | FeedPurchase;
+export type FeedSale = FeedIdentity & Pick<FeedRecord, 'crop_id' | 'buyer' | 'kanals' | 'rate_minor' | 'agreed_on' | 'agreed_precision'>;
+export type FeedSalePayment = FeedIdentity & Pick<FeedRecord, 'sale_id' | 'on' | 'amount_minor' | 'method'>;
+export type FeedWireRecord = FeedItem | FeedCrop | FeedExpense | FeedPurchase | FeedSale | FeedSalePayment;
 export function normalizeFeed(record: FeedWireRecord): FeedRecord {
   return { ...blankFeed(), ...structuredClone(record) };
 }

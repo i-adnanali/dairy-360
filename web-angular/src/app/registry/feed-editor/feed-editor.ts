@@ -46,6 +46,7 @@ export class FeedEditor {
   readonly record = input<FeedWireRecord | null>(null);
   readonly items = input<FeedRecord[]>([]);
   readonly cropId = input('');
+  readonly saleId = input('');
   /** Off where the page heading already names the form ("Add crop" on /feed/crops/new). */
   readonly titled = input(true);
   protected readonly label = feedLabel;
@@ -70,18 +71,36 @@ export class FeedEditor {
     'separate_labour',
     'other',
   ];
-  readonly dateKeys = ['sowing', 'cutting_start', 'cutting_end'];
+  /** The approximate dates this form carries, as `<key>_on` and `<key>_precision`. */
+  get dateKeys(): string[] {
+    return (
+      ({ crops: ['sowing', 'cutting_start', 'cutting_end'], sales: ['agreed'] } as Record<string, string[]>)[
+        this.entity()
+      ] ?? []
+    );
+  }
   draft = blankFeed();
   dates: Record<string, string> = {};
   guesses: Record<string, boolean> = {};
   rate: number | null = null;
   goods: number | null = null;
   amount: number | null = null;
+  kanalRate: number | null = null;
   transport = 0;
   other = 0;
   localError = '';
   latest: FeedWireRecord | null = null;
   originalRecord: FeedWireRecord | null = null;
+  /** Paisa in the record, rupees in the boxes. */
+  private loadMoney(): void {
+    const rupees = (minor: number | null) => (minor === null ? null : minor / 100);
+    this.rate = rupees(this.draft.basis_price_minor);
+    this.goods = rupees(this.draft.goods_minor);
+    this.amount = rupees(this.draft.amount_minor);
+    this.kanalRate = rupees(this.draft.rate_minor);
+    this.transport = this.draft.transport_minor / 100;
+    this.other = this.draft.other_minor / 100;
+  }
   private readonly conflictCdr = inject(ChangeDetectorRef);
   private compareGeneration = 0;
   async compareLatest() {
@@ -108,11 +127,7 @@ export class FeedEditor {
       if (generation !== this.compareGeneration || this.latest !== latest) return;
       this.originalRecord = structuredClone(latest);
       this.draft = normalizeFeed(latest);
-      this.rate = this.draft.basis_price_minor === null ? null : this.draft.basis_price_minor / 100;
-      this.goods = this.draft.goods_minor === null ? null : this.draft.goods_minor / 100;
-      this.amount = this.draft.amount_minor === null ? null : this.draft.amount_minor / 100;
-      this.transport = this.draft.transport_minor / 100;
-      this.other = this.draft.other_minor / 100;
+      this.loadMoney();
       this.dateEntries = {};
       this.dateGeneration++;
       this.latest = null;
@@ -131,6 +146,7 @@ export class FeedEditor {
       rate: this.rate,
       goods: this.goods,
       amount: this.amount,
+      kanalRate: this.kanalRate,
       transport: this.transport,
       other: this.other,
     }),
@@ -187,12 +203,9 @@ export class FeedEditor {
         ...blankFeed(),
         ...structuredClone(this.record() ?? {}),
         crop_id: this.cropId() || (this.record() ? normalizeFeed(this.record()!).crop_id : '') || '',
+        sale_id: this.saleId() || (this.record() ? normalizeFeed(this.record()!).sale_id : '') || '',
       };
-      this.rate = this.draft.basis_price_minor === null ? null : this.draft.basis_price_minor / 100;
-      this.goods = this.draft.goods_minor === null ? null : this.draft.goods_minor / 100;
-      this.amount = this.draft.amount_minor === null ? null : this.draft.amount_minor / 100;
-      this.transport = this.draft.transport_minor / 100;
-      this.other = this.draft.other_minor / 100;
+      this.loadMoney();
       this.dateGeneration++;
       for (const k of this.dateKeys) {
         const d = this.draft as unknown as Record<string, unknown>;
@@ -214,10 +227,14 @@ export class FeedEditor {
   noun() {
     return (
       (
-        { items: 'feed item', crops: 'crop', expenses: 'expense', purchases: 'purchase' } as Record<
-          string,
-          string
-        >
+        {
+          items: 'feed item',
+          crops: 'crop',
+          expenses: 'expense',
+          purchases: 'purchase',
+          sales: 'sale',
+          sale_payments: 'payment',
+        } as Record<string, string>
       )[this.entity()] ?? 'record'
     );
   }
@@ -237,7 +254,7 @@ export class FeedEditor {
     )
       return;
     this.localError = '';
-    for (const value of [this.rate, this.goods, this.amount, this.transport, this.other]) {
+    for (const value of [this.rate, this.goods, this.amount, this.kanalRate, this.transport, this.other]) {
       if (value !== null && rupeesToMinor(String(value)) === null) {
         this.localError = 'Enter non-negative rupee amounts with at most two decimal places.';
         return;
@@ -249,23 +266,23 @@ export class FeedEditor {
       basis_price_minor: this.rate === null ? null : Math.round(this.rate * 100),
       goods_minor: this.goods === null ? null : Math.round(this.goods * 100),
       amount_minor: this.amount === null ? null : Math.round(this.amount * 100),
+      rate_minor: this.kanalRate === null ? null : Math.round(this.kanalRate * 100),
       transport_minor: Math.round(this.transport * 100),
       other_minor: Math.round(this.other * 100),
     };
-    if (this.entity() === 'crops')
-      for (const k of this.dateKeys) {
-        const e = this.dateEntries[k];
-        // An untouched control retains the stored date and its exact precision.
-        if (!e) continue;
-        if (e.status === 'incomplete') {
-          this.localError = `Finish or clear the ${this.words(k)} date.`;
-          return;
-        }
-        Object.assign(body, {
-          [k + '_on']: e.status === 'complete' ? e.value.occurred_on : null,
-          [k + '_precision']: e.status === 'complete' ? e.value.date_precision : null,
-        });
+    for (const k of this.dateKeys) {
+      const e = this.dateEntries[k];
+      // An untouched control retains the stored date and its exact precision.
+      if (!e) continue;
+      if (e.status === 'incomplete') {
+        this.localError = `Finish or clear the ${this.words(k)} date.`;
+        return;
       }
+      Object.assign(body, {
+        [k + '_on']: e.status === 'complete' ? e.value.occurred_on : null,
+        [k + '_precision']: e.status === 'complete' ? e.value.date_precision : null,
+      });
+    }
     const r = await this.state.runRequest(
       () => [this.entity() + (this.draft.id ? '/' + this.draft.id : ''), body] as const,
       (request, key) => this.api.feedWrite<FeedRecord>(request[0], request[1], key),

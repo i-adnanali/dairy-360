@@ -103,6 +103,94 @@ describe('feed editor', () => {
     expect(f.componentInstance.draft.label).toBe('Khall');
   });
 });
+describe('fodder sale and payment forms', () => {
+  let write: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    write = vi.fn().mockResolvedValue({ ...blankFeed(), id: 'saved', revision: 1 });
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        { provide: RegistryApi, useValue: { feedWrite: write } },
+      ],
+    });
+  });
+  const open = async (inputs: Record<string, unknown>) => {
+    const f = TestBed.createComponent(FeedEditor);
+    for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
+    TestBed.inject(Session).set('direct_entry', 'farmer');
+    await settle(f);
+    return f;
+  };
+  const stored = { ...blankFeed(), id: 'sale', revision: 1, crop_id: 'crop', buyer: 'Buyer A', kanals: 5,
+    rate_minor: 100000, agreed_on: '2026-11-01', agreed_precision: 'month' };
+
+  it('sends a sale in paisa with its crop', async () => {
+    const f = await open({ entity: 'sales', cropId: 'crop' });
+    field(f, 'buyer', 'Buyer A');
+    field(f, 'kanals', '5');
+    field(f, 'kanalRate', '1000');
+    await f.componentInstance.save();
+    expect(write.mock.calls[0][0]).toBe('sales');
+    expect(write.mock.calls[0][1]).toMatchObject({ crop_id: 'crop', buyer: 'Buyer A', kanals: 5, rate_minor: 100000 });
+  });
+  it('sends a blank rate as null, never zero', async () => {
+    const f = await open({ entity: 'sales', cropId: 'crop' });
+    expect(f.nativeElement.textContent).toContain('One rate for the whole season. Leave it blank until it is agreed.');
+    field(f, 'buyer', 'Buyer A');
+    field(f, 'kanals', '2.5');
+    await f.componentInstance.save();
+    expect(write.mock.calls[0][1]).toMatchObject({ kanals: 2.5, rate_minor: null, agreed_on: null });
+  });
+  it('clearing a saved rate sends null', async () => {
+    const f = await open({ entity: 'sales', cropId: 'crop', record: stored });
+    field(f, 'kanalRate', '');
+    await f.componentInstance.save();
+    expect(write.mock.calls[0][1].rate_minor).toBeNull();
+  });
+  it('keeps the stored rate and approximate date when only the notes are corrected', async () => {
+    const f = await open({ entity: 'sales', cropId: 'crop', record: stored });
+    field(f, 'notes', 'By the canal');
+    await f.componentInstance.save();
+    expect(write.mock.calls[0][0]).toBe('sales/sale');
+    expect(write.mock.calls[0][1]).toMatchObject({ rate_minor: 100000, agreed_on: '2026-11-01', agreed_precision: 'month' });
+  });
+  it('blocks an unfinished agreed date instead of dropping it', async () => {
+    const f = await open({ entity: 'sales', cropId: 'crop' });
+    field(f, 'buyer', 'Buyer A');
+    field(f, 'kanals', '5');
+    const date = f.nativeElement.querySelector('[data-role="date-text"]') as HTMLInputElement;
+    date.value = 'sometime';
+    date.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    await f.componentInstance.save();
+    expect(write).not.toHaveBeenCalled();
+    expect(f.componentInstance.localError).toContain('Finish or clear the Agreed date');
+  });
+  it('sends a payment for its sale', async () => {
+    const f = await open({ entity: 'sale_payments', saleId: 'sale' });
+    field(f, 'on', on);
+    field(f, 'amount', '3000');
+    expect(f.componentInstance.draft.method).toBe('cash');
+    await f.componentInstance.save();
+    expect(write.mock.calls[0][0]).toBe('sale_payments');
+    expect(write.mock.calls[0][1]).toMatchObject({ sale_id: 'sale', on, amount_minor: 300000, method: 'cash' });
+  });
+  it('corrects a bank payment without turning it into cash', async () => {
+    const f = await open({ entity: 'sale_payments', saleId: 'sale',
+      record: { ...blankFeed(), id: 'pay', revision: 1, sale_id: 'sale', on, amount_minor: 300000, method: 'bank' } });
+    field(f, 'amount', '3500');
+    await f.componentInstance.save();
+    expect(write.mock.calls[0][1]).toMatchObject({ sale_id: 'sale', amount_minor: 350000, method: 'bank' });
+  });
+  it('names the record on its button and heading', async () => {
+    const sale = await open({ entity: 'sales', cropId: 'crop' });
+    expect(sale.nativeElement.textContent).toContain('Save sale');
+    const pay = await open({ entity: 'sale_payments', saleId: 'sale' });
+    expect(pay.nativeElement.textContent).toContain('Save payment');
+  });
+});
+
 describe('daily feeding', () => {
   let write: ReturnType<typeof vi.fn>;
   beforeEach(() => {
@@ -303,6 +391,8 @@ describe('feed conflict wire records', () => {
     ['crops', { item_id: 'grass', plot: 'North', status: 'growing' }],
     ['expenses', { crop_id: 'crop', on, category: 'seed', amount_minor: 2500 }],
     ['purchases', { item_id: 'grass', on, goods_minor: 10000, transport_minor: 300, other_minor: 0 }],
+    ['sales', { crop_id: 'crop', buyer: 'Buyer A', kanals: 5, rate_minor: 100000 }],
+    ['sale_payments', { sale_id: 'sale', on, amount_minor: 2500, method: 'cash' }],
   ] as const) {
     it(`adopts ${entity} without creating invalid hidden money`, async () => {
       TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
@@ -314,7 +404,7 @@ describe('feed conflict wire records', () => {
         source_form: 'direct_entry', recorded_by: 'tester', recorded_at: '', source_ref: null, ...fields } as any;
       await f.componentInstance.adoptLatest();
       for (const value of [f.componentInstance.rate, f.componentInstance.goods, f.componentInstance.amount,
-        f.componentInstance.transport, f.componentInstance.other]) {
+        f.componentInstance.transport, f.componentInstance.other, f.componentInstance.kanalRate]) {
         expect(value === null || Number.isFinite(value)).toBe(true);
       }
       expect(f.componentInstance.draft.revision).toBe(2);
