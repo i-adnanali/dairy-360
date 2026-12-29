@@ -11,11 +11,25 @@ Current reference combining confirmed farm practice and delivered behavior. [Sha
 - Khall is bought by weight, priced per 40 kg. It is placed in a designated container and fed dry or sometimes mixed with water. That container is not a calibrated weight unit.
 - Other additions include ginger, green chilli, spices and ghee, sometimes targeted to pregnant animals. Record the operator's stated purpose without claiming medical/nutritional efficacy or recommending doses.
 - One daily feeding summary is enough initially. No morning/evening split is required.
+- Part of a fodder crop is sometimes sold standing, by the kanal, at one rate for the whole season. Buyers pay in parts over the season.
 - Recipients of fresh fodder and silage have not been exhaustively established. Do not silently assume every animal receives them.
 
 ## Workflows
 
 Feed has Overview, Days, Crops, Purchases and Catalogue views; Record feeding is its primary action, and Today's Feeding tile opens the day's account. Add a crop already cutting with unknown dates or acreage; record separately incurred expenses on its detail page. Finish/archive through Correct without fabricating a cutting-end date. Do not duplicate payroll salaries as crop expenses.
+
+### Fodder sales
+
+A crop's page has a Sales section, for a crop in any state including finished or archived. A sale is one buyer's deal for the season: buyer and kanals, with an optional rate per kanal, agreed date (exact or approximate) and notes. A payment has an exact date, an amount above zero and a method (cash or bank). A buyer may have more than one sale on a crop.
+
+- Due is kanals times rate, rounded once to whole paisa. Correcting the rate or area applies to the whole season.
+- A sale with no agreed rate says so. Its kanals and payments count; it is left out of every amount due, and the number left out is stated. A rate of zero is refused.
+- One buyer's credit never reduces what another owes.
+- An acre is 8 kanals. Kept is the crop's kanals less those sold, and is not shown when the acreage is unknown. Selling more than the crop has is pointed out, never refused, because acreage is often approximate.
+- What is left is sales due less the crop's own recorded expenses. Payroll wages are not included.
+- A sale with payments cannot be removed until its payments are. A sale cannot move to another crop, nor a payment to another sale.
+
+This money is separate from milk: it is in no buyer's milk balance, not in Today's total owed and not in Analytics. Somebody who buys both has two balances.
 
 Purchases retain original quantities and pricing agreements. Unknown quantity is null, not zero. A 400 kg purchase at Rs 2,000 per 40 kg costs Rs 20,000 plus separately entered charges; a known-total trolley needs no weight. Only explicit mass units (g, kg, tonne) convert; custom units must match. Costs are incurred acquisition/expense amounts, not payments or consumed-feed costs.
 
@@ -27,13 +41,15 @@ A nested purchase commits independently, preserves the daily draft and must be e
 
 Migration 8 adds ten `registry_feed_*` tables, with no seed data and no alterations to older tables. Stable identities, revisions, unique daily dates, item/crop/purchase/animal foreign keys and ordered child rows are relational. Validated scalar effective records are stored in JSON alongside those indexed relationships. Daily JSON also contains the complete account so revisions can reconstruct it; Check verifies agreement with relational lines, sources and recipients.
 
-Every successful create/update/remove appends an immutable before/after revision with operation, recorder, source and server timestamp in the same transaction. Items/crops archive; expense/purchase/daily removal retains revisions. A referenced purchase cannot be removed or changed to a different item or a delivery after its linked feeding. Detail screens expose correction history; removed IDs remain readable through their `/revisions` endpoint and backup, without a one-click restore action. To restore, review the prior content and enter a new effective record.
+Migration 17 adds `registry_feed_sales` and `registry_feed_sale_payments` in the same shape, each pointing at its crop or its sale. Totals are derived on every read by `cropSales` in [feed-sales.ts](../../../server/src/registry/feed-sales.ts) and never stored.
+
+Every successful create/update/remove appends an immutable before/after revision with operation, recorder, source and server timestamp in the same transaction. Items/crops archive; expense, purchase, daily, sale and payment removal retains revisions. A referenced purchase cannot be removed or changed to a different item or a delivery after its linked feeding. Detail screens expose correction history; removed IDs remain readable through their `/revisions` endpoint and backup, without a one-click restore action. To restore, review the prior content and enter a new effective record.
 
 Whole-summary replacement and its revision are atomic. Expected revisions reject stale edits with HTTP 409. The daily conflict panel loads the occupied date alongside the preserved draft and requires explicit adoption. An occupied date is never overwritten.
 
 All feed HTTP writes use the existing provenance/idempotency wrapper plus a durable feed request table. Successful keys bind to the path and body, including provenance; an identical retry returns the original response even after a router restart. Changed content with that key refuses. Failed attempts do not reserve a key. This deliberately strengthens feed replay handling without changing older domains' process-local replay semantics.
 
-The registry backup table enumeration includes all ten tables, including revisions and request bindings. Restore tests cover source and recipient foreign keys. `checkFeed` participates in the HTTP Check response and snapshot verification; missing days and unknown quantities/costs are valid, not corruption. The standalone `verify:registry` CLI also calls `verifyAll`, so feed integrity is checked there and during backup snapshot verification.
+The registry backup table enumeration includes all twelve tables, including revisions and request bindings. Restore tests cover source and recipient foreign keys. `checkFeed` participates in the HTTP Check response and snapshot verification; missing days and unknown quantities/costs are valid, not corruption. The standalone `verify:registry` CLI also calls `verifyAll`, so feed integrity is checked there and during backup snapshot verification.
 
 ## Reporting choices and boundaries
 
@@ -41,7 +57,7 @@ Coverage defaults to the first saved summary, with an explicit inclusive range (
 
 Crop status is the latest recorded lifecycle, explicitly labelled rather than reconstructed as a historical as-of state. Crop expenses and distinct linked supply dates are lifetime totals, separately labelled from range totals. These are implementation choices where the spec allowed repository-specific defaults.
 
-Authentication, tenancy, billing, stock balances/forecasting, nutrition recommendations, automatic feeding, feed assistant tools, payroll allocation and supplier payment ledgers remain out of scope. No real farm usability trial was performed. The existing five-animal trial remains open. Presentation roles follow the current [UI reference](../ui/design-system.md).
+Authentication, tenancy, billing, stock balances/forecasting, nutrition recommendations, automatic feeding, feed assistant tools, one balance across milk and fodder, printed fodder statements, fodder sold by weight or by cutting, writing off part of a balance, payroll allocation and supplier payment ledgers remain out of scope. No real farm usability trial was performed. The existing five-animal trial remains open. Presentation roles follow the current [UI reference](../ui/design-system.md).
 
 ## Interfaces and presentation
 

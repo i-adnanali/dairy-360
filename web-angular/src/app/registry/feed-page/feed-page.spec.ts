@@ -146,6 +146,30 @@ describe('removing a feed record', () => {
   });
 });
 
+describe('a refused removal', () => {
+  it('takes the reader to the reason, which sits at the top of a long page', async () => {
+    const feedWrite = vi.fn().mockRejectedValue(new Error('This sale has payments.'));
+    TestBed.configureTestingModule({ providers: [provideRouter([]),
+      { provide: RegistryApi, useValue: { feedGet: vi.fn().mockResolvedValue([]), feedWrite } },
+      { provide: ActivatedRoute, useValue: {
+        paramMap: of(convertToParamMap({})),
+        snapshot: { data: { feedMode: 'crops' }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) },
+      } },
+    ] });
+    TestBed.inject(Session).set('direct_entry', 'farmer');
+    vi.spyOn(TestBed.inject(DraftRegistry), 'confirm').mockResolvedValue(true);
+    const f = TestBed.createComponent(FeedPage);
+    document.body.append(f.nativeElement);
+    await f.whenStable();
+    await f.componentInstance.startRemoval({ ...row('record'), revision: 3, buyer: 'Buyer A', kanals: 5 }, 'sales');
+    await f.whenStable(); f.detectChanges(); await f.whenStable();
+    const panel = f.nativeElement.querySelector('[data-role="feed-removal"]') as HTMLElement;
+    expect(panel.textContent).toContain('This sale has payments.');
+    expect(document.activeElement).toBe(panel);
+    f.nativeElement.remove();
+  });
+});
+
 describe('fodder sales on the overview', () => {
   it('shows sold and owed only for a crop with sales', async () => {
     const summary = { sales: 1, unrated: 0, kanals_sold: 8, kanals_total: 24, kanals_kept: 16, kanals_over: 0,

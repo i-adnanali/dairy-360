@@ -362,6 +362,16 @@ export class FeedPage {
     this.removeTarget = record;
     this.removeEntity = entity;
     await this.remove();
+    if (this.removeTarget) this.showRemoval();
+  }
+  /** A removal still open was refused or needs a step; its panel is at the top, out of sight of the button. */
+  private showRemoval(): void {
+    this.changeDetector.markForCheck();
+    afterNextRender(() => {
+      const panel = document.querySelector<HTMLElement>('[data-role="feed-removal"]');
+      panel?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      panel?.focus({ preventScroll: true });
+    }, { injector: this.injector });
   }
   async remove() {
     const r = this.removeTarget;

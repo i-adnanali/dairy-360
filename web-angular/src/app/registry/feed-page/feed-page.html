@@ -516,7 +516,7 @@
 </ng-template>
 
 <ng-template #removal>
-  <section appCard class="space-y-3" data-role="feed-removal">
+  <section appCard class="space-y-3" data-role="feed-removal" tabindex="-1" aria-label="Removal">
     @if (state.uncertain()) {
       <p role="status">Removal outcome unknown. Retry the same removal before leaving.</p>
     }

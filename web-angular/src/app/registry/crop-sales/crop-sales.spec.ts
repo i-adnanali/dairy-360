@@ -86,13 +86,20 @@ describe('sales on the crop page', () => {
     ));
     expect(text(f, 'sale-a')).toContain('Rate not agreed');
     expect(text(f, 'sale-a')).toContain('Rs 3,000.00');
-    expect(text(f, 'sales-unrated')).toBe('1 sale without a rate is left out of these totals.');
+    expect(text(f, 'sales-unrated')).toBe('1 sale has no rate yet, so nothing is counted as due for it. Its payments are in the amount received.');
     expect(text(f, 'sales-money')).toBe('Received so far Rs 3,000.00');
     expect(text(f)).not.toContain('Rs 0.00');
   });
+  it('puts the balance beside the buyer, where a phone shows it without scrolling', async () => {
+    const f = await show(crop([A, B]));
+    const heads = [...f.nativeElement.querySelectorAll('[data-role="crop-sales"] th')].map((h: any) => h.textContent.trim());
+    expect(heads.slice(0, 2)).toEqual(['Buyer', 'Balance']);
+    const cells = [...f.nativeElement.querySelectorAll('[data-role="sale-a"] td')].map((c: any) => c.textContent.trim());
+    expect(cells.slice(0, 2)).toEqual(['Buyer A', 'Owes Rs 2,000.00']);
+  });
   it('two unrated sales read as two', async () => {
     const f = await show(crop([A, B], { unrated: 2 }));
-    expect(text(f, 'sales-unrated')).toBe('2 sales without a rate are left out of these totals.');
+    expect(text(f, 'sales-unrated')).toBe('2 sales have no rate yet, so nothing is counted as due for them. Their payments are in the amount received.');
   });
   it('warns when more is sold than the crop has', async () => {
     const f = await show(crop([A], { kanals_sold: 26, kanals_kept: 0, kanals_over: 2 }));

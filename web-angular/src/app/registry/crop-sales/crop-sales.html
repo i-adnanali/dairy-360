@@ -43,19 +43,19 @@
       <table class="feed-table" data-role="crop-sales">
         <thead>
           <tr>
-            <th appCell>Buyer</th><th appCell numeric>Kanals</th><th appCell numeric>Rate/kanal</th><th appCell numeric>Due</th>
-            <th appCell numeric>Paid</th><th appCell>Balance</th><th appCell><span class="sr-only">Actions</span></th>
+            <th appCell>Buyer</th><th appCell>Balance</th><th appCell numeric>Kanals</th><th appCell numeric>Rate/kanal</th><th appCell numeric>Due</th>
+            <th appCell numeric>Paid</th><th appCell><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           @for (s of pages.rows(sales()); track s.id) {
             <tr [attr.data-role]="'sale-' + s.id">
               <td appCell>{{ s.buyer }}</td>
+              <td appCell class="whitespace-nowrap">{{ balance(s) }}</td>
               <td appCell numeric>{{ s.kanals }}</td>
               <td appCell numeric>{{ s.rate_minor === null ? 'Rate not agreed' : money(s.rate_minor) }}</td>
               <td appCell numeric>{{ s.due_minor === null ? '—' : money(s.due_minor) }}</td>
               <td appCell numeric>{{ s.paid_minor ? money(s.paid_minor) : 'None yet' }}</td>
-              <td appCell class="whitespace-nowrap">{{ balance(s) }}</td>
               <td appCell>
                 <div class="flex flex-wrap justify-end gap-2">
                   <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'add-payment-' + s.id" [attr.aria-label]="'Add payment from ' + s.buyer" (click)="open({ entity: 'sale_payments', saleId: s.id, record: null })">Add payment</button>
@@ -65,7 +65,9 @@
             </tr>
             @if (opened() === s.id) {
               <tr>
-                <td colspan="7" class="space-y-3 p-3">
+                <td colspan="7" class="p-3">
+                  <!-- Held to the visible width: on a phone the table scrolls sideways and these buttons must not. -->
+                  <div class="sticky left-3 w-[min(100%,calc(100vw-4rem))] space-y-3">
                   <div class="flex flex-wrap items-baseline justify-between gap-3">
                     <p class="text-sm text-content-secondary">Agreed: {{ approx(s.agreed_on, s.agreed_precision) }}{{ s.notes ? ' · ' + s.notes : '' }}</p>
                     <div class="flex flex-wrap gap-2">
@@ -98,6 +100,7 @@
                   } @else {
                     <p appHelp>No payments recorded for this sale.</p>
                   }
+                  </div>
                 </td>
               </tr>
             }
@@ -113,7 +116,7 @@
         Received so far {{ money(s.paid_minor) }}
       </p>
       @if (s.unrated) {
-        <p appHelp data-role="sales-unrated">{{ s.unrated === 1 ? '1 sale without a rate is' : s.unrated + ' sales without a rate are' }} left out of these totals.</p>
+        <p appHelp data-role="sales-unrated">{{ s.unrated === 1 ? '1 sale has no rate yet, so nothing is counted as due for it. Its payments are' : s.unrated + ' sales have no rate yet, so nothing is counted as due for them. Their payments are' }} in the amount received.</p>
       }
     }
     <p appHelp size="xs">Crop costs are the expenses below. Wages in payroll are not included.</p>

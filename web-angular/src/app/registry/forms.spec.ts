@@ -17,6 +17,7 @@ import { CalvingForm } from "./calving-form/calving-form";
 import { SessionGate } from "./session-gate/session-gate";
 import { Session } from './session';
 import { DraftRegistry } from './draft-registry';
+import { RECORDING_KEY } from './recording-memory';
 import { WriteLog } from './after-write';
 import type { TimelineEvent } from './types';
 
@@ -683,6 +684,9 @@ describe('idempotency key', () => {
 });
 
 describe('SessionGate', () => {
+  // Starting a recording is remembered in storage, which spec files share.
+  afterEach(() => localStorage.removeItem(RECORDING_KEY));
+
   it('blocks until both source form and recorder are given', async () => {
     const { http } = setup();
     const fixture = TestBed.createComponent(SessionGate);
