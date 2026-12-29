@@ -58,12 +58,16 @@ export class CropSales {
   protected readonly form = computed(() => {
     const form = this.requested();
     if (!form) return null;
-    const about = form.entity === 'sales' ? form.record?.id : form.saleId;
-    return !about || this.sales().some((s) => s.id === about) ? form : null;
+    if (form.entity === 'sales') {
+      return !form.record || this.sales().some((s) => s.id === form.record!.id) ? form : null;
+    }
+    const sale = this.sales().find((s) => s.id === form.saleId);
+    if (!sale) return null;
+    return !form.record || sale.payments.some((p) => p.id === form.record!.id) ? form : null;
   });
   protected readonly payer = computed(() => {
     const form = this.form();
-    return form?.entity === 'sale_payments' ? this.sales().find((s) => s.id === form.saleId)?.buyer : undefined;
+    return form?.entity === 'sale_payments' ? this.sales().find((s) => s.id === form.saleId) : undefined;
   });
 
   protected readonly money = formatMinor;

@@ -215,7 +215,11 @@ export class FeedEditor {
           p === 'month' ? on.slice(0, 7) : p === 'year' || p === 'estimated' ? on.slice(0, 4) : on;
         this.guesses[k] = p === 'estimated';
       }
-      untracked(() => this.writer.accept());
+      untracked(() => {
+        // A refusal belongs to the form it was about. Does nothing while a save is unsettled.
+        this.state.reset();
+        this.writer.accept();
+      });
       setTimeout(() =>
         this.host.nativeElement.querySelector<HTMLInputElement>('input, select')?.focus(),
       );

@@ -520,6 +520,9 @@
     @if (state.uncertain()) {
       <p role="status">Removal outcome unknown. Retry the same removal before leaving.</p>
     }
+    @if (removeTarget; as r) {
+      <p class="font-medium">{{ removalName(r, removeEntity) }}</p>
+    }
     <p>
       Remove this {{ removeNoun() }}? The audit trail remains.
       @if (removeEntity === 'purchases') {

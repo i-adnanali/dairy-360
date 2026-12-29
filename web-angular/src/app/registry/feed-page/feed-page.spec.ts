@@ -5,6 +5,7 @@ import { FeedPage } from './feed-page';
 import { RegistryApi } from '../api';
 import { DraftRegistry } from '../draft-registry';
 import { Session } from '../session';
+import { feedDay } from '../feed-format';
 import { blankFeed, type FeedOverview } from '../feed-model';
 
 function deferred<T>() {
@@ -124,9 +125,9 @@ describe('removing a feed record', () => {
   // A sale has a crop too, so "has a crop" cannot mean "is an expense".
   it.each([
     ['sales', { crop_id: 'crop', buyer: 'Buyer A', kanals: 5 }, 'Sale · Buyer A'],
-    ['sale_payments', { sale_id: 'sale', on: '2026-12-01', amount_minor: 300000 }, 'Payment · 2026-12-01 · Rs 3,000.00'],
-    ['expenses', { crop_id: 'crop', on: '2026-12-01' }, 'Expense · 2026-12-01'],
-    ['purchases', { item_id: 'item', on: '2026-12-01' }, 'Purchase · 2026-12-01'],
+    ['sale_payments', { sale_id: 'sale', on: '2026-12-01', amount_minor: 300000 }, `Payment · Buyer A · ${feedDay('2026-12-01')} · Rs 3,000.00`],
+    ['expenses', { crop_id: 'crop', on: '2026-12-01' }, `Expense · ${feedDay('2026-12-01')}`],
+    ['purchases', { item_id: 'item', on: '2026-12-01' }, `Purchase · ${feedDay('2026-12-01')}`],
   ] as const)('sends %s to its own route and names it', async (entity, fields, named) => {
     const feedWrite = vi.fn().mockResolvedValue({ removed: 'record' });
     TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]),
@@ -139,6 +140,7 @@ describe('removing a feed record', () => {
     TestBed.inject(Session).set('direct_entry', 'farmer');
     const confirm = vi.spyOn(TestBed.inject(DraftRegistry), 'confirm').mockResolvedValue(true);
     const f = TestBed.createComponent(FeedPage); await f.whenStable();
+    f.componentInstance.detail.set({ ...row('crop'), sales: [{ ...row('sale'), buyer: 'Buyer A' }] } as never);
     await f.componentInstance.startRemoval({ ...row('record'), revision: 3, ...fields }, entity);
     expect(confirm.mock.calls[0][1]).toContain(named);
     expect(feedWrite.mock.calls[0][0]).toBe(`${entity}/record/delete`);
@@ -165,6 +167,7 @@ describe('a refused removal', () => {
     await f.whenStable(); f.detectChanges(); await f.whenStable();
     const panel = f.nativeElement.querySelector('[data-role="feed-removal"]') as HTMLElement;
     expect(panel.textContent).toContain('This sale has payments.');
+    expect(panel.textContent).toContain('Sale · Buyer A · 5 kanals');
     expect(document.activeElement).toBe(panel);
     f.nativeElement.remove();
   });

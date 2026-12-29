@@ -2,7 +2,7 @@ import { Component, provideZonelessChangeDetection, signal, viewChild } from '@a
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CropSales, type SaleRecordAction } from './crop-sales';
-import { RegistryApi } from '../api';
+import { ApiError, RegistryApi } from '../api';
 import { Session } from '../session';
 import { blankFeed, type FeedRecord, type SalesSummary, type SaleView } from '../feed-model';
 
@@ -119,7 +119,7 @@ describe('sales on the crop page', () => {
   it("records a payment against the buyer whose button was pressed", async () => {
     const f = await show(crop([A, B]));
     await press(f, 'add-payment-b');
-    expect(text(f, 'sales-form')).toContain('Payment from Buyer B');
+    expect(text(f, 'sales-form')).toContain('Payment from Buyer B · 3 kanals');
     type(f, 'on', '2026-12-05');
     type(f, 'amount', '100');
     await f.componentInstance.sales().editor()!.save();
@@ -168,6 +168,26 @@ describe('sales on the crop page', () => {
     await f.componentInstance.sales().editor()!.save();
     expect(write.mock.calls[0][0]).toBe('sales/b');
     expect(write.mock.calls[0][1]).toMatchObject({ crop_id: 'crop', kanals: 4, rate_minor: 100000 });
+  });
+  it('closes the form on a payment that has been removed', async () => {
+    const f = await show(crop([A, B]));
+    await press(f, 'open-sale-a');
+    await press(f, 'correct-payment-pay-a');
+    expect(text(f, 'sales-form')).toContain('Correct payment');
+    f.componentInstance.crop.set(crop([{ ...A, payments: [] }, B]));
+    await settle(f);
+    expect(f.nativeElement.querySelector('[data-role="sales-form"]')).toBeNull();
+  });
+  it('does not carry one form\'s refusal onto the next', async () => {
+    const f = await show(crop([A, B]));
+    write.mockRejectedValueOnce(new ApiError({ error: 'invalid', message: 'buyer is required.', field: 'buyer' }, true));
+    await press(f, 'add-sale');
+    await f.componentInstance.sales().editor()!.save();
+    await settle(f);
+    expect(text(f, 'sales-form')).toContain('buyer is required.');
+    await press(f, 'add-payment-a');
+    expect(text(f, 'sales-form')).toContain('Payment from Buyer A');
+    expect(text(f, 'sales-form')).not.toContain('buyer is required.');
   });
   it('closes a payment form when its sale is gone', async () => {
     const f = await show(crop([A, B]));

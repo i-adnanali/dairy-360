@@ -23,8 +23,9 @@
 
   @if (form(); as f) {
     <div class="max-w-[720px] space-y-2" data-editor-slot="sales" data-role="sales-form">
-      @if (payer(); as buyer) {
-        <p class="font-medium">Payment from {{ buyer }}</p>
+      @if (payer(); as sale) {
+        <!-- With the kanals: one buyer can hold two sales, and a payment cannot be moved between them. -->
+        <p class="font-medium">Payment from {{ sale.buyer }} · {{ kanals(sale.kanals ?? 0) }}</p>
       }
       <app-feed-editor
         [entity]="f.entity"
@@ -87,7 +88,7 @@
                           <strong class="font-semibold tabular-nums">{{ money(p.amount_minor ?? 0) }}</strong>
                           <span class="text-content-secondary">{{ label(p.method) }}{{ p.notes ? ' · ' + p.notes : '' }}</span>
                           <span class="ml-auto flex flex-wrap gap-2">
-                            <button appButton variant="secondary" size="sm" type="button" (click)="open({ entity: 'sale_payments', saleId: s.id, record: p })">Correct</button>
+                            <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'correct-payment-' + p.id" (click)="open({ entity: 'sale_payments', saleId: s.id, record: p })">Correct</button>
                             <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'remove-payment-' + p.id" (click)="removeRecord.emit({ record: p, entity: 'sale_payments' })">Remove</button>
                             <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'history-payment-' + p.id" [attr.aria-expanded]="historyFor() === p.id" (click)="toggleHistory(p, 'sale_payments')">History</button>
                           </span>

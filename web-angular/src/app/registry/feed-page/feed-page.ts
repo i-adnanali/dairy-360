@@ -340,11 +340,16 @@ export class FeedPage {
       if (generation === this.historyGeneration) this.error.set(String(e));
     }
   }
-  private removalName(record: FeedRecord, entity: Removable): string {
+  /** Whose record it is, in the words the page uses; shown wherever removal is confirmed. */
+  protected removalName(record: FeedRecord, entity: Removable): string {
     const noun = feedLabel(REMOVABLE[entity]);
     if (entity === 'sales') return `${noun} · ${record.buyer} · ${kanals(record.kanals ?? 0)}`;
-    if (entity === 'sale_payments') return `${noun} · ${record.on} · ${formatMinor(record.amount_minor ?? 0)}`;
-    return `${noun} · ${record.on}`;
+    const on = feedDay(record.on);
+    if (entity === 'sale_payments') {
+      const buyer = this.detail()?.sales?.find((s) => s.id === record.sale_id)?.buyer;
+      return [noun, buyer, on, formatMinor(record.amount_minor ?? 0)].filter(Boolean).join(' · ');
+    }
+    return `${noun} · ${on}`;
   }
   async startRemoval(record: FeedRecord, entity: Removable) {
     if (this.state.locked()) return;
