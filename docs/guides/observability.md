@@ -32,9 +32,8 @@ What gets traced, per turn:
 - **A tool observation per read/write tool call**, recording the model digest
   (never the raw dataset rows) as output.
 - **Custom trace attributes:** `digest_size` and `dataset_rows` (to correlate
-  response shape with latency/cost), `finish_reason`
-  (`completed` / `iteration_cap` / `awaiting_approval`), and `agent`
-  (`dairy` / `vendor` / `both` — which agent the dispatcher routed the turn to).
+  response shape with latency/cost) and `finish_reason`
+  (`completed` / `iteration_cap` / `awaiting_approval`).
 
 If the `LANGFUSE_*` keys are unset, tracing is silently disabled and the agent
 runs normally.

@@ -121,7 +121,6 @@ describe('B5 reading and decision focus', () => {
         text: 'Next streamed segment',
         toolCalls: [],
         datasets: [],
-        agent: null,
       },
     ]);
     fixture.detectChanges();

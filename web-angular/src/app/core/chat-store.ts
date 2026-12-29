@@ -1,10 +1,9 @@
-import { isDataset, isPendingWrites, isAgentKind } from './custom-events';
+import { isDataset, isPendingWrites } from './custom-events';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { HttpAgent } from '@ag-ui/client';
 import { EventType } from '@ag-ui/core';
 import type { BaseEvent } from '@ag-ui/core';
 import type {
-  AgentKind,
   AgentRunForwardedProps,
   AnthropicMessage,
   Approval,
@@ -16,7 +15,6 @@ import {
   AGENT_DATASET_EVENT,
   AGENT_MESSAGES_EVENT,
   AGENT_PENDING_EVENT,
-  AGENT_SELECTION_EVENT,
 } from '@dairy/shared';
 import type { TurnItem } from './turn-item.type';
 import { PendingApprovals } from './pending-approvals';
@@ -59,7 +57,6 @@ export class ChatStore {
 
   // Per-run streaming state.
   private currentAssistantId: string | null = null;
-  private currentAgent: AgentKind | null = null;
   private readonly argsBuffer = new Map<string, string>();
   private readonly toolNames = new Map<string, string>();
 
@@ -117,7 +114,6 @@ export class ChatStore {
   private async runAgent(messages: AnthropicMessage[], approvals?: Approval[]): Promise<void> {
     this.loading.set(true);
     this.currentAssistantId = null;
-    this.currentAgent = null;
     this.argsBuffer.clear();
     this.toolNames.clear();
     const forwardedProps: AgentRunForwardedProps = { messages, approvals };
@@ -167,8 +163,7 @@ export class ChatStore {
     switch (event.type) {
       case EventType.RUN_STARTED:
         this.currentAssistantId = null;
-        this.currentAgent = null;
-        this.argsBuffer.clear();
+            this.argsBuffer.clear();
         this.toolNames.clear();
         break;
       case EventType.TEXT_MESSAGE_START:
@@ -226,13 +221,6 @@ export class ChatStore {
                 this.patchToolCall(card.toolUseId, (c) => ({ ...c, status: 'pending' }));
             } else this.error.set('Invalid pending actions received from the assistant stream.');
             break;
-          case AGENT_SELECTION_EVENT:
-            if (isAgentKind(value)) {
-              this.currentAgent = value;
-              // Arrives before any text; patch the turn too in case one exists.
-              this.updateCurrent((a) => ({ ...a, agent: this.currentAgent }));
-            } else this.error.set('Invalid agent selection received from the assistant stream.');
-            break;
           default:
             // A CUSTOM event whose name matches NONE of our constants. This
             // should never happen against the current server; if it does, it
@@ -263,7 +251,7 @@ export class ChatStore {
     this.currentAssistantId = id;
     this.renderLog.update((log) => [
       ...log,
-      { id, role: 'assistant', text: '', toolCalls: [], datasets: [], agent: this.currentAgent },
+      { id, role: 'assistant', text: '', toolCalls: [], datasets: [] },
     ]);
   }
 

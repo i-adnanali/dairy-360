@@ -3,17 +3,7 @@ import path from 'node:path';
 import { refuseUnderTestRunner } from './db-guard';
 import { preMigrationBackup } from './registry/backup';
 import { applyRegistrySchema } from './registry/schema';
-import type {
-  Animal,
-  Delivery,
-  FarmEvent,
-  FarmFlagSeverity,
-  FeedInventory,
-  HealthEvent,
-  IngestedFarmEvent,
-  Milking,
-  Vendor,
-} from '@dairy/shared';
+import type { FarmEvent, FarmFlagSeverity, IngestedFarmEvent } from '@dairy/shared';
 
 // dairy.db lives next to the server package root (one level up from src once
 // running via tsx, this resolves to server/dairy.db).
@@ -27,6 +17,9 @@ export const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+// RETIRED demo tables. Only seed.ts writes them and nothing reads them; the
+// assistant must not be given a tool over them again (tools/schemas.ts).
+// Dropping them needs a migration (OPEN-033).
 export const SCHEMA = `
 CREATE TABLE animals (
   id            TEXT PRIMARY KEY,
@@ -68,8 +61,7 @@ CREATE TABLE health_events (
 
 -- Vendor / sales domain (Cycle 2 multi-agent; see docs/records/MULTI_AGENT.md).
 -- deliveries and milkings are deliberately NOT linked by a foreign key: they
--- belong to different agents' domains and are only ever joined read-only, by
--- the reconciliation tool get_yield_vs_deliveries.
+-- belong to different domains.
 CREATE TABLE vendors (
   id              TEXT PRIMARY KEY,
   name            TEXT NOT NULL,
@@ -185,194 +177,10 @@ export function resetSchema(): void {
   db.exec(SCHEMA);
 }
 
-/** True once the DB has been seeded (used by the unseeded-DB guard). */
-export function isSeeded(): boolean {
-  try {
-    const row = db
-      .prepare(`SELECT COUNT(*) AS n FROM animals`)
-      .get() as { n: number };
-    return row.n > 0;
-  } catch {
-    // animals table doesn't exist yet
-    return false;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Read helpers (synchronous, better-sqlite3)
-// ---------------------------------------------------------------------------
-
-export function getAnimalById(id: string): Animal | undefined {
-  return db.prepare(`SELECT * FROM animals WHERE id = ?`).get(id) as
-    | Animal
-    | undefined;
-}
-
-export function animalExists(id: string): boolean {
-  const row = db
-    .prepare(`SELECT 1 AS x FROM animals WHERE id = ?`)
-    .get(id) as { x: number } | undefined;
-  return !!row;
-}
-
-export function groupExists(group: string): boolean {
-  const row = db
-    .prepare(`SELECT 1 AS x FROM animals WHERE group_name = ? LIMIT 1`)
-    .get(group) as { x: number } | undefined;
-  return !!row;
-}
-
-export function allAnimals(): Animal[] {
-  return db.prepare(`SELECT * FROM animals ORDER BY tag`).all() as Animal[];
-}
-
-export function allFeed(): FeedInventory[] {
-  return db
-    .prepare(`SELECT * FROM feed_inventory ORDER BY feed_type`)
-    .all() as FeedInventory[];
-}
-
-export function animalsInScope(scope: {
-  animal_id?: string;
-  group?: string;
-}): Animal[] {
-  if (scope.animal_id) {
-    const a = getAnimalById(scope.animal_id);
-    return a ? [a] : [];
-  }
-  if (scope.group) {
-    return db
-      .prepare(`SELECT * FROM animals WHERE group_name = ? ORDER BY tag`)
-      .all(scope.group) as Animal[];
-  }
-  return [];
-}
-
-export function milkingsForAnimals(
-  animalIds: string[],
-  from: string,
-  to: string,
-): Milking[] {
-  if (animalIds.length === 0) return [];
-  const placeholders = animalIds.map(() => '?').join(',');
-  return db
-    .prepare(
-      `SELECT * FROM milkings
-       WHERE animal_id IN (${placeholders})
-         AND date >= ? AND date <= ?
-       ORDER BY date ASC`,
-    )
-    .all(...animalIds, from, to) as Milking[];
-}
-
-export function healthEventsForAnimal(animalId: string): HealthEvent[] {
-  return db
-    .prepare(
-      `SELECT * FROM health_events WHERE animal_id = ? ORDER BY date DESC`,
-    )
-    .all(animalId) as HealthEvent[];
-}
-
-// ---------------------------------------------------------------------------
-// Vendor / sales read helpers (Cycle 2). deliveries.paid is stored as 0/1 in
-// SQLite; toDelivery() normalizes it to the boolean the Delivery type expects.
-// ---------------------------------------------------------------------------
-
-type DeliveryRow = Omit<Delivery, 'paid'> & { paid: number };
-
-function toDelivery(row: DeliveryRow): Delivery {
-  return { ...row, paid: !!row.paid };
-}
-
-export function getVendorById(id: string): Vendor | undefined {
-  return db.prepare(`SELECT * FROM vendors WHERE id = ?`).get(id) as
-    | Vendor
-    | undefined;
-}
-
-export function vendorExists(id: string): boolean {
-  const row = db
-    .prepare(`SELECT 1 AS x FROM vendors WHERE id = ?`)
-    .get(id) as { x: number } | undefined;
-  return !!row;
-}
-
-export function allVendors(): Vendor[] {
-  return db.prepare(`SELECT * FROM vendors ORDER BY name`).all() as Vendor[];
-}
-
-export function deliveryExists(id: string): boolean {
-  const row = db
-    .prepare(`SELECT 1 AS x FROM deliveries WHERE id = ?`)
-    .get(id) as { x: number } | undefined;
-  return !!row;
-}
-
-export function getDeliveryById(id: string): Delivery | undefined {
-  const row = db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(id) as
-    | DeliveryRow
-    | undefined;
-  return row ? toDelivery(row) : undefined;
-}
-
-/** Deliveries for one vendor (or all vendors when vendorId is undefined),
- * bounded to an inclusive date range. */
-export function deliveriesInScope(scope: {
-  vendorId?: string;
-  from: string;
-  to: string;
-}): Delivery[] {
-  const clauses = ['date >= ?', 'date <= ?'];
-  const params: unknown[] = [scope.from, scope.to];
-  if (scope.vendorId) {
-    clauses.push('vendor_id = ?');
-    params.push(scope.vendorId);
-  }
-  const rows = db
-    .prepare(
-      `SELECT * FROM deliveries WHERE ${clauses.join(' AND ')} ORDER BY date ASC`,
-    )
-    .all(...params) as DeliveryRow[];
-  return rows.map(toDelivery);
-}
-
-/** All deliveries for one vendor, newest first (used by get_vendor detail). */
-export function deliveriesForVendor(vendorId: string): Delivery[] {
-  const rows = db
-    .prepare(`SELECT * FROM deliveries WHERE vendor_id = ? ORDER BY date DESC`)
-    .all(vendorId) as DeliveryRow[];
-  return rows.map(toDelivery);
-}
-
-// ---------------------------------------------------------------------------
-// Reconciliation (Cycle 2). The one place milkings and deliveries are joined --
-// read-only, by summing each side over a date range. No FK between them.
-// ---------------------------------------------------------------------------
-
-/** Total litres milked across all animals over an inclusive date range. */
-export function sumMilkYield(from: string, to: string): number {
-  const row = db
-    .prepare(
-      `SELECT COALESCE(SUM(yield_litres), 0) AS s FROM milkings WHERE date >= ? AND date <= ?`,
-    )
-    .get(from, to) as { s: number };
-  return row.s;
-}
-
-/** Total litres delivered to all vendors over an inclusive date range. */
-export function sumDeliveredLitres(from: string, to: string): number {
-  const row = db
-    .prepare(
-      `SELECT COALESCE(SUM(litres), 0) AS s FROM deliveries WHERE date >= ? AND date <= ?`,
-    )
-    .get(from, to) as { s: number };
-  return row.s;
-}
-
 // ---------------------------------------------------------------------------
 // Farm event helpers (Cycle 4). farm_events.is_synthetic is stored as 0/1 in
 // SQLite; toFarmEvent() normalizes it to the boolean the FarmEvent type
-// expects -- the same pattern as toDelivery() above.
+// expects.
 // ---------------------------------------------------------------------------
 
 type FarmEventRow = Omit<FarmEvent, 'is_synthetic' | 'flagged'> & {
@@ -465,8 +273,7 @@ export function resetFarmEvents(): void {
 // Farm event classification (Cycle 5; see docs/records/FARM_MONITOR.md).
 // ---------------------------------------------------------------------------
 
-/** Id-integrity check for flag_anomaly's event_id, mirroring animalExists() /
- * vendorExists() so guardIds() can reject an unknown id before execution. */
+/** Id-integrity check for flag_anomaly's event_id, so guardIds() can reject an unknown id before execution. */
 export function farmEventExists(id: string): boolean {
   const row = db
     .prepare(`SELECT 1 AS x FROM farm_events WHERE id = ?`)

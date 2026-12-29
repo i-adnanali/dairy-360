@@ -472,7 +472,7 @@ CREATE INDEX IF NOT EXISTS idx_farm_events_source_ref  ON farm_events(source_eve
 - **`id` is generated, never the source event id.** Frigate sends
   `new`/`update`/`end` for the same `id`, and one Double Take POST can carry
   several faces, so the source id is not unique per row. Format follows the
-  house pattern in [server/src/tools/writes.ts](../../server/src/tools/writes.ts):
+  house pattern in [server/src/tools/writes.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/writes.ts):
   `farm_event_${randomUUID().slice(0, 8)}`.
 - **`source_event_id` is the Frigate↔Double Take join key.** Both systems carry
   it, and it is the only thing tying a `face_match` to the `detection` it
@@ -693,7 +693,7 @@ of evidence point elsewhere:
   [server/src/seed.ts](../../server/src/seed.ts) is the exact precedent for a
   data-generating script, including its `if (require.main === module)` guard.
 - **No `fixtures/`.** Test data is one module of exported consts:
-  [server/src/agent/\_\_tests\_\_/scenarios.ts](../../server/src/agent/__tests__/scenarios.ts)
+  [server/src/agent/\_\_tests\_\_/scenarios.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/agent/__tests__/scenarios.ts)
   holds all twelve Cycle 3 scenarios in a single file.
 - **Decisively:** [server/tsconfig.json](../../server/tsconfig.json) sets
   `rootDir: "src"` / `include: ["src"]`. Anything at a root `scripts/` or

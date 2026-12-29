@@ -1,7 +1,6 @@
 // Synthetic farm-event scenario library (Cycle 4; see docs/records/FARM_EVENTS.md).
 //
-// One module of exported consts plus a registry map, mirroring the Cycle 3
-// golden dataset in server/src/agent/__tests__/scenarios.ts -- not one file per
+// One module of exported consts plus a registry map -- not one file per
 // scenario, and not a root-level fixtures/ directory (which would fall outside
 // server/tsconfig.json's rootDir: "src" and silently escape `npm run
 // typecheck`).

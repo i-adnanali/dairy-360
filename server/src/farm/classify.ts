@@ -13,7 +13,7 @@
 //
 // This module deliberately does NOT call the Anthropic SDK. Classification is
 // mechanical; narration is the model's job, instructed from systemPrompt.ts --
-// the same division get_yield_vs_deliveries already follows (Decision 1).
+// see Decision 1.
 
 import type { FarmEvent, FarmEventSeverity } from '@dairy/shared';
 
@@ -289,4 +289,10 @@ export function lookbackStartIso(occurredAtIso: string): string {
   const ms = new Date(occurredAtIso).getTime();
   if (Number.isNaN(ms)) throw new Error(`unparseable occurred_at: ${occurredAtIso}`);
   return new Date(ms - RECURRENCE.LOOKBACK_DAYS * DAY_MS).toISOString();
+}
+
+/** Camera events, without the simulator's. The Monitor screen labels simulated
+ * rows; an answer in prose cannot be trusted to, so the assistant never sees them. */
+export function realEvents<T extends { is_synthetic: boolean }>(rows: T[]): T[] {
+  return rows.filter((r) => !r.is_synthetic);
 }

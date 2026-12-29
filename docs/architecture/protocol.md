@@ -14,7 +14,6 @@ The client uses `@ag-ui/client` `HttpAgent`. Each request carries AG-UI run/thre
 | `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`, `TEXT_MESSAGE_END` | Assemble streamed assistant text |
 | `TOOL_CALL_START`, `TOOL_CALL_ARGS`, `TOOL_CALL_END` | Assemble tool identity and arguments |
 | `TOOL_CALL_RESULT` | Tool result; update the matching call, including calls created before a resume |
-| CUSTOM `agent.selection` | Dairy/vendor/both selection for the turn |
 | CUSTOM `agent.dataset` | Display dataset, separate from model digest |
 | CUSTOM `agent.messages` | Updated opaque model history for subsequent requests |
 | CUSTOM `agent.pending` | Proposed write cards requiring operator decisions |

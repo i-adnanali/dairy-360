@@ -4,8 +4,7 @@
 // no prose, no Anthropic SDK call. That is not a style preference: runReads()
 // in agent/stream.ts executes read tools SYNCHRONOUSLY, so an executor
 // physically cannot await a model call. Narration is instructed instead, in
-// systemPrompt.ts's farmSection(), exactly the way get_yield_vs_deliveries
-// leaves "explain the likely causes" to reconcileSection().
+// systemPrompt.ts's farmSection().
 
 import type { FarmEvent, ReadToolResult, ToolError } from '@dairy/shared';
 import { farmEventsInRange } from '../db';
@@ -14,14 +13,14 @@ import {
   FARM_TZ,
   farmDayBoundsUtc,
   farmLocalParts,
+  realEvents,
 } from '../farm/classify';
 import { classifyEvents } from '../farm/classifyStore';
 import { ENROLLED_IDENTITIES } from '../farm/scenarios';
-import type { ToolSchema } from './index';
 
 type Args = Record<string, unknown>;
 
-/** Cap on rows returned to the model, mirroring search_animals' tooMany flag.
+/** Cap on rows returned to the model; `tooMany` says when it bit.
  * Real cameras produce orders of magnitude more rows than the herd does
  * (docs/records/FARM_EVENTS.md § Open items), so this tool never streams a whole day. */
 const MAX_ROWS = 50;
@@ -79,13 +78,12 @@ export function getFarmEvents(args: Args): ReadToolResult {
   const identity =
     typeof args.identity === 'string' && args.identity ? args.identity : undefined;
 
-  // Inclusive of both dates, following the from/to convention of
-  // get_deliveries and get_milk_yield: take start's opening midnight through
+  // Inclusive of both dates: take start's opening midnight through
   // end's CLOSING midnight, which is the next day's opening instant.
   const { startIso } = farmDayBoundsUtc(start);
   const { endIso } = farmDayBoundsUtc(end);
 
-  const rows = farmEventsInRange({ startIso, endIso, zone, identity });
+  const rows = realEvents(farmEventsInRange({ startIso, endIso, zone, identity }));
   const truncated = rows.length > MAX_ROWS;
 
   const byType: Record<string, number> = {};
@@ -188,8 +186,21 @@ export function attendanceFindings(rows: FarmEvent[]): {
  * Two passes over the same window on purpose: rows are classified first so the
  * flag counts and the flagged list below reflect this run rather than whatever
  * a previous run left behind.
+ *
+ * The assistant sees camera events only. `simulated` is for verify:classify,
+ * which replays the simulator's days; it also adds attendance, because the only
+ * enrolled people that exist are the simulator's. Reporting them as absent from
+ * the real farm would be inventing staff. Attendance returns to the assistant
+ * when real faces are enrolled.
  */
-export function summarizeDailyActivity(args: Args): ReadToolResult {
+export function summarizeDailyActivity(
+  args: Args,
+  opts: { simulated?: boolean } = {},
+): ReadToolResult {
+  const eventsOf = (scope: { startIso: string; endIso: string }): FarmEvent[] => {
+    const all = farmEventsInRange(scope);
+    return opts.simulated ? all : realEvents(all);
+  };
   const date = String(args.date ?? '');
   if (!ISO_DATE.test(date)) {
     return {
@@ -201,7 +212,7 @@ export function summarizeDailyActivity(args: Args): ReadToolResult {
   }
 
   const { startIso, endIso } = farmDayBoundsUtc(date);
-  const before = farmEventsInRange({ startIso, endIso });
+  const before = eventsOf({ startIso, endIso });
 
   if (before.length === 0) {
     return {
@@ -212,10 +223,10 @@ export function summarizeDailyActivity(args: Args): ReadToolResult {
         newly_classified: 0,
         severities: { routine: 0, notable: 0, urgent: 0 },
         flagged: [],
-        attendance: attendanceFindings([]),
+        ...(opts.simulated ? { attendance: attendanceFindings([]) } : {}),
         cameras: [],
         silence_threshold_minutes: CAMERA_SILENCE_MINUTES,
-        note: 'No farm events recorded on this date.',
+        note: 'No camera reported anything on this date. That is no record, not a quiet day.',
       },
     };
   }
@@ -227,7 +238,7 @@ export function summarizeDailyActivity(args: Args): ReadToolResult {
   classifyEvents(unclassified);
 
   // Re-read so severities reflect what is now persisted.
-  const rows = farmEventsInRange({ startIso, endIso });
+  const rows = eventsOf({ startIso, endIso });
   const severities = { routine: 0, notable: 0, urgent: 0 };
   for (const r of rows) {
     if (r.flag_severity === 'urgent') severities.urgent += 1;
@@ -243,49 +254,14 @@ export function summarizeDailyActivity(args: Args): ReadToolResult {
       newly_classified: unclassified.length,
       severities,
       flagged: rows.filter((r) => r.flagged).map(compact),
-      attendance: attendanceFindings(rows),
+      ...(opts.simulated ? { attendance: attendanceFindings(rows) } : {}),
       cameras: cameraFindings(rows),
       silence_threshold_minutes: CAMERA_SILENCE_MINUTES,
     },
   };
 }
 
-// --- schemas ----------------------------------------------------------------
-
-export const FARM_READ_TOOLS: ToolSchema[] = [
-  {
-    name: 'get_farm_events',
-    description:
-      'Camera events (Frigate detections, Double Take face matches, unknown face clusters) over an inclusive range of farm-local dates, optionally filtered by zone or identity. Returns counts by event type and camera plus up to 50 rows with their classification state; tooMany is true when truncated. Read-only: it never classifies or flags anything. Use for "who was at the gate yesterday", "show me unknown faces last week".',
-    input_schema: {
-      type: 'object',
-      required: ['start', 'end'],
-      properties: {
-        start: { type: 'string', description: 'ISO date YYYY-MM-DD, farm-local' },
-        end: { type: 'string', description: 'ISO date YYYY-MM-DD, farm-local' },
-        zone: { type: 'string', description: "e.g. 'gate', 'barn', 'yard', 'feed_store'" },
-        identity: {
-          type: 'string',
-          description: "An enrolled name (e.g. 'employee_1') or an unknown cluster id",
-        },
-      },
-    },
-  },
-  {
-    name: 'summarize_daily_activity',
-    description:
-      "Classify and reconcile one farm-local day's camera events. Classifies any not-yet-examined rows, then returns severity counts (routine/notable/urgent), the flagged rows with the rule that fired, attendance (which enrolled people appeared and which are absent), and per-camera activity with trailing-silence minutes. A camera with silence_flagged true and control_active true went quiet while others kept reporting -- a possible dropout, though a genuinely quiet camera looks the same. Use for \"anything unusual today\", \"who was in today\", \"is any camera down\".",
-    input_schema: {
-      type: 'object',
-      required: ['date'],
-      properties: {
-        date: { type: 'string', description: 'ISO date YYYY-MM-DD, farm-local' },
-      },
-    },
-  },
-];
-
 export const FARM_READ_EXECUTORS: Record<string, (args: Args) => ReadToolResult> = {
   get_farm_events: getFarmEvents,
-  summarize_daily_activity: summarizeDailyActivity,
+  summarize_daily_activity: (args) => summarizeDailyActivity(args),
 };

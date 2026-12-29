@@ -2,8 +2,7 @@ import { animalHealth, healthBoard, lifeReport } from '../registry/health-reads'
 import { HealthError } from '../registry/health';
 // Registry read tools (Cycle 9; see docs/records/REGISTRY_TOOLS.md).
 //
-// The first tools in this repo that read a `registry_*` table -- facts about
-// actual animals rather than the seeded demo herd. Reads only, and unrestricted:
+// Facts about the farm's actual animals. Reads only, and unrestricted:
 // docs/records/REGISTRY.md's deferral says "reads unrestricted, writes confirmation-gated",
 // and the writes are a later cycle for the reasons in docs/records/REGISTRY_TOOLS.md §"What
 // we're NOT doing".
@@ -43,7 +42,7 @@ import { animalDetail, herd } from '../registry/reads';
 import type { Db } from '../registry/schema';
 import { allEvents, animalExists, eventsForAnimal } from '../registry/store';
 import { REGISTRY_ANIMAL_STATUSES } from '../registry/types';
-import type { ToolSchema } from './index';
+import type { ToolSchema } from './schemas';
 
 type Args = Record<string, unknown>;
 
@@ -142,7 +141,7 @@ export function getRegistryAnimal(db: Db, args: Args): ReadToolResult {
   const detail = animalDetail(db, serial);
   if (!detail) {
     // Hand-mapped rather than thrown: animalDetail returns null instead of
-    // refusing, and this matches get_animal's existing shape for the demo herd.
+    // refusing.
     // Same `unknown_animal` code as errors.ts, keyed on `serial` -- the key is
     // what says which id space was meant.
     return { modelDigest: { error: 'unknown_animal', serial } satisfies ToolError };
@@ -221,15 +220,11 @@ export function getCalvingIntervals(db: Db, args: Args): ReadToolResult {
 // ---------------------------------------------------------------------------
 // Schemas
 // ---------------------------------------------------------------------------
-// Colocated with the executors, following reconcile.ts and farmWrites.ts (the
-// recent precedent) rather than the older split that keeps the dairy and vendor
-// schemas in index.ts.
+// Colocated with the executors, which import no ../db.
 //
-// EVERY SCHEMA NAMES ITS ANIMAL `serial`, NEVER `animal_id`. guardIds() runs
-// before every tool call and checks `animal_id` against the DEMO animals table,
-// so a registry tool declaring that name would be rejected with
-// `unknown_animal` before its executor ran. Two id spaces, two parameter names,
-// and guardIds guards both. See docs/records/REGISTRY_TOOLS.md §6.
+// EVERY SCHEMA NAMES ITS ANIMAL `serial`, NEVER `animal_id`: guardIds() checks
+// `serial` before every tool call, so any other name would go unguarded. See
+// docs/records/REGISTRY_TOOLS.md §6.
 
 export const REGISTRY_READ_TOOLS: ToolSchema[] = [
   ...[
@@ -240,7 +235,7 @@ export const REGISTRY_READ_TOOLS: ToolSchema[] = [
   {
     name: 'list_registry_animals',
     description:
-      "The REAL herd from the animal registry -- the farm's actual animals, not the demo fixtures. Returns every animal with its serial (e.g. BD-0001), derived status, parity, birth date AND that date's precision, and whether it is currently in milk. Use this for any question about the animals the farm actually has. Optionally filter by status. Birth dates carry a precision: `day` is exact, `month`/`year` are known only to that granularity, and `estimated` is a guess -- never report a non-day date as exact.",
+      "The herd from the animal registry -- the farm's actual animals. Returns every animal with its serial (e.g. BD-0001), derived status, parity, birth date AND that date's precision, and whether it is currently in milk. Use this for any question about the animals the farm actually has. Optionally filter by status. Birth dates carry a precision: `day` is exact, `month`/`year` are known only to that granularity, and `estimated` is a guess -- never report a non-day date as exact.",
     input_schema: {
       type: 'object',
       properties: {
@@ -308,12 +303,7 @@ export function registryReadExecutors(
  * exercised only on its rejecting path is one that could reject everything and
  * still pass.
  *
- * `serial` rather than `animal_id`, and the reason is not cosmetic: guardIds
- * runs before EVERY tool call and resolves `animal_id` against the DEMO
- * `animals` table, so a registry tool declaring that name would be rejected
- * with `unknown_animal` for a serial that exists, before its executor ran.
- * Renaming alone would have left registry ids unguarded, so both halves ship
- * together. See docs/records/REGISTRY_TOOLS.md §6.
+ * See docs/records/REGISTRY_TOOLS.md §6.
  */
 export function guardSerial(db: Db, args: Args): ToolError | null {
   if (typeof args.serial === 'string' && args.serial) {

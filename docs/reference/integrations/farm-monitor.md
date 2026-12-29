@@ -15,7 +15,7 @@ Camera silence uses a 15-minute threshold in the relevant period. Attendance/rec
 
 ## Tool and persistence contract
 
-Farm-monitor tools are offered independently of dairy/vendor routing. Classification supplies severity/reason from deterministic rules; `summarize_daily_activity` may persist flags directly as part of its assessment. `flag_anomaly` is the separate human-approved entry point to flag mutation. Therefore the general statement that every assistant read is side-effect-free must not be applied blindly to the monitoring summarizer.
+Farm-monitor tools are offered on every turn and leave out simulated events. Classification supplies severity/reason from deterministic rules; `summarize_daily_activity` may persist flags directly as part of its assessment. `flag_anomaly` is the separate human-approved entry point to flag mutation. Therefore the general statement that every assistant read is side-effect-free must not be applied blindly to the monitoring summarizer.
 
 Repeated summarization can reclassify rows. Scheduling, unflagging/history and deployment policy remain explicit follow-ups. Model-facing output is a digest, not a raw capture archive.
 

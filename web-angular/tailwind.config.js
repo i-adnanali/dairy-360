@@ -151,25 +151,6 @@ module.exports = {
           dot: token('success-dot'),
         },
 
-        // Categorical, and not the roles. See styles.css for why.
-        agent: {
-          dairy: {
-            bg: token('agent-dairy-bg'),
-            fg: token('agent-dairy-fg'),
-            line: token('agent-dairy-line'),
-          },
-          vendor: {
-            bg: token('agent-vendor-bg'),
-            fg: token('agent-vendor-fg'),
-            line: token('agent-vendor-line'),
-          },
-          both: {
-            bg: token('agent-both-bg'),
-            fg: token('agent-both-fg'),
-            line: token('agent-both-line'),
-          },
-        },
-
         // Its own values at equal contrast, per B3. See styles.css.
         writelog: {
           bg: token('writelog-bg'),

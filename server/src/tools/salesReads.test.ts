@@ -200,6 +200,53 @@ test('get_dispatches caps its enumeration but keeps the totals exact', () => {
   assert.ok((d.sold_litres as unknown as number) > 0, 'the totals are over ALL rows');
 });
 
+test('get_dispatches totals each destination over ALL rows, not the ones it lists', () => {
+  // Without these the model adds up a capped list itself, and gets it wrong.
+  const { db, run } = tools();
+  const d = digest(run.get_dispatches({ from: '2026-01-01', to: AS_OF }));
+  const by = d.by_destination as unknown as {
+    destination_id: string;
+    billable: boolean;
+    litres: number;
+    billed: { minor: number } | null;
+  }[];
+  const truth = db
+    .prepare(
+      `SELECT destination_id AS id, SUM(COALESCE(litres, 0)) AS litres FROM registry_dispatches
+        WHERE occurred_on BETWEEN '2026-01-01' AND ? GROUP BY destination_id`,
+    )
+    .all(AS_OF) as { id: string; litres: number }[];
+  assert.ok(truth.length > 1, 'the fixture has several destinations');
+  assert.deepEqual(
+    Object.fromEntries(by.map((b) => [b.destination_id, b.litres])),
+    Object.fromEntries(truth.map((t) => [t.id, t.litres])),
+  );
+
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  assert.equal(sum(by.filter((b) => b.billable).map((b) => b.litres)), d.sold_litres as unknown);
+  assert.equal(
+    sum(by.map((b) => b.billed?.minor ?? 0)),
+    (d.billed as unknown as { minor: number }).minor,
+  );
+  assert.ok(by.filter((b) => !b.billable).every((b) => b.billed === null), 'null, NOT zero');
+});
+
+test("get_dispatches totals one buyer's milk when asked about one buyer", () => {
+  // They were the whole farm's, sitting under that buyer's name.
+  const { run, sales } = tools();
+  const range = { from: '2026-01-01', to: AS_OF };
+  const all = digest(run.get_dispatches(range)).by_destination as unknown as {
+    destination_id: string;
+    litres: number;
+    billed: { minor: number };
+  }[];
+  const one = digest(run.get_dispatches({ ...range, destination_id: sales.dodhi }));
+  const dodhi = all.find((b) => b.destination_id === sales.dodhi)!;
+  assert.equal(one.sold_litres as unknown, dodhi.litres);
+  assert.equal(one.kept_at_home_litres as unknown, 0);
+  assert.deepEqual(one.billed, dodhi.billed);
+});
+
 test('get_dispatches refuses an unknown destination', () => {
   const { run } = tools();
   assert.equal(

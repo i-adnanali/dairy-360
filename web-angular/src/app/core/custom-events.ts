@@ -1,4 +1,4 @@
-import type { AgentKind, Dataset, PendingWrite } from '@dairy/shared';
+import type { Dataset, PendingWrite } from '@dairy/shared';
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -18,7 +18,4 @@ export function isPendingWrites(value: unknown): value is PendingWrite[] {
     (card['rows'] === undefined || (Array.isArray(card['rows']) && card['rows'].every(row => object(row) &&
       typeof row['tag'] === 'string' && typeof row['value'] === 'string' &&
       (row['name'] === undefined || typeof row['name'] === 'string')))));
-}
-export function isAgentKind(value: unknown): value is AgentKind {
-  return value === 'dairy' || value === 'vendor' || value === 'both';
 }

@@ -8,20 +8,16 @@
 // message, NOT an error.
 import 'dotenv/config';
 import assert from 'node:assert';
-import { before, beforeEach, describe, test } from 'node:test';
+import { describe, test } from 'node:test';
 
-import { seed } from '../../seed';
 import { liveSkipReason, outcome, runTurn, userText } from './harness';
 
 describe('regression suite: iteration cap (AGENT_MAX_ITERATIONS=1)', { skip: liveSkipReason() }, () => {
-  before(() => seed());
-  beforeEach(() => seed());
-
   test('a multi-step turn exits gracefully at the cap', { timeout: 60_000 }, async () => {
     assert.equal(process.env.AGENT_MAX_ITERATIONS, '1', 'run via npm run test:regression:cap');
 
     const { events } = await runTurn({
-      messages: [userText('Show me the milk yield for the Kundi group over the last 30 days.')],
+      messages: [userText('Who owes me money for milk, and how much?')],
     });
 
     // Iteration 1 spends its single pass on the tool call; the loop then hits

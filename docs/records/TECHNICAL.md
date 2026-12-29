@@ -29,7 +29,7 @@ interface RunStreamArgs {
 
 The server is **stateless**: `messages` is the entire conversation (sent by the client every turn inside the run input's `forwardedProps`) and `approvals` is the set of write decisions for this turn. The loop does not *return* a response object; it **streams** AG-UI events through `emit` (text, tool calls, and the `agent.*` CUSTOM side-channels), and the client reassembles the turn from that event stream. The updated opaque history is streamed back over a `agent.messages` CUSTOM event and then owned by the client.
 
-Once per run, before the loop, the **dispatcher** runs: `selectAgent(latestUserText, previousUserText)` ([server/src/agent/dispatch.ts](../../server/src/agent/dispatch.ts)) picks `dairy` / `vendor` / `both`; the loop then offers only that agent's tools (`toolsForAgent(agent)`) and builds an agent-specific prompt (`buildSystemPrompt(agent, today)`). The choice is emitted to the client as an `agent.selection` CUSTOM event right after `RUN_STARTED` and recorded on the trace (`agent` metadata). Because it's derived from the (unchanged) user-typed history, a pause and its resume recompute the *same* agent.
+Once per run, before the loop, the **dispatcher** runs: `selectAgent(latestUserText, previousUserText)` ([server/src/agent/dispatch.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/agent/dispatch.ts)) picks `dairy` / `vendor` / `both`; the loop then offers only that agent's tools (`toolsForAgent(agent)`) and builds an agent-specific prompt (`buildSystemPrompt(agent, today)`). The choice is emitted to the client as an `agent.selection` CUSTOM event right after `RUN_STARTED` and recorded on the trace (`agent` metadata). Because it's derived from the (unchanged) user-typed history, a pause and its resume recompute the *same* agent.
 
 `runAgentStream` wraps the whole turn in a Langfuse root observation (`startActiveObservation('agent-run', ...)`), so one turn is one trace; see [OBSERVABILITY.md](OBSERVABILITY.md).
 
@@ -116,7 +116,7 @@ Returns a `ToolError | null`. It runs for **reads** and **again for each approve
 
 ### 2.2 Structured read errors (never throw)
 
-Read executors ([server/src/tools/reads.ts](../../server/src/tools/reads.ts)) return an error *digest* instead of throwing, so the model receives an `is_error` `tool_result` it can read and retry:
+Read executors ([server/src/tools/reads.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/reads.ts)) return an error *digest* instead of throwing, so the model receives an `is_error` `tool_result` it can read and retry:
 
 - `missing_scope` - `get_milk_yield` called with neither `animal_id` nor `group`.
 - `missing_range` - `get_milk_yield` missing `from`/`to`.
@@ -127,7 +127,7 @@ Read executors ([server/src/tools/reads.ts](../../server/src/tools/reads.ts)) re
 
 ### 2.3 Deterministic coarsening
 
-`coarsenInterval(requested, rangeDays)` in [server/src/tools/shaper.ts](../../server/src/tools/shaper.ts) collapses the interval **before** any bucketing work, so a huge range cannot blow up the dataset or the digest:
+`coarsenInterval(requested, rangeDays)` in [server/src/tools/shaper.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/shaper.ts) collapses the interval **before** any bucketing work, so a huge range cannot blow up the dataset or the digest:
 
 - `day` -> `week` when range > 90 days.
 - `day` -> `month` when range > 365 days.
@@ -174,7 +174,7 @@ flowchart LR
 
 ## Section 3 - Tool contracts
 
-Schemas: [server/src/tools/index.ts](../../server/src/tools/index.ts), except the reconciliation, farm-monitor and registry schemas, which are colocated with their executors. Executors: dairy in [server/src/tools/reads.ts](../../server/src/tools/reads.ts) + [server/src/tools/writes.ts](../../server/src/tools/writes.ts); vendor in [server/src/tools/vendorReads.ts](../../server/src/tools/vendorReads.ts) + [server/src/tools/vendorWrites.ts](../../server/src/tools/vendorWrites.ts); reconciliation in [server/src/tools/reconcile.ts](../../server/src/tools/reconcile.ts); farm monitor in [server/src/tools/farmReads.ts](../../server/src/tools/farmReads.ts) + [server/src/tools/farmWrites.ts](../../server/src/tools/farmWrites.ts). Which schemas are offered on a given turn is chosen by the dispatcher (`toolsForAgent(agent)`): the dairy set, the vendor set, or all + `get_yield_vs_deliveries` for `both`. The three farm-monitor tools are **agent-agnostic** and appended to every branch (Cycle 5; see [FARM_MONITOR.md](FARM_MONITOR.md) Decision 6). Shared types: [shared/src/types.ts](../../shared/src/types.ts).
+Schemas: [server/src/tools/index.ts](../../server/src/tools/index.ts), except the reconciliation, farm-monitor and registry schemas, which are colocated with their executors. Executors: dairy in [server/src/tools/reads.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/reads.ts) + [server/src/tools/writes.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/writes.ts); vendor in [server/src/tools/vendorReads.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/vendorReads.ts) + [server/src/tools/vendorWrites.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/vendorWrites.ts); reconciliation in [server/src/tools/reconcile.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/reconcile.ts); farm monitor in [server/src/tools/farmReads.ts](../../server/src/tools/farmReads.ts) + [server/src/tools/farmWrites.ts](../../server/src/tools/farmWrites.ts). Which schemas are offered on a given turn is chosen by the dispatcher (`toolsForAgent(agent)`): the dairy set, the vendor set, or all + `get_yield_vs_deliveries` for `both`. The three farm-monitor tools are **agent-agnostic** and appended to every branch (Cycle 5; see [FARM_MONITOR.md](FARM_MONITOR.md) Decision 6). Shared types: [shared/src/types.ts](../../shared/src/types.ts).
 
 ### 3.1 Plumbing types
 
@@ -245,7 +245,7 @@ Farm-monitor reads (Cycle 5; offered on **every** dispatcher selection). Dates a
 
 ### 3.3 `get_milk_yield`: digest vs dataset
 
-The single most important contract for "display data is not reasoning data" ([server/src/tools/shaper.ts](../../server/src/tools/shaper.ts)). `shapeMilkYield` produces two outputs from one query:
+The single most important contract for "display data is not reasoning data" ([server/src/tools/shaper.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/shaper.ts)). `shapeMilkYield` produces two outputs from one query:
 
 **Digest (to the model) - `ShapeDigest`:**
 
@@ -283,7 +283,7 @@ All writes are confirmation-gated. `buildCard()` shapes the `PendingWrite`; `exe
 - **`update_feed_inventory`** - input `{ feed_type, quantity_kg (>=0) }` required. `execute` runs `UPDATE feed_inventory SET quantity_kg=? WHERE feed_type=?` -> `{ updated, feed_type, quantity_kg }`.
 - **`schedule_health_event`** - input `{ animal_id, type, next_due_date }` required; `notes?` optional. `execute` inserts a `health_events` row dated today with the future `next_due_date` -> `{ created: true, id, next_due_date }`.
 
-Vendor writes ([server/src/tools/vendorWrites.ts](../../server/src/tools/vendorWrites.ts)), same confirmation-gated pattern:
+Vendor writes ([server/src/tools/vendorWrites.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/vendorWrites.ts)), same confirmation-gated pattern:
 
 - **`register_vendor`** - input `{ name, price_per_litre }` required; `contact?, status?` optional (`status` whitelisted to `active`/`inactive`, default `active`). Validates a non-empty name and a finite `price_per_litre >= 0`. `execute` inserts a `vendors` row -> `{ created: true, id, name }`.
 - **`record_delivery`** - input `{ vendor_id, date, litres }` required. The `price_per_litre` is captured from the vendor at call time (a later vendor price change never rewrites past deliveries). Validates a finite `litres > 0`. `execute` inserts a `deliveries` row (`paid = 0`) -> `{ created: true, id, litres, price_per_litre, value }`.
@@ -307,11 +307,11 @@ Card label helpers: `tagLabel(animalId)` renders `TAG (name)` when a name exists
 | Fallback model | `claude-sonnet-4-5` (on HTTP 400/404) | [server/src/agent/stream.ts](../../server/src/agent/stream.ts) |
 | Max tokens / call | `1500` | [server/src/agent/stream.ts](../../server/src/agent/stream.ts) |
 | Max iterations / turn | `AGENT_MAX_ITERATIONS` env or `8` | [server/src/agent/stream.ts](../../server/src/agent/stream.ts) |
-| Coarsen day->week | range > 90 days | [server/src/tools/shaper.ts](../../server/src/tools/shaper.ts) |
-| Coarsen ->month | range > 365 days | [server/src/tools/shaper.ts](../../server/src/tools/shaper.ts) |
+| Coarsen day->week | range > 90 days | [server/src/tools/shaper.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/shaper.ts) |
+| Coarsen ->month | range > 365 days | [server/src/tools/shaper.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/shaper.ts) |
 | Inline catalog threshold | `300` animals | [server/src/agent/systemPrompt.ts](../../server/src/agent/systemPrompt.ts) |
-| `search_animals` top-K | `8` | [server/src/tools/reads.ts](../../server/src/tools/reads.ts) |
-| Reconcile tolerance | `5` % of production | [server/src/tools/reconcile.ts](../../server/src/tools/reconcile.ts) |
+| `search_animals` top-K | `8` | [server/src/tools/reads.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/reads.ts) |
+| Reconcile tolerance | `5` % of production | [server/src/tools/reconcile.ts](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/reconcile.ts) |
 | `get_farm_events` top-K | `50` rows | [server/src/tools/farmReads.ts](../../server/src/tools/farmReads.ts) |
 | Farm work hours | `04:00`–`20:00` farm-local (start inclusive, end exclusive) | [server/src/farm/classify.ts](../../server/src/farm/classify.ts) |
 | Restricted zones | `feed_store` (provisional) | [server/src/farm/classify.ts](../../server/src/farm/classify.ts) |

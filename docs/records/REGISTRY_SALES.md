@@ -82,7 +82,7 @@ capture the price per row, which is the right half of the answer; what is missin
 what the *agreement* was, which is what §4.2 adds.
 
 **4. `get_yield_vs_deliveries` divides by an incomplete number.**
-[reconcile.ts:33](../../server/src/tools/reconcile.ts#L33) computes
+[reconcile.ts:33](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/reconcile.ts#L33) computes
 `discrepancyPct = discrepancyLitres / producedLitres`. Against the demo tables that is fine: every
 seeded milking carries a figure. Against `registry_milkings` it is not, because
 `milked_not_measured` is a **first-class state that will be the majority state in the first months**

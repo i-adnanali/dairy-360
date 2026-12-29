@@ -60,7 +60,7 @@ export class Composer {
   protected readonly placeholder = computed(() =>
     this.disabled()
       ? 'Resolve the pending action above to continue…'
-      : 'Ask about the herd, or request an action…',
+      : 'Ask about your records…',
   );
 
   protected submit(): void {

@@ -8,7 +8,7 @@ describe('Composer', () => {
     const el = fixture.nativeElement as HTMLElement;
 
     const textarea = el.querySelector('textarea')!;
-    expect(textarea.placeholder).toBe('Ask about the herd, or request an action…');
+    expect(textarea.placeholder).toBe('Ask about your records…');
 
     let sent: string | undefined;
     fixture.componentInstance.send.subscribe((v) => (sent = v));

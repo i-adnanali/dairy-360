@@ -205,31 +205,12 @@ describe('ChatStore', () => {
     scripts = [
       [
         ev('RUN_STARTED', { threadId: 't', runId: 'r' }),
-        ev('RUN_ERROR', { message: 'The database has not been seeded yet.', code: 'unavailable' }),
+        ev('RUN_ERROR', { message: 'ANTHROPIC_API_KEY is not set.', code: 'unavailable' }),
       ],
     ];
     await store.send('hi');
-    expect(store.error()).toBe('The database has not been seeded yet.');
+    expect(store.error()).toBe('ANTHROPIC_API_KEY is not set.');
     expect(store.loading()).toBe(false);
-  });
-
-  it('tags the assistant turn with the agent from AGENT_SELECTION_EVENT', async () => {
-    scripts = [
-      [
-        ev('RUN_STARTED', { threadId: 't', runId: 'r' }),
-        ev('CUSTOM', { name: 'agent.selection', value: 'vendor' }),
-        ev('TEXT_MESSAGE_START', { messageId: 'm1', role: 'assistant' }),
-        ev('TEXT_MESSAGE_CONTENT', { messageId: 'm1', delta: 'here are your vendors' }),
-        ev('TEXT_MESSAGE_END', { messageId: 'm1' }),
-        ev('RUN_FINISHED', { threadId: 't', runId: 'r', outcome: { type: 'success' } }),
-      ],
-    ];
-
-    await store.send('list vendors');
-
-    const log = store.renderLog();
-    // selection arrives before the assistant turn is created, so it is tagged.
-    expect(log[log.length - 1]).toMatchObject({ role: 'assistant', agent: 'vendor' });
   });
 
   it('warns on an unrecognized CUSTOM event name but not on a known one', async () => {
@@ -237,7 +218,7 @@ describe('ChatStore', () => {
     scripts = [
       [
         ev('RUN_STARTED', { threadId: 't', runId: 'r' }),
-        ev('CUSTOM', { name: 'agent.selection', value: 'dairy' }), // known -> no warn
+        ev('CUSTOM', { name: 'agent.messages', value: [] }), // known -> no warn
         ev('CUSTOM', { name: 'dairy.messages', value: [] }), // stale/renamed-away name -> warn
         ev('CUSTOM', { name: 'totally.unknown', value: 1 }), // foreign name -> warn
         ev('RUN_FINISHED', { threadId: 't', runId: 'r', outcome: { type: 'success' } }),
@@ -249,7 +230,7 @@ describe('ChatStore', () => {
     const warned = warn.mock.calls.map((c) => String(c[0]));
     expect(warned.some((m) => m.includes('dairy.messages'))).toBe(true);
     expect(warned.some((m) => m.includes('totally.unknown'))).toBe(true);
-    expect(warned.some((m) => m.includes('agent.selection'))).toBe(false);
+    expect(warned.some((m) => m.includes('agent.messages'))).toBe(false);
   });
 });
 

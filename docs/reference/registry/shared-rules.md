@@ -4,7 +4,7 @@ Current reference. These rules apply across the registry with explicit domain ex
 
 ## Identity and storage
 
-Registry identities are independent of demo data. Animal serials are user-facing identifiers; database IDs and event IDs are stable internal identities. Derived lactations/status/parentage are projections, not independent observations. Do not attach durable measurements to a projection identity that can change after corrections.
+Animal serials are user-facing identifiers; database IDs and event IDs are stable internal identities. Derived lactations/status/parentage are projections, not independent observations. Do not attach durable measurements to a projection identity that can change after corrections.
 
 Source tables and projections share SQLite with other app domains. Migrations are ordered by `PRAGMA user_version`. Backup enumeration is derived from the registry table lists; it includes Feed and Health revisions, request bindings and attachment bytes. [Backup/restore](../../guides/backup-restore.md) owns operational procedures.
 
@@ -26,7 +26,7 @@ Nothing recorded as having happened may be dated after the farm's today. Every s
 | Milking, dispatch/sales and payroll | Effective rows updated/removed under domain rules; no generic immutable before/after revision history | Existing process-local request handling |
 | Feed | Atomic replacement plus immutable before/after revisions; expected revision/date conflicts | Durable successful request keys bound to route/body/provenance |
 | Health | Atomic record/revision/result transaction; expected revision and correction reason | Durable successful keys bound to method/path/body and saved response |
-| Assistant demo writes | Separate executor model | No cross-request replay guarantee |
+| Assistant camera flag | Separate executor model | No cross-request replay guarantee |
 
 Milking, dispatch and payroll are corrected by saving the whole sheet again ([resave.ts](../../../server/src/registry/resave.ts)). A row that comes out the same is not written, so it keeps its recorder, time and source. A field the request leaves out keeps its saved value; an explicit `null` clears it. The pages show the saved milker, handler or payer when a sheet is reopened, and leave the field blank with a note when the rows carry different names.
 

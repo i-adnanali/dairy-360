@@ -4,7 +4,7 @@ Current reference for the route table checked by `registry.routes.test.ts`. All 
 
 ## HTTP surface
 
-Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/index.ts)), outside the `isSeeded()` guard — the registry has nothing to do with the demo seed, and an unseeded database is the normal state for a machine that only enters herd records.
+Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/index.ts)).
 
 | | Route | |
 |---|---|---|

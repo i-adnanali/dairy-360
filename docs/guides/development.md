@@ -46,7 +46,7 @@ npm run dev:angular
 
 This opens `server/dairy.db` and starts the Angular dev server. Confirm the storage target before recording data. Browsing needs no recording session; writes require recorder/source. Never use persistent storage for UI fixtures.
 
-If you explicitly need assistant demo data, `npm run seed -w server` resets the demo tables and preserves registry records. It does not load a registry fixture. Do not mistake `seed`, `harness:app` and `dev:angular` for interchangeable startup choices.
+Do not run `npm run seed -w server`: it fills retired demo tables that nothing in the app reads. It is not a registry fixture loader; use `harness:app` for synthetic records.
 
 The server loads `server/.env` because npm workspace commands run in `server/`. A root `.env` is only needed for optional camera Compose settings; dotenv does not search parent directories. See [observability](observability.md) and [camera operations](camera-operations.md).
 

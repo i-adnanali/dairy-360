@@ -25,7 +25,6 @@ describe('Message', () => {
         { toolUseId: 't1', name: 'get_milk_timeseries', status: 'done', argSummary: '{}' },
       ],
       datasets: [],
-      agent: 'dairy',
     };
     const fixture = TestBed.createComponent(Message);
     fixture.componentRef.setInput('item', item);
@@ -35,8 +34,6 @@ describe('Message', () => {
     // markdown renders bold as <strong>
     expect(el.querySelector('strong')?.textContent).toBe('summary');
     expect(el.querySelector('app-tool-call-chip')).toBeTruthy();
-    // the per-turn agent tag (Cycle 2) renders the selected agent
-    expect(el.textContent).toContain('dairy');
   });
 
   // -------------------------------------------------------------------------
@@ -52,7 +49,6 @@ describe('Message', () => {
         { toolUseId: 't1', name: 'get_milk_timeseries', status: 'done', argSummary: '{}' },
       ],
       datasets: [],
-      agent: 'dairy',
       ...overrides,
     } as TurnItem;
     const fixture = TestBed.createComponent(Message);
@@ -102,16 +98,5 @@ describe('Message', () => {
     const chips = el.querySelector('[data-role="tool-calls"]')!;
     expect(answer.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy();
-  });
-
-  it('takes the vendor chip OFF amber, which §4.3 already claimed it had', () => {
-    // The half-migrated site PHASE5_PRECHECK.md's census found: the foreground
-    // and border moved to the agent ramp in the phase-4 re-point and the
-    // background did not, so the vendor chip still rendered on the warning
-    // role in the content area -- the one place §4.2.1 forbids.
-    const tag = assistant({ agent: 'vendor' }).querySelector('span[title]')!;
-    expect(tag.className).not.toContain('warning');
-    expect(tag.className).toContain('bg-agent-vendor-bg');
-    expect(tag.className).toContain('text-agent-vendor-fg');
   });
 });

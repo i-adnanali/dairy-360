@@ -3,7 +3,7 @@
 // Drives the REAL agent loop -- the same runAgentStream() the live server calls
 // from POST /api/agent/run -- with an `emit` that captures AG-UI events into an
 // array instead of writing them to an SSE response. The extractors below then
-// read back what happened (dispatcher selection, tool calls + args, tool
+// read back what happened (tool calls + args, tool
 // results, pending write cards, datasets) so tests can assert on tool-call
 // sequences and outcomes rather than the assistant's exact wording.
 //
@@ -15,12 +15,11 @@ import { randomUUID } from 'node:crypto';
 import { EventType } from '@ag-ui/core';
 import type { BaseEvent } from '@ag-ui/core';
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentKind, Approval, Dataset, PendingWrite } from '@dairy/shared';
+import type { Approval, Dataset, PendingWrite } from '@dairy/shared';
 import {
   AGENT_DATASET_EVENT,
   AGENT_MESSAGES_EVENT,
   AGENT_PENDING_EVENT,
-  AGENT_SELECTION_EVENT,
 } from '@dairy/shared';
 import { ITERATION_CAP_MESSAGE, runAgentStream } from '../stream';
 
@@ -57,7 +56,7 @@ export function userText(text: string): Anthropic.MessageParam {
 
 // --- extractors -------------------------------------------------------------
 
-/** Most recent CUSTOM event value by name (selection/messages/pending/dataset
+/** Most recent CUSTOM event value by name (messages/pending/dataset
  * are all CUSTOM events). */
 function latestCustom(events: CapturedEvent[], name: string): unknown {
   for (let i = events.length - 1; i >= 0; i--) {
@@ -65,11 +64,6 @@ function latestCustom(events: CapturedEvent[], name: string): unknown {
     if (e.type === EventType.CUSTOM && e.name === name) return e.value;
   }
   return undefined;
-}
-
-/** Which agent the dispatcher routed this turn to (dairy | vendor | both). */
-export function selection(events: CapturedEvent[]): AgentKind | undefined {
-  return latestCustom(events, AGENT_SELECTION_EVENT) as AgentKind | undefined;
 }
 
 /** The final opaque message history the server emits for the client to resend.

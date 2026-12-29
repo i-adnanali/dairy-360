@@ -37,11 +37,10 @@ npm run build:shared
 cp .env.example server/.env
 # Edit server/.env: set ANTHROPIC_API_KEY for the assistant.
 # Leave LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY empty unless configured.
-npm run seed -w server
 npm run dev:angular
 ```
 
-The persistent server uses `server/dairy.db`; the registry and the assistant's demo tables are separate. `seed` resets the demo tables used by chat, preserves registry records, and is **not** a registry fixture loader. Registry agent tools are read-only; proposed agent writes target the demo domains, not registry records.
+The persistent server uses `server/dairy.db`. The assistant answers from the registry's own records and from camera events. It cannot enter or change farm records; those are made on the screens. The one change it can propose, for your approval, is a flag on a camera event.
 
 Read [setup and data boundaries](docs/guides/development.md) before using persistent data. Browsing needs nothing; saving needs a recording session that names who is typing and where the records come from. A root `.env` is needed only for optional camera Compose configuration. Langfuse is optional.
 
@@ -108,7 +107,7 @@ dairy-360/
 └── docs/         Guides, references, architecture and dated records
 ```
 
-The Angular app uses `/api/registry` for operational records and `/api/agent/run` for AG-UI streaming over SSE. The optional assistant routes each turn to dairy, vendor/sales, or both agents in one server process. Read tools run automatically; proposed writes pause for approval. Model-facing digests remain separate from chart datasets.
+The Angular app uses `/api/registry` for operational records and `/api/agent/run` for AG-UI streaming over SSE. The optional assistant reads real registry records through one set of tools. Read tools run automatically; proposed writes pause for approval. Model-facing digests remain separate from chart datasets.
 
 Camera-event ingestion and classification and self-hosted Langfuse tracing are optional integrations. See [architecture](docs/architecture/system.md), [agent internals](docs/architecture/assistant.md) and [integration operations](docs/guides/camera-operations.md).
 

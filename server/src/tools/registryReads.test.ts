@@ -139,14 +139,9 @@ describe('guardSerial', () => {
     const db = cleanHerd();
     assert.equal(guardSerial(db, {}), null);
     assert.equal(guardSerial(db, { serial: '' }), null);
-    // An `animal_id` is the DEMO id space and not this guard's business --
-    // guardIds resolves that one against the demo `animals` table.
-    assert.equal(guardSerial(db, { animal_id: 'animal_001' }), null);
   });
 
-  test('a demo animal_id is not accepted as a serial', () => {
-    // The collision this whole split exists to prevent, from the other side:
-    // the two id spaces must not be interchangeable at the guard.
+  test('an id that is not a registry serial is refused', () => {
     const err = guardSerial(cleanHerd(), { serial: 'animal_001' });
     assert.deepEqual(err, { error: 'unknown_animal', serial: 'animal_001' });
   });

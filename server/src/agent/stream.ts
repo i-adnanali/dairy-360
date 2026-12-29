@@ -7,19 +7,20 @@ import {
   AGENT_DATASET_EVENT,
   AGENT_MESSAGES_EVENT,
   AGENT_PENDING_EVENT,
-  AGENT_SELECTION_EVENT,
 } from '@dairy/shared';
 import type { ToolSchema } from '../tools';
 import {
+  ASSISTANT_TOOLS,
   READ_EXECUTORS,
   READ_TOOL_NAMES,
   WRITE_EXECUTORS,
   WRITE_TOOL_NAMES,
   guardIds,
-  toolsForAgent,
+  isToolError,
 } from '../tools';
-import { isToolError } from '../tools/reads';
-import { selectAgent } from './dispatch';
+import { db } from '../db';
+import { farmToday } from '../registry/time';
+import { buildRegistryCatalog } from './catalog';
 import { buildSystemPrompt } from './systemPrompt';
 import {
   startActiveObservation,
@@ -60,10 +61,6 @@ function getClient(): Anthropic {
     client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   }
   return client;
-}
-
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function toolResultBlock(
@@ -320,7 +317,7 @@ type FinishReason = 'completed' | 'awaiting_approval' | 'iteration_cap';
 
 /** All user-*typed* message texts in order. Skips tool_result-only user turns
  * (content is tool_result blocks with no text), so it reflects what the person
- * actually asked -- used for dispatch and the trace input. */
+ * actually asked -- used for the trace input. */
 function typedUserTexts(messages: AnyMessage[]): string[] {
   const out: string[] = [];
   for (const m of messages) {
@@ -376,15 +373,9 @@ async function runAgentStreamTraced({
   const msgs: AnyMessage[] = [...messages];
   let remainingApprovals = [...(approvals ?? [])];
 
-  // Dispatcher (Cycle 2): pick which agent sees this turn, then offer only that
-  // agent's tools + system prompt to the model. `both` is the safe default and
-  // is the only selection given the reconciliation tool. Computed once per run
-  // so a pause/resume turn stays on the same agent as its original question.
-  const userTexts = typedUserTexts(msgs);
-  const n = userTexts.length;
-  const agent = selectAgent(userTexts[n - 1] ?? '', n >= 2 ? userTexts[n - 2] : undefined);
-  const tools = toolsForAgent(agent);
-  const system = buildSystemPrompt(agent, todayISO());
+  // The farm's date, not UTC's: between midnight and 05:00 here UTC is still on
+  // yesterday, and "today" in the prompt decides which records are read.
+  const system = buildSystemPrompt(farmToday(), buildRegistryCatalog(db));
 
   // Trace-level attributes. threadId is the Langfuse session key so a pause and
   // its resume (a new run on the same threadId) land in one session. The custom
@@ -398,7 +389,6 @@ async function runAgentStreamTraced({
   const finalize = (finishReason: FinishReason, output?: unknown): void => {
     setTraceMetadata({
       finish_reason: finishReason,
-      agent,
       digest_size: totalDigestBytes,
       dataset_rows: totalDatasetRows,
     });
@@ -406,8 +396,6 @@ async function runAgentStreamTraced({
   };
 
   emit({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
-  // Tell the client which agent handled this turn, so the transcript can tag it.
-  emit({ type: EventType.CUSTOM, name: AGENT_SELECTION_EVENT, value: agent } as BaseEvent);
 
   for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
     const stepName = `iteration-${iteration + 1}`;
@@ -424,7 +412,7 @@ async function runAgentStreamTraced({
     if (lastIsAssistantToolUse) {
       toolUses = toolUsesOf(last.content as ContentBlock[]);
     } else {
-      const finalMessage = await streamWithFallback(system, tools, msgs, emit);
+      const finalMessage = await streamWithFallback(system, ASSISTANT_TOOLS, msgs, emit);
       msgs.push({ role: 'assistant', content: finalMessage.content });
       if (finalMessage.stop_reason !== 'tool_use') {
         emit({ type: EventType.STEP_FINISHED, stepName } as BaseEvent);

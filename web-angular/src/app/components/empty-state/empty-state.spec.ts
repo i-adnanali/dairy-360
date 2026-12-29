@@ -13,6 +13,15 @@ describe('EmptyState', () => {
     let picked: string | undefined;
     fixture.componentInstance.pick.subscribe((v) => (picked = v));
     buttons[0].click();
-    expect(picked).toContain('Kundi');
+    expect(picked).toBe(buttons[0].textContent?.trim());
+  });
+
+  it('suggests only questions the real records can answer', () => {
+    const fixture = TestBed.createComponent(EmptyState);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Who owes me money for milk, and how much?');
+    // The sample herd's group, and a record change the assistant cannot make.
+    expect(text).not.toMatch(/Kundi|Log this|propose record changes/);
   });
 });

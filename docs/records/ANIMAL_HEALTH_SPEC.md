@@ -43,8 +43,8 @@ animal. Existing recording provenance is not an authenticated signature.
 
 | Finding | Inspected code | Design consequence |
 |---|---|---|
-| `health_events` refers to demo `animals`; its fields are date, type, notes, next due date | [db.ts](../../server/src/db.ts), [shared types](../../shared/src/types.ts), [health writes](../../server/src/tools/writes.ts) | Do not extend this table for real animals or import its seeded history automatically |
-| Demo health reads use a future date window which excludes already overdue entries | [reads.ts: getHealthEvents](../../server/src/tools/reads.ts) | New registry task status must explicitly include overdue work |
+| `health_events` refers to demo `animals`; its fields are date, type, notes, next due date | [db.ts](../../server/src/db.ts), [shared types](../../shared/src/types.ts), [health writes](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/writes.ts) | Do not extend this table for real animals or import its seeded history automatically |
+| Demo health reads use a future date window which excludes already overdue entries | [reads.ts: getHealthEvents](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/reads.ts) | New registry task status must explicitly include overdue work |
 | Real records use `registry_animals`, independent of demo resets | [schema.ts](../../server/src/registry/schema.ts) | All health animal references target registry identity; no demo foreign keys |
 | Animal event types are constrained to birth, acquired, calving, dry_off, departure, note | [schema.ts](../../server/src/registry/schema.ts), [types.ts](../../server/src/registry/types.ts) | Health is a separate domain; do not squeeze plans into note payloads or casually widen the event enum |
 | Animal events are append-only, corrected through supersession; status/parentage/lactations are projections | [schema.ts](../../server/src/registry/schema.ts), [reads.ts](../../server/src/registry/reads.ts) | Health facts need equivalent auditable corrections; permanent references must not point into lactation projections |

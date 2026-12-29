@@ -136,29 +136,6 @@
   --success-fg: 22 101 52;              /* green-800 #166534 */
   --success-line: 134 239 172;          /* green-300 #86efac */
 
-  /* --- the agent ramp, categorical ------------------------------------ */
-  /*
-   * FOUR MUTUALLY DISTINGUISHABLE VALUES, and not the roles. agentClass()
-   * means WHICH AGENT ANSWERED, not error/outstanding/settled, so folding
-   * emerald into success would make the dairy chip mean "settled" and amber
-   * into warning would make the vendor chip mean "outstanding". Both false.
-   *
-   * These are TODAY's values. `vendor` currently collides with the warning
-   * role -- a vendor answer wears the same amber as an unanswered milking row
-   * -- and moving it off amber is phase 4's job, not this one.
-   */
-  --agent-dairy-bg: 236 245 241;  /* #ECF5F1 */
-  --agent-dairy-fg: 47 111 94;  /* #2F6F5E */
-  --agent-dairy-line: 191 220 211;  /* #BFDCD3 */
-
-  --agent-vendor-bg: 238 240 250;  /* #EEF0FA */
-  --agent-vendor-fg: 76 95 168;  /* #4C5FA8 */
-  --agent-vendor-line: 199 206 234;  /* #C7CEEA */
-
-  --agent-both-bg: 243 238 250;  /* #F3EEFA */
-  --agent-both-fg: 122 90 168;  /* #7A5AA8 */
-  --agent-both-line: 216 203 234;  /* #D8CBEA */
-
   /* --- the write-log bar ---------------------------------------------- */
   /*
    * ITS OWN TOKENS AT ITS OWN VALUES, which is the whole point. The bar is
@@ -310,16 +287,6 @@
   --success-bg: 18 41 27;         /* #12291B */
   --success-fg: 124 196 149;      /* #7CC495 */
   --success-line: 34 69 47;       /* #22452F */
-  /* --- the agent ramp --- */
-  --agent-dairy-bg: 18 38 34;     /* #122622 */
-  --agent-dairy-fg: 121 191 171;  /* #79BFAB */
-  --agent-dairy-line: 34 64 58;   /* #22403A */
-  --agent-vendor-bg: 22 26 46;    /* #161A2E */
-  --agent-vendor-fg: 143 160 220; /* #8FA0DC */
-  --agent-vendor-line: 39 46 77;  /* #272E4D */
-  --agent-both-bg: 33 26 46;      /* #211A2E */
-  --agent-both-fg: 177 151 217;   /* #B197D9 */
-  --agent-both-line: 53 42 77;    /* #352A4D */
   /* --- the write-log bar --- */
   --writelog-bg: 18 41 27;        /* #12291B */
   --writelog-fg: 143 211 166;     /* #8FD3A6 */

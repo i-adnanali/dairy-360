@@ -4,9 +4,9 @@ import { ToolCallChip } from './tool-call-chip';
 
 const call: ToolCallView = {
   toolUseId: 't1',
-  name: 'get_milk_timeseries',
+  name: 'get_dispatches',
   status: 'done',
-  argSummary: '{"group":"Kundi"}',
+  argSummary: '{"from":"2026-12-22"}',
 };
 
 describe('ToolCallChip', () => {
@@ -16,13 +16,13 @@ describe('ToolCallChip', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
 
-    expect(el.textContent).toContain('get_milk_timeseries');
+    expect(el.textContent).toContain('get_dispatches');
     expect(el.textContent).toContain('Success');
-    expect(el.textContent).not.toContain('{"group":"Kundi"}');
+    expect(el.textContent).not.toContain('{"from":"2026-12-22"}');
 
     el.querySelector('button')!.click();
     fixture.detectChanges();
-    expect(el.textContent).toContain('{"group":"Kundi"}');
+    expect(el.textContent).toContain('{"from":"2026-12-22"}');
   });
 
   it('applies error styling for error status', () => {
@@ -39,61 +39,23 @@ describe('ToolCallChip', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// §13.3: the chip draws from the AGENT RAMP, not from `success`. Phase 6b.
-// ---------------------------------------------------------------------------
-
-describe('ToolCallChip — the agent ramp, §4.3 and §13.3', () => {
-  function chip(agent: string | null, status: ToolCallView['status'] = 'done') {
+describe('ToolCallChip — its colour says a function returned, not that it was right', () => {
+  function chip(status: ToolCallView['status']) {
     const fixture = TestBed.createComponent(ToolCallChip);
     fixture.componentRef.setInput('call', { ...call, status });
-    fixture.componentRef.setInput('agent', agent);
     fixture.detectChanges();
-    return (fixture.nativeElement as HTMLElement).querySelector('button')!;
+    const button = (fixture.nativeElement as HTMLElement).querySelector('button')!;
+    return { button: button.className, dot: button.querySelector('span')!.className };
   }
 
-  it('wears the colour of the agent whose turn it belongs to', () => {
-    // §4.3: "a completed tool call is not a settled balance." A green tick says
-    // the answer is correct; all the chip knows is that a function returned.
-    // Its job is to say WHICH READER was used, which is the same categorical
-    // question the agent tag above it answers -- so it takes the same colour
-    // and the two read as one statement about one turn.
-    expect(chip('dairy').className).toContain('bg-agent-dairy-bg');
-    expect(chip('vendor').className).toContain('bg-agent-vendor-bg');
-    expect(chip('both').className).toContain('bg-agent-both-bg');
+  it('is neutral when done, never success', () => {
+    expect(chip('done').button).toContain('bg-surface-sunken');
+    expect(chip('done').button).not.toContain('success');
+    expect(chip('done').dot).not.toContain('success');
   });
 
-  it('falls through to the ramp neutral value when no agent was named', () => {
-    // The ramp's fourth value, and the same one `agentClass()` uses. A chip
-    // that guessed an agent would be worse than a neutral one.
-    expect(chip(null).className).toContain('bg-surface-sunken');
-    expect(chip(null).className).not.toContain('agent-');
-  });
-
-  it('no longer spends --success-dot on a function that returned', () => {
-    // PHASE5_PRECHECK.md §1 found this the one derived dark value NOT
-    // contrast-matched to its light counterpart: 2.54:1 on a card in light,
-    // 8.95:1 in dark -- a drift of +253%, nearly invisible in one mode and the
-    // loudest thing on the chip in the other.
-    const dot = (agent: string | null) => {
-      const fixture = TestBed.createComponent(ToolCallChip);
-      fixture.componentRef.setInput('call', call);
-      fixture.componentRef.setInput('agent', agent);
-      fixture.detectChanges();
-      return (fixture.nativeElement as HTMLElement).querySelector('span')!.className;
-    };
-    expect(dot('dairy')).not.toContain('success');
-    expect(dot('dairy')).toContain('bg-agent-dairy-fg');
-    expect(dot(null)).not.toContain('success');
-  });
-
-  it('KEEPS the danger role for an error, on every agent', () => {
-    // A tool call that failed IS an error, so the role is the right vocabulary
-    // -- and `text-danger-soft` is pinned by the assertion above, which is why
-    // `danger.soft` exists at all (§4.2).
-    for (const agent of ['dairy', 'vendor', 'both', null]) {
-      expect(chip(agent, 'error').className).toContain('text-danger-soft');
-      expect(chip(agent, 'error').className).not.toContain('agent-');
-    }
+  it('keeps the danger role for an error', () => {
+    expect(chip('error').button).toContain('text-danger-soft');
+    expect(chip('error').dot).toContain('bg-danger-dot');
   });
 });

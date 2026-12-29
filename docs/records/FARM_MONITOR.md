@@ -75,11 +75,11 @@ The draft of this doc claimed the shape mirrored "a dispatcher that
 routes/decides, and a reconciliation pass that narrates." Validation against
 the merged code showed that description was wrong in both halves:
 
-- [`agent/dispatch.ts`](../../server/src/agent/dispatch.ts) is a keyword-matching
+- [`agent/dispatch.ts`](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/agent/dispatch.ts) is a keyword-matching
   **agent selector** (`dairy` | `vendor` | `both`) whose only job is choosing
   which tool set is advertised for a turn. It never classifies a record and
   never decides an action. It is not a precedent for scoring events.
-- [`tools/reconcile.ts`](../../server/src/tools/reconcile.ts) is the actual
+- [`tools/reconcile.ts`](https://github.com/i-adnanali/dairy-360/blob/a997567511d190e55a0afcc38c1da091936c7a64/server/src/tools/reconcile.ts) is the actual
   precedent, and a closer one than the draft claimed: a pure deterministic
   function, an exported named threshold (`RECONCILE_TOLERANCE_PCT = 5`), and a
   `modelDigest` carrying both totals, the gap, the tolerance, and a `flagged`

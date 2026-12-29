@@ -4,8 +4,7 @@
 // Deliberately PURE: no Express, no SQLite. Everything here is a function from
 // a parsed request body to either rows, a documented skip, or a structured
 // error. That is what lets ingest.test.ts run under the plain
-// `npm test -w server` with no database and no API key, alongside the existing
-// shaper tests.
+// `npm test -w server` with no database and no API key.
 //
 // Both normalizers accept the REAL wire shape of their source, not a
 // flattened mock (Decision 2): Frigate's nested {type, before, after} envelope

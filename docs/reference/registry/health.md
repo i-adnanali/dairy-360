@@ -119,7 +119,7 @@ is a scaling follow-up, and neither exports nor counts silently truncate history
 
 Assistant reads: `get_registry_health`, `get_registry_health_board` and
 `get_registry_life_report`. They use registry serials and preserve source evidence and
-coverage. Registry writes remain reviewed forms; the demo health tools are not reused.
+coverage. Registry writes remain reviewed forms.
 
 ## Entry and exception handling
 

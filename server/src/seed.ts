@@ -162,7 +162,7 @@ export function seed(): void {
     // is meaningful: most days the farm delivers 95-99% of what it produced
     // (the 1-5% gap is home consumption / spoilage, within tolerance), EXCEPT a
     // deliberately-mismatched 10-day window (21-30 days ago) where only ~65% was
-    // delivered -- the load-bearing example for get_yield_vs_deliveries.
+    // delivered.
     const vendors = [
       { id: 'vendor_001', name: 'Al-Karam Sweets', contact: '+92-300-1234567', price_per_litre: 92, status: 'active', weight: 0.45 },
       { id: 'vendor_002', name: 'Shezan Dairy Traders', contact: '+92-301-2345678', price_per_litre: 88, status: 'active', weight: 0.35 },

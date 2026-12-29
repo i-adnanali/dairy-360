@@ -23,6 +23,7 @@ import {
   isOffHours,
   lookbackStartIso,
   scoreEvent,
+  realEvents,
 } from './classify';
 import {
   ENROLLED_IDENTITIES,
@@ -337,4 +338,15 @@ test('absent-employee asserts an enrolled identity is missing', () => {
   for (const id of absent) {
     assert.ok(ENROLLED_IDENTITIES.has(id), `${id} must be enrolled for absence to mean anything`);
   }
+});
+
+test('realEvents drops simulator events and keeps camera ones in order', () => {
+  const rows = [
+    { id: 'a', is_synthetic: true },
+    { id: 'b', is_synthetic: false },
+    { id: 'c', is_synthetic: true },
+    { id: 'd', is_synthetic: false },
+  ];
+  assert.deepEqual(realEvents(rows).map((r) => r.id), ['b', 'd']);
+  assert.deepEqual(realEvents([rows[0]]), []);
 });

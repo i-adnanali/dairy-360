@@ -12,8 +12,7 @@ flowchart LR
   UI -->|/api/agent/run SSE| Agent[Assistant loop]
   Agent --> Reads[Registry read tools]
   Reads --> Registry
-  Agent -->|approved demo writes| Demo[Demo domain executors]
-  Demo --> DB
+  Agent -->|approved flag| Events
   Agent -. optional .-> Trace[Langfuse]
   Camera[Optional camera integrations] --> Events[Farm event ingestion and classification]
   Events --> DB
@@ -24,18 +23,18 @@ flowchart LR
 | Area | Authority | Mutation path |
 |---|---|---|
 | Registry | `registry_*` source records; derived animal projections | Explicit forms/HTTP or CLI with domain validation |
-| Assistant demo domains | Demo animals, milk, health, vendors and deliveries | Demo seed and approved assistant executors |
+| Retired demo tables | `animals`, `milkings`, `feed_inventory`, `health_events`, `vendors`, `deliveries` | Only `npm run seed`; nothing in the app reads them |
 | Farm monitoring | Normalized `farm_events` and classification | Optional ingestion, deterministic classification and approved flagging |
 | Browser | Unsaved drafts, chat history and display state; the current recording (who, source, database name, farm day) in `localStorage` until it ends | Client state; never proof that a write succeeded |
 
-The demo seed resets its own tables and preserves registry records. It is not a registry fixture loader. Registry assistant tools are read-only. A demo animal and a registry animal are not interchangeable identities. Never use real farm records in test fixtures.
+The assistant reads the registry and camera events only. Simulated camera events are never given to it. It used to be offered the demo tables beside the registry and answered real questions from them, so no tool may read those tables again. Registry assistant tools are read-only. Never use real farm records in test fixtures.
 
 Registry domain functions accept database handles. Synthetic harnesses use memory-only storage; persistent server startup uses `server/dairy.db`. The schema runner applies ordered migrations, taking a pre-migration backup when applicable. Animal projections can be rebuilt; observations, payments, revisions and source records cannot be reconstructed from projections.
 
 ## Runtime and interfaces
 
 - [Frontend](frontend.md): Angular standalone components, signals, router and registry HTTP services; shared assistant state.
-- [Assistant](assistant.md): per-turn routing, read/write split, guardrails and model loop.
+- [Assistant](assistant.md): real-record tools, read/write split, guardrails and model loop.
 - [Protocol](protocol.md): AG-UI/SSE events, opaque history and approval resume.
 - [Registry rules](../reference/registry/shared-rules.md): time, provenance, correction and retry boundaries.
 - [Domain references](../reference/registry/README.md): calculations, workflows and limitations.
@@ -49,6 +48,6 @@ An unknown quantity is not zero. An approximate date is not an exact day. A plan
 
 ## Limits and evidence
 
-The system has no production authentication/tenancy guarantee. Registry retry handling does not confer cross-request replay protection on assistant demo writes. Analytics reports qualified recorded facts, not inferred loss or clinical/nutritional advice. [Open work](../OPEN.md) and [acceptance status](../reference/ui/acceptance-status.md) distinguish implementation from demonstrated acceptance.
+The system has no production authentication/tenancy guarantee. Registry retry handling does not confer cross-request replay protection on the assistant's approved flag. Analytics reports qualified recorded facts, not inferred loss or clinical/nutritional advice. [Open work](../OPEN.md) and [acceptance status](../reference/ui/acceptance-status.md) distinguish implementation from demonstrated acceptance.
 
 Original architecture discussions are retained in [the overview record](../records/PROJECT_OVERVIEW.md).

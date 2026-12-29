@@ -3,10 +3,12 @@ import { Button } from "../../ui/button";
 import { Card } from "../../ui/surface";
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 
+// Only questions the real records can answer. The three that stood here named a
+// sample herd's group, and one asked for a milking the assistant cannot record.
 const STARTERS = [
-  "How did the Kundi group's milk yield trend over the last 30 days?",
-  'Which animals have a health event due in the next two weeks?',
-  "Log this morning's milking for the Kundi group.",
+  'Who owes me money for milk, and how much?',
+  'How much milk went out in the last 7 days, and to whom?',
+  'Which animals need attention?',
 ];
 
 // Port of web-react/src/components/EmptyState.tsx

@@ -30,7 +30,7 @@ jobs:
       # the file and the line in one line of output. See the script's header.
       - run: npm run check:templates
       - run: npm run typecheck            # shared + server
-      # Shaper, farm ingest/classify, and the animal registry (schema,
+      # Assistant tools and prompt, farm ingest/classify, and the animal registry (schema,
       # migrations, calving transaction, projections, invariants, HTTP routes).
       # No DB file and no API key: the registry suites use :memory: and the
       # suite as a whole writes nothing to disk.

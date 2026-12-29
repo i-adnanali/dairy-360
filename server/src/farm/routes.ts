@@ -1,9 +1,8 @@
 // Farm event ingestion routes (Cycle 4; see docs/records/FARM_EVENTS.md).
 //
 // An express.Router() rather than more inline handlers in index.ts: that file
-// holds two routes today, and a new domain adding several more follows Cycle
-// 2's precedent of new sibling files over bloating an existing one
-// (server/src/tools/vendorReads.ts next to reads.ts).
+// holds two routes today, and a new domain adding several more belongs in a
+// sibling file.
 //
 // Mounted under /api like every other route in this app -- both existing routes
 // are /api/*, and web-angular/proxy.conf.json proxies only /api.

@@ -28,12 +28,13 @@
 import type { ReadToolResult, ToolError } from '@dairy/shared';
 import { isRegistryError } from '../registry/errors';
 import { destinationList, getDestination } from '../registry/destinations';
-import { reconcileRange } from '../registry/dispatch';
+import { dispatchAmountMinor, reconcileRange } from '../registry/dispatch';
+import type { DispatchRow } from '../registry/types';
 import { balances, statement } from '../registry/ledger';
 import { formatMinor, formatRate } from '../registry/money';
 import { farmToday, finishedThrough } from '../registry/time';
 import type { Db } from '../registry/schema';
-import type { ToolSchema } from './index';
+import type { ToolSchema } from './schemas';
 
 type Args = Record<string, unknown>;
 
@@ -51,6 +52,8 @@ function guarded(fn: () => ReadToolResult): ReadToolResult {
 
 /** Paisa AND prose. See the header: a bare 700000 gets misread as rupees. */
 const money = (minor: number) => ({ minor, formatted: formatMinor(minor) });
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 function dateArg(args: Args, key: string, fallback: string): string {
   const v = args[key];
@@ -185,7 +188,6 @@ function getDispatches(db: Db, args: Args): ReadToolResult {
     };
   }
 
-  const r = reconcileRange(db, from, to, finishedThrough(to));
   const rows = db
     .prepare(
       id === null
@@ -198,23 +200,37 @@ function getDispatches(db: Db, args: Args): ReadToolResult {
             WHERE d.occurred_on BETWEEN ? AND ? AND d.destination_id = ?
             ORDER BY d.occurred_on DESC, d.session`,
     )
-    .all(...(id === null ? [from, to] : [from, to, id])) as {
-    id: string;
+    .all(...(id === null ? [from, to] : [from, to, id])) as (DispatchRow & {
     name: string;
     billable: number;
-    occurred_on: string;
-    session: string;
-    status: string;
-    litres: number | null;
-    price_minor: number | null;
-    price_unit_litres: number | null;
-    reason: string | null;
-  }[];
+  })[];
 
   // Capped rather than coarsened: unlike a yield series there is no meaningful
   // bucket to collapse into -- each row is a transaction with a counterparty.
   // So the totals stay exact and only the enumeration is bounded.
   const shown = rows.slice(0, DISPATCH_ROW_CAP);
+
+  // Per destination, over every row. Without it a model asked "to whom?" adds up
+  // the capped list itself. Everything below is summed from these rows, so asking
+  // about one buyer totals that buyer and not the farm.
+  const byDestination = new Map<
+    string,
+    { name: string; billable: boolean; litres: number; billed_minor: number }
+  >();
+  for (const d of rows) {
+    const t = byDestination.get(d.destination_id) ?? {
+      name: d.name,
+      billable: !!d.billable,
+      litres: 0,
+      billed_minor: 0,
+    };
+    t.litres += d.litres ?? 0;
+    t.billed_minor += dispatchAmountMinor(d);
+    byDestination.set(d.destination_id, t);
+  }
+  const totals = [...byDestination.values()];
+  const litresOf = (billable: boolean) =>
+    round2(totals.filter((t) => t.billable === billable).reduce((s, t) => s + t.litres, 0));
 
   return {
     modelDigest: {
@@ -224,9 +240,18 @@ function getDispatches(db: Db, args: Args): ReadToolResult {
       total_rows: rows.length,
       shown: shown.length,
       truncated: rows.length > shown.length,
-      sold_litres: r.dispatched_sold,
-      kept_at_home_litres: r.dispatched_home,
-      billed: money(r.billed_minor),
+      sold_litres: litresOf(true),
+      kept_at_home_litres: litresOf(false),
+      billed: money(totals.reduce((s, t) => s + t.billed_minor, 0)),
+      by_destination: [...byDestination]
+        .sort(([, a], [, b]) => b.litres - a.litres)
+        .map(([destination_id, t]) => ({
+          destination_id,
+          name: t.name,
+          billable: t.billable,
+          litres: round2(t.litres),
+          billed: t.billable ? money(t.billed_minor) : null,
+        })),
       rows: shown.map((d) => ({
         date: d.occurred_on,
         session: d.session,
@@ -240,6 +265,8 @@ function getDispatches(db: Db, args: Args): ReadToolResult {
             : formatRate(d.price_minor, d.price_unit_litres),
       })),
       note:
+        'Every total here covers ALL rows in the range; `rows` may be cut short. Quote ' +
+        '`by_destination` for who took how much and never add up `rows`. ' +
         "status 'none' means they came to nothing or did not come -- it is a recorded fact, not " +
         'a missing row. An occasional buyer with NO row simply did not take milk that session; ' +
         'absence is their normal state and must never be reported as missing data.',
@@ -312,7 +339,7 @@ export const SALES_READ_TOOLS: ToolSchema[] = [
   {
     name: 'get_dispatches',
     description:
-      'Milk that left the bulk over a date range, optionally for one buyer: per-session rows with litres, the rate each was billed at, and totals split into sold and kept-at-home. Use for "how much did the dodhi take last week?". A row with status `none` records that they took nothing that session; an occasional buyer with no row at all simply did not come, which is normal and is not missing data.',
+      'Milk that left the bulk over a date range, optionally for one buyer: per-session rows with litres, the rate each was billed at, and exact totals: sold, kept at home, and litres and rupees for each destination. One call answers "who took how much" for everyone. Use for "how much did the dodhi take last week?". A row with status `none` records that they took nothing that session; an occasional buyer with no row at all simply did not come, which is normal and is not missing data.',
     input_schema: {
       type: 'object',
       properties: {

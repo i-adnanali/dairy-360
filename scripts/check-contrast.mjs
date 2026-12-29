@@ -152,12 +152,6 @@ function declaredPairs() {
   // §12.2's chip keeps that text. The amber is emphasis, not the message.
   for (const bg of SURFACES) add('warning-fill', bg, INFO, 'the harness banner against the chrome');
 
-  for (const a of ['dairy', 'vendor', 'both']) {
-    add(`agent-${a}-fg`, `agent-${a}-bg`, TEXT, `the ${a} agent chip`);
-    add(`agent-${a}-line`, `agent-${a}-bg`, INFO, `the ${a} chip border`);
-    add(`agent-${a}-bg`, 'surface-raised', INFO, `the ${a} chip fill on a card`);
-  }
-
   add('writelog-fg', 'writelog-bg', TEXT, 'the write-log bar (B3)');
   add('writelog-line', 'writelog-bg', INFO, 'the write-log rule');
   for (const bg of SURFACES) add('writelog-bg', bg, INFO, 'the write-log bar on the page');
@@ -209,9 +203,6 @@ const UTILITY = new Map([
   ['warning-strong', 'warning-strong'], ['warning-fill', 'warning-fill'],
   ['success-bg', 'success-bg'], ['success-fg', 'success-fg'],
   ['success-strong', 'success-strong'],
-  ['agent-dairy-bg', 'agent-dairy-bg'], ['agent-dairy-fg', 'agent-dairy-fg'],
-  ['agent-vendor-bg', 'agent-vendor-bg'], ['agent-vendor-fg', 'agent-vendor-fg'],
-  ['agent-both-bg', 'agent-both-bg'], ['agent-both-fg', 'agent-both-fg'],
   ['writelog-bg', 'writelog-bg'], ['writelog-fg', 'writelog-fg'],
   ['certainty-known', 'certainty-known'], ['certainty-approx', 'certainty-approx'],
   ['certainty-absent', 'certainty-absent'], ['certainty-no-record', 'certainty-no-record'], ['certainty-rule', 'certainty-rule'],

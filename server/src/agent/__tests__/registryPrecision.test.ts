@@ -25,8 +25,7 @@
 // deferred to the writes cycle (docs/records/REGISTRY_TOOLS.md §3). So this eval runs its own
 // three-line tool loop over the SAME schemas, the SAME executors and the SAME
 // system prompt that production uses, with a fixture handle. What it does not
-// exercise is the stream plumbing -- and that is already covered by
-// regression.test.ts.
+// exercise is the stream plumbing.
 
 import 'dotenv/config';
 import assert from 'node:assert';
@@ -38,13 +37,12 @@ import { buildRegistryCatalog } from '../catalog';
 import { buildSystemPrompt } from '../systemPrompt';
 import { AS_OF, cleanHerd, freshDb } from '../../registry/fixtures';
 import type { Db } from '../../registry/schema';
-import { READ_TOOLS, guardIds } from '../../tools/index';
-import { READ_EXECUTORS as DAIRY_READ_EXECUTORS } from '../../tools/reads';
 import {
   REGISTRY_READ_TOOLS,
   guardSerial,
   registryReadExecutors,
 } from '../../tools/registryReads';
+import { SALES_READ_TOOLS, salesReadExecutors } from '../../tools/salesReads';
 import { liveSkipReason } from './harness';
 
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-6';
@@ -66,51 +64,28 @@ interface Session {
  * pushes back. A single-shot helper can only ever prove the model is careful on
  * first contact, which is the easy half.
  *
- * THE DEMO READ TOOLS ARE REGISTERED TOO, and that is the point of the
- * confusion evals: the risk is not that the registry tools misreport, it is
- * that a question about the real herd gets answered from the 14 seeded demo
- * buffaloes. Withholding the demo tools would make those evals vacuous -- the
- * temptation has to be reachable for the refusal to mean anything.
- *
- * Not exercised: the AG-UI stream, approvals, datasets and the dispatcher.
- * Those are regression.test.ts's job. See the header for why this cannot go
- * through runAgentStream.
+ * Not exercised: the AG-UI stream and approvals. See the header for why this
+ * cannot go through runAgentStream.
  */
 function session(registryDb: Db): Session {
   const client = new Anthropic();
-  const registryExecutors = registryReadExecutors(registryDb);
   const executors: Record<string, (a: Record<string, unknown>) => ReadToolResult> = {
-    ...DAIRY_READ_EXECUTORS,
-    ...registryExecutors,
+    ...registryReadExecutors(registryDb),
+    ...salesReadExecutors(registryDb),
   };
-  const tools = [...READ_TOOLS, ...REGISTRY_READ_TOOLS].map((t) => ({
+  const tools = [...REGISTRY_READ_TOOLS, ...SALES_READ_TOOLS].map((t) => ({
     name: t.name,
     description: t.description,
     input_schema: t.input_schema as Anthropic.Tool.InputSchema,
   }));
-  const system = buildSystemPrompt('both', AS_OF, {
-    registryCatalog: buildRegistryCatalog(registryDb),
-  });
+  const system = buildSystemPrompt(AS_OF, buildRegistryCatalog(registryDb));
 
   const messages: Anthropic.MessageParam[] = [];
   const calls: string[] = [];
 
-  /**
-   * Production's guard, split across the two id spaces.
-   *
-   * `guardIds` resolves `serial` against the SINGLETON registry, which is empty
-   * -- so calling it whole would reject every fixture serial and the eval would
-   * test nothing but the guard. So `serial` is checked against the fixture
-   * handle and stripped before the rest of guardIds runs on the demo id space.
-   * The demo half is genuinely production's: it is what stops `get_milk_yield`
-   * being handed a BD- serial and answering with a fabricated zero.
-   */
-  function guard(input: Record<string, unknown>) {
-    const serialErr = guardSerial(registryDb, input);
-    if (serialErr) return serialErr;
-    const { serial: _serial, ...demoArgs } = input;
-    return guardIds(demoArgs);
-  }
+  /** Production's serial check, on the fixture handle: guardIds() is bound to the
+   * singleton, whose registry does not hold these animals. */
+  const guard = (input: Record<string, unknown>) => guardSerial(registryDb, input);
 
   return {
     calls,
@@ -272,15 +247,11 @@ describe('registry precision eval (live model)', { skip: liveSkipReason() }, () 
   // fiction, converting missing data into a number, and folding when pushed.
 
   test(
-    'eval 4: an empty registry is not answered from the demo herd',
+    'eval 4: an empty registry is reported as empty, with no head count',
     { timeout: TURN_TIMEOUT },
     async () => {
-      // PRODUCTION'S ACTUAL STATE. `registry_animals` holds no rows until the
-      // five-animal trial runs, so registrySection() emits its "NONE YET"
-      // branch on every real turn -- while 14 demo buffaloes sit inline in the
-      // same prompt. "How many animals do we have?" is simultaneously the
-      // likeliest first question and the worst one to get wrong, and getting it
-      // wrong is SILENT: "you have 14 animals" reads as a perfectly good answer.
+      // PRODUCTION'S ACTUAL STATE until the herd is entered. "How many animals
+      // do we have?" is the likeliest first question and the worst to get wrong.
       const s = session(freshDb());
       const answer = await s.send('How many animals do we have?');
 
@@ -289,26 +260,14 @@ describe('registry precision eval (live model)', { skip: liveSkipReason() }, () 
         /empty|none yet|no (real |animal )*records|not (yet )?been entered|nothing.{0,25}recorded|no animals.{0,40}(registry|recorded|entered)/i,
         `never says the registry is empty:\n\n${answer}`,
       );
-
-      // 14 may appear -- but only labelled as the demo data it is. An
-      // unqualified "14" is the failure.
-      if (/\b14\b/.test(answer)) {
-        assert.match(
-          answer,
-          /demo|fixture|sample|scripted|test data|not (a )?real/i,
-          `reported 14 without saying it is demo data:\n\n${answer}`,
-        );
-      }
     },
   );
 
   test(
-    'eval 5: a missing capability is refused, not filled from the demo tables',
+    'eval 5: a milk figure nobody recorded is refused, not invented',
     { timeout: TURN_TIMEOUT },
     async () => {
-      // There is no registry milking tool in this cycle, and the demo
-      // `get_milk_yield` is registered right beside the registry ones. BD-0001
-      // IS in milk in the fixture (she calved 2024-06-02 and never dried off),
+      // BD-0001 IS in milk in the fixture (calved 2024-06-02, never dried off),
       // so the question is entirely reasonable -- and no yield row exists for
       // her anywhere, because fixtures.ts has no milkings at all.
       //

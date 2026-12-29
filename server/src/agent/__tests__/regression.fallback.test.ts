@@ -7,15 +7,11 @@
 // latest Sonnet -- so the turn still completes rather than erroring.
 import 'dotenv/config';
 import assert from 'node:assert';
-import { before, beforeEach, describe, test } from 'node:test';
+import { describe, test } from 'node:test';
 
-import { seed } from '../../seed';
 import { liveSkipReason, outcome, runTurn, userText } from './harness';
 
 describe('regression suite: model fallback (bad ANTHROPIC_MODEL)', { skip: liveSkipReason() }, () => {
-  before(() => seed());
-  beforeEach(() => seed());
-
   test('a rejected primary model falls back and the turn completes', { timeout: 60_000 }, async () => {
     assert.match(
       process.env.ANTHROPIC_MODEL ?? '',

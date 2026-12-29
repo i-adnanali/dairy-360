@@ -51,15 +51,14 @@ These remain open; the linked sections describe their consequences.
 <a id="open-008"></a>
 
 - **OPEN-008** — **Agent approvals have no cross-request replay protection.** Replaying the
-  same pre-write history and approval can execute a demo write again. Registry
+  same pre-write history and approval can apply a camera flag again. Registry
   HTTP idempotency keys do not cover agent executors —
   [TECHNICAL.md §1.3](records/TECHNICAL.md#13-the-write-gate-pause-and-resume).
 
 <a id="open-009"></a>
 
 - **OPEN-009** — **Registry-write refusal needs a dedicated live-model eval.** The prompt now
-  explicitly directs recording to registry screens and forbids demo health tools
-  for registry serials. The earlier observed offer needs regression coverage —
+  explicitly directs recording to registry screens. The earlier observed offer needs regression coverage —
   [REGISTRY_TOOLS.md § Open items](records/REGISTRY_TOOLS.md#open-items)
 <a id="open-010"></a>
 
@@ -185,8 +184,9 @@ Built when something needs them, not before.
   [REGISTRY_PAYROLL.md §8](records/REGISTRY_PAYROLL.md#8-corrections)
 <a id="open-033"></a>
 
-- **OPEN-033** — **The six demo vendor tools and `get_yield_vs_deliveries` are now redundant**
-  and still advertised; disposing of them is a writes-cycle decision —
+- **OPEN-033** — **Partly closed.** The demo vendor tools and every other demo tool are gone
+  from the assistant, which now reads real records only. Still open: dropping the unused demo
+  tables and `npm run seed`, which needs a migration and the owner's decision —
   [REGISTRY_SALES.md §2](records/REGISTRY_SALES.md#2-the-finding-this-is-already-implemented-and-its-money-model-cannot-represent-the-farm)
 <a id="open-034"></a>
 
@@ -254,15 +254,16 @@ Built when something needs them, not before.
   [REGISTRY_MILKING.md §13](records/REGISTRY_MILKING.md#13-still-open)
 <a id="open-047"></a>
 
-- **OPEN-047** — **Demo-domain reconciliation UI remains a separate decision.** Registry production/dispatch reconciliation is already implemented at `/analytics`; the older question concerns demo-agent `get_yield_vs_deliveries` — [MULTI_AGENT.md § Open items](records/MULTI_AGENT.md#open-items)
+- **OPEN-047** — **Closed.** The demo reconciliation tool was removed. Registry production/dispatch reconciliation is at `/analytics` — [MULTI_AGENT.md § Open items](records/MULTI_AGENT.md#open-items)
 <a id="open-048"></a>
 
-- **OPEN-048** — **Revisit "two agents" vs. merged tools** if the dispatcher's `both` default
-  fires on nearly every turn — [MULTI_AGENT.md § Open items](records/MULTI_AGENT.md#open-items)
+- **OPEN-048** — **Closed.** The two agents and the dispatcher were removed; there is one tool
+  list — [MULTI_AGENT.md § Open items](records/MULTI_AGENT.md#open-items)
 <a id="open-049"></a>
 
-- **OPEN-049** — **Widen the original 12-scenario regression set?** Six registry precision evals
-  have since been added; broader coverage remains a separate question —
+- **OPEN-049** — **Real-record answers need live-model evals.** The original 12 scenarios tested
+  the demo farm and were removed with it. Six registry precision evals remain; sales, camera
+  and "no tool for that" answers have none —
   [REGRESSION.md § Open items](records/REGRESSION.md#open-items)
 <a id="open-050"></a>
 
@@ -338,8 +339,7 @@ Built when something needs them, not before.
 <a id="open-067"></a>
 
 - **OPEN-067** — **The live-model regression suites are blocked**: `npm run test:regression`
-  loads `server/src/db.ts`, which now refuses the real farm database under the test runner (one
-  suite also re-seeds demo tables). They need their own database through an injectable handle
+  loads `server/src/db.ts`, which now refuses the real farm database under the test runner. They need their own database through an injectable handle
   before they can run again — [testing.md](guides/testing.md)
 <a id="open-057"></a>
 

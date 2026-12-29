@@ -1,10 +1,16 @@
 # Assistant architecture
 
-Current reference. The assistant is optional and separate from direct registry writes. Its registry tools read records; proposed mutations use demo-domain or farm-monitor executors. [System boundaries](system.md) apply throughout.
+Current reference. The assistant is optional and separate from direct registry writes. Its tools read registry records and camera events; its only proposed mutation is a flag on a camera event. [System boundaries](system.md) apply throughout.
 
-## Routing and state ownership
+## Real records only
 
-`selectAgent` routes each user turn to dairy, vendor or both. `toolsForAgent` adds shared farm-monitor and registry reads to the selected domain tools. The client sends opaque conversation history on each run. The server does not maintain a durable conversation or approval ledger. Approval decisions are consumed within a run; replaying a new request can repeat a demo write.
+Every turn is offered the same list, `ASSISTANT_TOOLS` ([server/src/tools/schemas.ts](../../server/src/tools/schemas.ts)): registry, sales and camera reads, and `flag_anomaly`. [schemas.test.ts](../../server/src/tools/schemas.test.ts) pins the names.
+
+The assistant once chose between this list and a seeded sample farm, and answered questions about the real farm with invented vendors and feed levels. Do not offer it sample data again. Simulated camera events are dropped before it sees them. What it has no tool for (feed, wages, attendance) is named in the prompt, so it says so instead of using the nearest tool.
+
+## State ownership
+
+The client sends opaque conversation history on each run. The server does not maintain a durable conversation or approval ledger. Approval decisions are consumed within a run; replaying a new request can repeat an approved flag.
 
 The browser queues individual card decisions until the batch is resolved, then resumes with the unchanged history and all decisions. A displayed approval is not success; tool results determine the execution outcome. See [frontend](frontend.md) and [protocol](protocol.md).
 
@@ -26,7 +32,7 @@ interface RunStreamArgs {
 
 The server is **stateless**: `messages` is the entire conversation (sent by the client every turn inside the run input's `forwardedProps`) and `approvals` is the set of write decisions for this turn. The loop does not *return* a response object; it **streams** AG-UI events through `emit` (text, tool calls, and the `agent.*` CUSTOM side-channels), and the client reassembles the turn from that event stream. The updated opaque history is streamed back over a `agent.messages` CUSTOM event and then owned by the client.
 
-Once per run, before the loop, the **dispatcher** runs: `selectAgent(latestUserText, previousUserText)` ([server/src/agent/dispatch.ts](../../server/src/agent/dispatch.ts)) picks `dairy` / `vendor` / `both`; the loop then offers only that agent's tools (`toolsForAgent(agent)`) and builds an agent-specific prompt (`buildSystemPrompt(agent, today)`). The choice is emitted to the client as an `agent.selection` CUSTOM event right after `RUN_STARTED` and recorded on the trace (`agent` metadata). Because it's derived from the (unchanged) user-typed history, a pause and its resume recompute the *same* agent.
+Once per run, before the loop, the prompt is built: `buildSystemPrompt(farmToday(), buildRegistryCatalog(db))`. The date is the farm's, not UTC's, which is still on yesterday until 05:00 here.
 
 `runAgentStream` wraps the whole turn in a Langfuse root observation (`startActiveObservation('agent-run', ...)`), so one turn is one trace; see [OBSERVABILITY.md](../guides/observability.md).
 
@@ -44,7 +50,7 @@ Defined at the top of [server/src/agent/stream.ts](../../server/src/agent/stream
 The body is a bounded `for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++)` loop. Each iteration:
 
 1. **Resume check.** If the last message is an assistant message that already contains `tool_use` blocks (`lastIsAssistantToolUse`), the loop is *resuming* after a confirmation pause: it reuses those tool calls and does **not** call the model again.
-2. **Otherwise stream the model.** `streamWithFallback(system, messages, emit)` opens `anthropic.messages.stream()` and translates its deltas into AG-UI `TEXT_MESSAGE_*` / `TOOL_CALL_*` events; the assembled assistant reply is pushed onto `messages`. If `stop_reason !== 'tool_use'`, the model has produced its final answer -> emit `RUN_FINISHED` (the text was already streamed) and return.
+2. **Otherwise stream the model.** `streamWithFallback(system, tools, messages, emit)` opens `anthropic.messages.stream()` and translates its deltas into AG-UI `TEXT_MESSAGE_*` / `TOOL_CALL_*` events; the assembled assistant reply is pushed onto `messages`. If `stop_reason !== 'tool_use'`, the model has produced its final answer -> emit `RUN_FINISHED` (the text was already streamed) and return.
 3. **Split tool calls.** `tool_use` blocks are partitioned into `reads` (`READ_TOOL_NAMES`) and `writes` (`WRITE_TOOL_NAMES`).
 4. **Run reads** automatically. The farm-monitor summarizer can persist classification flags; see [tool contracts](../reference/integrations/assistant-tools.md). Each read is guarded (`guardIds`), executed, and emitted as a `TOOL_CALL_RESULT` carrying the digest; any produced `dataset` is streamed to the client over a `agent.dataset` CUSTOM event. On a resume run the read UI events are suppressed (already emitted in the run that proposed the write) and the read re-executes silently for the model only.
 5. **If no writes:** append the read results as a `user` message and continue to the next iteration so the model can digest and answer.
@@ -103,34 +109,20 @@ The design goal is "wrong cheaply, never expensively": bad inputs, hallucinated 
 
 [server/src/tools/index.ts](../../server/src/tools/index.ts). Before any tool runs, validates every referenced identifier against the DB:
 
-- `args.animal_id` -> must exist, else `{ error: 'unknown_animal', animal_id }`.
-- `args.group` -> must exist, else `{ error: 'unknown_group', group }`.
-- `args.vendor_id` -> must exist, else `{ error: 'unknown_vendor', vendor_id }`.
-- `args.delivery_id` -> must exist, else `{ error: 'unknown_delivery', delivery_id }`.
-- every `args.entries[].animal_id` (used by `log_milking`) -> must exist.
+- `args.serial` -> must be a registry animal, else `{ error: 'unknown_animal', serial }`.
+- `args.event_id` -> must be a camera event, else `{ error: 'unknown_farm_event', event_id }`.
+
+A `destination_id` (a buyer) is checked by the sales tools, which return `unknown_destination`.
 
 Returns a `ToolError | null`. It runs for **reads** and **again for each approved write** just before execution, so an approval cannot smuggle a bad id past the guard.
 
 ### Structured read errors (never throw)
 
-Read executors ([server/src/tools/reads.ts](../../server/src/tools/reads.ts)) return an error *digest* instead of throwing, so the model receives an `is_error` `tool_result` it can read and retry:
+Read executors return an error *digest* instead of throwing, so the model receives an `is_error` `tool_result` it can read and retry. The codes are listed with each tool in [tool contracts](../reference/integrations/assistant-tools.md).
 
-- `missing_scope` - `get_milk_yield` called with neither `animal_id` nor `group`.
-- `missing_range` - `get_milk_yield` missing `from`/`to`.
-- `unknown_animal` / `unknown_group` - scope resolves to zero animals.
-- `unknown_vendor` - `get_vendor` / `get_deliveries` given a `vendor_id` that doesn't exist.
-- `missing_query` - `search_animals` called with an empty query.
-- `missing_range` - `get_deliveries` / `get_yield_vs_deliveries` missing `from`/`to`.
+### Totals come from the tool
 
-### Deterministic coarsening
-
-`coarsenInterval(requested, rangeDays)` in [server/src/tools/shaper.ts](../../server/src/tools/shaper.ts) collapses the interval **before** any bucketing work, so a huge range cannot blow up the dataset or the digest:
-
-- `day` -> `week` when range > 90 days.
-- `day` -> `month` when range > 365 days.
-- `week` -> `month` when range > 365 days.
-
-When it fires, the digest carries `coarsened: true` and a `coarsenNote` so the model can tell the user.
+`get_dispatches` lists at most 40 rows. Its totals, including litres and rupees for each destination, cover every row in the range. Before it returned those totals, the model added up the capped rows itself and gave wrong figures.
 
 ### Bounded loop and capped output
 
@@ -172,4 +164,4 @@ flowchart LR
 ## Related references
 
 [Tool contracts](../reference/integrations/assistant-tools.md) · [Observability setup](../guides/observability.md) · [Testing](../guides/testing.md).
-Original routing choices are retained in [the multi-agent record](../records/MULTI_AGENT.md).
+The retired two-agent routing is described in [the multi-agent record](../records/MULTI_AGENT.md).

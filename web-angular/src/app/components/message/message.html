@@ -11,16 +11,6 @@
       </div>
     } @else if (assistant(); as a) {
       <div class="flex flex-col items-start gap-2">
-        @if (a.agent) {
-          <span
-            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium lowercase"
-            [class]="agentClass()"
-            title="Which agent the dispatcher routed this turn to"
-          >
-            <span class="opacity-60">⟨</span>{{ a.agent }}<span class="opacity-60">⟩</span>
-          </span>
-        }
-
         @if (a.text) {
           <div class="prose-chat text-sm text-content-primary" data-role="answer">
             <app-markdown-view [text]="a.text" />
@@ -41,7 +31,7 @@
         @if (a.toolCalls.length > 0) {
           <div class="flex flex-wrap gap-1.5" data-role="tool-calls">
             @for (tc of a.toolCalls; track tc.toolUseId) {
-              <app-tool-call-chip [call]="tc" [agent]="a.agent ?? null" />
+              <app-tool-call-chip [call]="tc" />
             }
           </div>
         }

@@ -13,7 +13,7 @@
 //   - A test placed one level deeper (src/registry/__tests__/x.test.ts) would
 //     never run, and would report nothing. A silent skip forever.
 //   - Quoting the glob to "fix" it hands globbing to node, which DOES recurse,
-//     and pulls in the three regression files. Those import ../db at module
+//     and pulls in the regression files. Those import ../db at module
 //     level (opening the database). Before the database guard (db-guard.ts)
 //     they would, without RUN_REGRESSION and an API key, emit `ok N - ... # SKIP`,
 //     which the TAP summary counts as passing. Now the guard refuses the real
@@ -47,7 +47,6 @@ const PKG = path.join(__dirname, '..', 'package.json');
  * an absent key skips the step visibly rather than reporting skips as passes.
  */
 const EXCLUDED: Record<string, string> = {
-  'agent/__tests__/regression.test.ts': 'live-model suite: API-gated, run by test:regression:core',
   'agent/__tests__/regression.cap.test.ts': 'live-model suite: API-gated, run by test:regression:cap',
   'agent/__tests__/regression.fallback.test.ts':
     'live-model suite: API-gated, run by test:regression:fallback',

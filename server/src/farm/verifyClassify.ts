@@ -238,7 +238,7 @@ function farmDatesOf(rows: FarmEvent[]): string[] {
 }
 
 function summarizeDay(date: string): Digest {
-  const { modelDigest } = summarizeDailyActivity({ date });
+  const { modelDigest } = summarizeDailyActivity({ date }, { simulated: true });
   return modelDigest as Digest;
 }
 

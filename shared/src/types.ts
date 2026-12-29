@@ -11,63 +11,6 @@ export type MilkingSession = 'morning' | 'evening';
 export type HealthEventType = 'vaccination' | 'vet_visit' | 'treatment' | 'breeding';
 export type Interval = 'day' | 'week' | 'month';
 
-export interface Animal {
-  id: string;
-  tag: string;
-  name: string | null;
-  species: Species;
-  breed: string | null;
-  status: AnimalStatus;
-  date_of_birth: string | null;
-  group_name: string | null;
-}
-
-export interface Milking {
-  id: string;
-  animal_id: string;
-  date: string;
-  session: MilkingSession;
-  yield_litres: number;
-}
-
-export interface FeedInventory {
-  id: string;
-  feed_type: string;
-  quantity_kg: number;
-  daily_consumption_kg: number;
-  reorder_threshold_kg: number;
-}
-
-export interface HealthEvent {
-  id: string;
-  animal_id: string;
-  date: string;
-  type: HealthEventType;
-  notes: string | null;
-  next_due_date: string | null;
-}
-
-// --- Vendor / sales domain (Cycle 2 multi-agent; see docs/records/MULTI_AGENT.md) ----
-
-export type VendorStatus = 'active' | 'inactive';
-
-export interface Vendor {
-  id: string;
-  name: string;
-  contact: string | null;
-  price_per_litre: number;
-  status: VendorStatus;
-}
-
-export interface Delivery {
-  id: string;
-  vendor_id: string;
-  date: string;
-  litres: number;
-  price_per_litre: number; // captured at delivery time; vendor price may change later
-  paid: boolean;
-}
-
 // --- Farm event ingestion (Cycle 4; see docs/records/FARM_EVENTS.md) -----------------
 // Camera events from Frigate (object detection) and Double Take (face
 // recognition). No foreign key to any dairy table -- rows are correlated to
@@ -94,7 +37,7 @@ export interface FarmEvent {
   id: string;
   source: FarmEventSource;
   source_event_id: string | null; // Frigate event id; NOT unique per row
-  is_synthetic: boolean; // 0/1 in SQLite, normalized like Delivery.paid
+  is_synthetic: boolean; // 0/1 in SQLite, normalized to a boolean
   camera_id: string;
   zone: string | null; // both sources legitimately emit no zone
   event_type: FarmEventType;
@@ -208,17 +151,10 @@ export type AgentRunForwardedProps = {
   approvals?: Approval[]; // approval decisions on a resume run
 };
 
-/** Which agent the dispatcher selected for a turn (Cycle 2). See dispatch.ts
- * on the server and docs/records/MULTI_AGENT.md. Shared so the client can tag turns. */
-export type AgentKind = 'dairy' | 'vendor' | 'both';
-
-/** CUSTOM event names used as app-specific side-channels over AG-UI. Renamed
- * from the Cycle 1 `dairy.*` names in Cycle 2: once a vendor write can also
- * pause a run, `dairy.pending` was misleading. See docs/records/MULTI_AGENT.md. */
+/** CUSTOM event names used as app-specific side-channels over AG-UI. */
 export const AGENT_DATASET_EVENT = 'agent.dataset'; // value: Dataset
 export const AGENT_MESSAGES_EVENT = 'agent.messages'; // value: AnthropicMessage[]
 export const AGENT_PENDING_EVENT = 'agent.pending'; // value: PendingWrite[]
-export const AGENT_SELECTION_EVENT = 'agent.selection'; // value: AgentKind
 
 // ---------------------------------------------------------------------------
 // Minimal Anthropic message shapes (kept opaque to the client, but typed

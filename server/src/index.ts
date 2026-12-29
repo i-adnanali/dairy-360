@@ -10,7 +10,7 @@ import { EventEncoder } from '@ag-ui/encoder';
 import cors from 'cors';
 import express from 'express';
 import type { AgentRunForwardedProps } from '@dairy/shared';
-import { db, farmEventsBetween, isSeeded } from './db';
+import { db, farmEventsBetween } from './db';
 import { runAgentStream } from './agent/stream';
 import { farmRouter } from './farm/routes';
 import { farmMonitorRouter } from './farm/monitorRoutes';
@@ -31,18 +31,11 @@ app.use(cors({ origin: (origin, done) => done(null, !origin || LOCAL_ORIGIN.test
 app.use('/api/registry/health/attachments', express.json({ limit: '14mb' }));
 app.use(express.json({ limit: '2mb' }));
 
-const SEED_HINT =
-  'The database has not been seeded yet. Run `npm run seed -w server` first.';
-
-// Camera event ingestion (Cycle 4; see docs/records/FARM_EVENTS.md). Deliberately not
-// behind the isSeeded() guard: farm_events lives outside the dairy seed
-// lifecycle, so ingestion works against an unseeded database.
+// Camera event ingestion (Cycle 4; see docs/records/FARM_EVENTS.md).
 app.use('/api/webhooks', farmRouter);
 app.use('/api/farm', farmMonitorRouter(farmEventsBetween));
 
-// Animal registry (see docs/records/REGISTRY.md). Also outside the isSeeded() guard:
-// the registry has nothing to do with the demo seed, and an unseeded database
-// is the normal state for a machine that only enters herd records.
+// Animal registry (see docs/records/REGISTRY.md).
 //
 // registryRouter is a FACTORY taking a handle, unlike farmRouter -- that is
 // what lets the development harness serve the same routes over an :memory:
@@ -50,11 +43,7 @@ app.use('/api/farm', farmMonitorRouter(farmEventsBetween));
 app.use('/api/registry', registryRouter(db));
 
 app.get('/api/health', (_req, res) => {
-  if (!isSeeded()) {
-    return res.status(503).json({ status: 'unseeded', message: SEED_HINT });
-  }
-  const hasKey = !!process.env.ANTHROPIC_API_KEY;
-  res.json({ status: 'ok', seeded: true, anthropicKey: hasKey });
+  res.json({ status: 'ok', anthropicKey: !!process.env.ANTHROPIC_API_KEY });
 });
 
 // AG-UI streaming endpoint: the sole agent transport.
@@ -74,13 +63,11 @@ app.post('/api/agent/run', async (req, res) => {
 
   const emit = (event: BaseEvent) => res.write(encoder.encode(event));
 
-  if (!isSeeded() || !process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.ANTHROPIC_API_KEY) {
     emit({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
     emit({
       type: EventType.RUN_ERROR,
-      message: !isSeeded()
-        ? SEED_HINT
-        : 'ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key.',
+      message: 'ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key.',
       code: 'unavailable',
     } as BaseEvent);
     return res.end();
@@ -109,7 +96,6 @@ app.post('/api/agent/run', async (req, res) => {
 
 const server = app.listen(PORT, HOST, () => {
   console.log(`dairy-360 server listening on http://${HOST}:${PORT}`);
-  if (!isSeeded()) console.warn(`[warn] ${SEED_HINT}`);
 });
 
 // Flush buffered Langfuse spans before exit so short-lived dev runs don't drop
