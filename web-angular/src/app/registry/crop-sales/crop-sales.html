@@ -1,0 +1,123 @@
+<section class="space-y-3" aria-labelledby="sales-heading">
+  <div class="flex flex-wrap items-baseline justify-between gap-3">
+    <h3 appSectionHeading id="sales-heading">
+      Sales
+      @if (summary(); as s) {
+        @if (s.sales > s.unrated) {
+          <span class="tabular-nums text-content-secondary">· {{ money(s.due_minor) }}</span>
+        }
+      }
+    </h3>
+    <button appButton variant="secondary" type="button" data-role="add-sale" (click)="open({ entity: 'sales', record: null })">Add sale</button>
+  </div>
+
+  @if (summary(); as s) {
+    @if (s.sales) {
+      @if (s.kanals_over > 0) {
+        <p class="text-sm font-medium" role="status" data-role="sales-land">Sold {{ kanals(s.kanals_sold) }}, {{ s.kanals_over }} more than the {{ s.kanals_total }} on this crop. Check the acreage or the sales.</p>
+      } @else {
+        <p class="text-sm" data-role="sales-land">Sold {{ kanals(s.kanals_sold) }}{{ s.kanals_total === null ? '' : ' · ' + s.kanals_kept + ' of ' + s.kanals_total + ' kept for the animals' }}</p>
+      }
+    }
+  }
+
+  @if (form(); as f) {
+    <div class="max-w-[720px] space-y-2" data-editor-slot="sales" data-role="sales-form">
+      @if (payer(); as buyer) {
+        <p class="font-medium">Payment from {{ buyer }}</p>
+      }
+      <app-feed-editor
+        [entity]="f.entity"
+        [cropId]="f.entity === 'sales' ? crop().id : ''"
+        [saleId]="f.entity === 'sale_payments' ? f.saleId : ''"
+        [record]="f.record"
+        (saved)="saved()"
+        (cancelled)="close()"
+      />
+    </div>
+  }
+
+  @if (sales().length) {
+    <app-local-pagination label="Sales" #pages="localPagination" [total]="sales().length" />
+    <div appScrollRegion="Sales">
+      <table class="feed-table" data-role="crop-sales">
+        <thead>
+          <tr>
+            <th appCell>Buyer</th><th appCell numeric>Kanals</th><th appCell numeric>Rate/kanal</th><th appCell numeric>Due</th>
+            <th appCell numeric>Paid</th><th appCell>Balance</th><th appCell><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of pages.rows(sales()); track s.id) {
+            <tr [attr.data-role]="'sale-' + s.id">
+              <td appCell>{{ s.buyer }}</td>
+              <td appCell numeric>{{ s.kanals }}</td>
+              <td appCell numeric>{{ s.rate_minor === null ? 'Rate not agreed' : money(s.rate_minor) }}</td>
+              <td appCell numeric>{{ s.due_minor === null ? '—' : money(s.due_minor) }}</td>
+              <td appCell numeric>{{ s.paid_minor ? money(s.paid_minor) : 'None yet' }}</td>
+              <td appCell class="whitespace-nowrap">{{ balance(s) }}</td>
+              <td appCell>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'add-payment-' + s.id" [attr.aria-label]="'Add payment from ' + s.buyer" (click)="open({ entity: 'sale_payments', saleId: s.id, record: null })">Add payment</button>
+                  <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'open-sale-' + s.id" [attr.aria-expanded]="opened() === s.id" [attr.aria-label]="'Details for ' + s.buyer" (click)="opened.set(opened() === s.id ? null : s.id)">Details</button>
+                </div>
+              </td>
+            </tr>
+            @if (opened() === s.id) {
+              <tr>
+                <td colspan="7" class="space-y-3 p-3">
+                  <div class="flex flex-wrap items-baseline justify-between gap-3">
+                    <p class="text-sm text-content-secondary">Agreed: {{ approx(s.agreed_on, s.agreed_precision) }}{{ s.notes ? ' · ' + s.notes : '' }}</p>
+                    <div class="flex flex-wrap gap-2">
+                      <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'correct-sale-' + s.id" (click)="open({ entity: 'sales', record: s })">Correct sale</button>
+                      <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'remove-sale-' + s.id" (click)="removeRecord.emit({ record: s, entity: 'sales' })">Remove sale</button>
+                      <button appButton variant="secondary" size="sm" type="button" [attr.aria-expanded]="historyFor() === s.id" (click)="toggleHistory(s, 'sales')">Sale history</button>
+                    </div>
+                  </div>
+                  @if (historyFor() === s.id) {
+                    <ng-container *ngTemplateOutlet="history(); context: { $implicit: 'Sale history' }" />
+                  }
+                  @if (s.payments.length) {
+                    <ul class="feed-list" [attr.aria-label]="'Payments from ' + s.buyer">
+                      @for (p of s.payments; track p.id) {
+                        <li [attr.data-role]="'payment-' + p.id">
+                          <span class="whitespace-nowrap">{{ day(p.on) }}</span>
+                          <strong class="font-semibold tabular-nums">{{ money(p.amount_minor ?? 0) }}</strong>
+                          <span class="text-content-secondary">{{ label(p.method) }}{{ p.notes ? ' · ' + p.notes : '' }}</span>
+                          <span class="ml-auto flex flex-wrap gap-2">
+                            <button appButton variant="secondary" size="sm" type="button" (click)="open({ entity: 'sale_payments', saleId: s.id, record: p })">Correct</button>
+                            <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'remove-payment-' + p.id" (click)="removeRecord.emit({ record: p, entity: 'sale_payments' })">Remove</button>
+                            <button appButton variant="secondary" size="sm" type="button" [attr.data-role]="'history-payment-' + p.id" [attr.aria-expanded]="historyFor() === p.id" (click)="toggleHistory(p, 'sale_payments')">History</button>
+                          </span>
+                        </li>
+                        @if (historyFor() === p.id) {
+                          <li><ng-container *ngTemplateOutlet="history(); context: { $implicit: 'Payment history' }" /></li>
+                        }
+                      }
+                    </ul>
+                  } @else {
+                    <p appHelp>No payments recorded for this sale.</p>
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (summary(); as s) {
+      <p class="text-sm tabular-nums" data-role="sales-money">
+        @if (s.net_minor !== null) {
+          Sales {{ money(s.due_minor) }} − crop costs {{ money(s.expense_minor) }} = <strong class="font-semibold">{{ money(s.net_minor) }}</strong> ·
+        }
+        Received so far {{ money(s.paid_minor) }}
+      </p>
+      @if (s.unrated) {
+        <p appHelp data-role="sales-unrated">{{ s.unrated === 1 ? '1 sale without a rate is' : s.unrated + ' sales without a rate are' }} left out of these totals.</p>
+      }
+    }
+    <p appHelp size="xs">Crop costs are the expenses below. Wages in payroll are not included.</p>
+  } @else if (!form()) {
+    <p appHelp>No sales recorded for this crop.</p>
+  }
+</section>

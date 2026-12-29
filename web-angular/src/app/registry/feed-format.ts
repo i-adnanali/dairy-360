@@ -23,6 +23,20 @@ export function feedDay(on: string | null | undefined, today: string = farmToday
   return m[1] === today.slice(0, 4) ? day : `${day} ${m[1]}`;
 }
 
+/** "6 Jul 2025", "Jul 2025", "2025", "About 2025" or "Unknown" -- the precision is shown, never a fabricated day. */
+export function feedApproxDate(on: string | null | undefined, precision: string | null | undefined): string {
+  if (!on) return 'Unknown';
+  if (precision === 'year') return on.slice(0, 4);
+  if (precision === 'estimated') return 'About ' + on.slice(0, 4);
+  if (precision === 'month') return feedDay(on.slice(0, 7) + '-01', '0000').replace(/^1 /, '');
+  return feedDay(on, '0000');
+}
+
+/** "1 kanal", "2.5 kanals". */
+export function kanals(n: number): string {
+  return `${n} ${n === 1 ? 'kanal' : 'kanals'}`;
+}
+
 /** "Sun" for a calendar date -- the strip of days reads by weekday. */
 export function feedWeekday(on: string): string {
   const [y, mo, d] = on.split('-').map(Number);

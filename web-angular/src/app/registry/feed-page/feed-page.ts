@@ -12,7 +12,8 @@ import { SessionRequired } from "../session-required/session-required";
 import { FormState } from "../form-state";
 import { WriteLog } from "../after-write";
 import { FeedEditor } from "../feed-editor/feed-editor";
-import { type FeedRecord, type FeedOverview, type FeedDay } from "../feed-model";
+import { CropSales } from "../crop-sales/crop-sales";
+import { type FeedRecord, type FeedOverview, type FeedDay, type SalesSummary } from "../feed-model";
 import { farmToday } from "../today";
 import { formatMinor } from "../money";
 import { TextInput } from "../../ui/input";
@@ -23,14 +24,19 @@ import { Cell } from "../../ui/cell";
 import { ScrollRegion } from "../../ui/scroll-region";
 import { NgTemplateOutlet } from '@angular/common';
 import { SectionHeading } from "../../ui/heading";
-import { dayStanding, feedDay, feedLabel, feedProvenance, feedRelativeDay, feedWeekday } from "../feed-format";
+import { dayStanding, feedApproxDate, feedDay, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
 import { FieldLabel, HelpText } from "../../ui/text";
 import { PageHeading } from "../../ui/heading";
+
+/** What each removable record is called, by the route it is removed through. */
+const REMOVABLE = { expenses: 'expense', purchases: 'purchase', sales: 'sale', sale_payments: 'payment' } as const;
+type Removable = keyof typeof REMOVABLE;
 
 @Component({
   selector: 'app-feed-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CropSales,
     LocalPagination,
     RouterLink,
     FormsModule,
@@ -104,6 +110,11 @@ export class FeedPage {
   expenseOpen = false;
   expenseEdit: FeedRecord | null = null;
   removeTarget: FeedRecord | null = null;
+  /** Which route removes it. A sale and an expense both name a crop, so this is told, never guessed. */
+  removeEntity: Removable = 'expenses';
+  protected removeNoun(): string {
+    return REMOVABLE[this.removeEntity];
+  }
   private readonly primaryEditor = viewChild<FeedEditor>('primaryEditor');
   private readonly itemEditor = viewChild<FeedEditor>('itemEditor');
   private readonly expenseEditor = viewChild<FeedEditor>('expenseEditor');
@@ -222,16 +233,15 @@ export class FeedPage {
         ? 'Known goods total; no weight inferred'
         : 'Total unknown; excluded from recorded cost totals';
   }
-  /** "6 Jul 2025", "Jul 2025", "2025", "About 2025" or "Unknown" -- the precision is shown, never a fabricated day. */
   cropDate(d: FeedRecord, k: string) {
-    const o = d as unknown as Record<string, unknown>,
-      on = String(o[k + '_on'] ?? ''),
-      p = o[k + '_precision'];
-    if (!on) return 'Unknown';
-    if (p === 'year') return on.slice(0, 4);
-    if (p === 'estimated') return 'About ' + on.slice(0, 4);
-    if (p === 'month') return feedDay(on.slice(0, 7) + '-01', '0000').replace(/^1 /, '');
-    return feedDay(on, '0000');
+    const o = d as unknown as Record<string, string | null>;
+    return feedApproxDate(o[k + '_on'], o[k + '_precision']);
+  }
+  /** What a crop sold for and what is still owed; an unagreed rate is never Rs 0. */
+  soldLine(s: SalesSummary): string {
+    if (s.unrated === s.sales) return `${kanals(s.kanals_sold)} sold · rate not agreed`;
+    const line = `${formatMinor(s.due_minor)} sold · ${formatMinor(s.owed_minor)} owed`;
+    return s.unrated ? `${line} · ${s.unrated} without a rate` : line;
   }
   expenseTotal(d: FeedRecord) {
     return (d.expenses ?? []).reduce((n, e) => n + (e.amount_minor ?? 0), 0);
@@ -330,21 +340,27 @@ export class FeedPage {
       if (generation === this.historyGeneration) this.error.set(String(e));
     }
   }
-  async startRemoval(record: FeedRecord) {
+  private removalName(record: FeedRecord, entity: Removable): string {
+    const noun = feedLabel(REMOVABLE[entity]);
+    if (entity === 'sales') return `${noun} · ${record.buyer} · ${kanals(record.kanals ?? 0)}`;
+    if (entity === 'sale_payments') return `${noun} · ${record.on} · ${formatMinor(record.amount_minor ?? 0)}`;
+    return `${noun} · ${record.on}`;
+  }
+  async startRemoval(record: FeedRecord, entity: Removable) {
     if (this.state.locked()) return;
     if (this.drafts.hasChanges() && !(await this.drafts.request())) return;
     if (
       !(await this.drafts.confirm(
         'Remove feed record?',
-        (record.crop_id ? 'Expense' : 'Purchase') +
-          ' · ' +
-          record.on +
-          '. The audit trail remains. A linked purchase cannot be removed.',
+        this.removalName(record, entity) + '. The audit trail remains.' +
+          (entity === 'purchases' ? ' A linked purchase cannot be removed.' : '') +
+          (entity === 'sales' ? ' A sale with payments cannot be removed.' : ''),
         'Remove record',
       ))
     )
       return;
     this.removeTarget = record;
+    this.removeEntity = entity;
     await this.remove();
   }
   async remove() {
@@ -353,7 +369,7 @@ export class FeedPage {
     const v = await this.state.runRequest(
       () =>
         [
-          (r.crop_id ? 'expenses' : 'purchases') + '/' + r.id + '/delete',
+          this.removeEntity + '/' + r.id + '/delete',
           { revision: r.revision, ...this.session.provenance() },
         ] as const,
       (request, key) => this.api.feedWrite(request[0], request[1], key),
@@ -361,7 +377,7 @@ export class FeedPage {
     if (v) {
       this.log.announce('Removed feed record; audit trail retained.');
       this.removeTarget = null;
-      if (!r.crop_id) await this.router.navigate(['/feed/purchases']);
+      if (this.removeEntity === 'purchases') await this.router.navigate(['/feed/purchases']);
       else await this.load();
     }
   }

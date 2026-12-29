@@ -3,6 +3,8 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { FeedPage } from './feed-page';
 import { RegistryApi } from '../api';
+import { DraftRegistry } from '../draft-registry';
+import { Session } from '../session';
 import { blankFeed, type FeedOverview } from '../feed-model';
 
 function deferred<T>() {
@@ -115,5 +117,55 @@ describe('feed lists', () => {
     ]);
     await g.whenStable();
     expect(g.componentInstance.filtered().map((r) => r.id)).toEqual(['y', 'z', 'x']);
+  });
+});
+
+describe('removing a feed record', () => {
+  // A sale has a crop too, so "has a crop" cannot mean "is an expense".
+  it.each([
+    ['sales', { crop_id: 'crop', buyer: 'Buyer A', kanals: 5 }, 'Sale · Buyer A'],
+    ['sale_payments', { sale_id: 'sale', on: '2026-12-01', amount_minor: 300000 }, 'Payment · 2026-12-01 · Rs 3,000.00'],
+    ['expenses', { crop_id: 'crop', on: '2026-12-01' }, 'Expense · 2026-12-01'],
+    ['purchases', { item_id: 'item', on: '2026-12-01' }, 'Purchase · 2026-12-01'],
+  ] as const)('sends %s to its own route and names it', async (entity, fields, named) => {
+    const feedWrite = vi.fn().mockResolvedValue({ removed: 'record' });
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]),
+      { provide: RegistryApi, useValue: { feedGet: vi.fn().mockResolvedValue([]), feedWrite } },
+      { provide: ActivatedRoute, useValue: {
+        paramMap: of(convertToParamMap({})),
+        snapshot: { data: { feedMode: 'crops' }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) },
+      } },
+    ] });
+    TestBed.inject(Session).set('direct_entry', 'farmer');
+    const confirm = vi.spyOn(TestBed.inject(DraftRegistry), 'confirm').mockResolvedValue(true);
+    const f = TestBed.createComponent(FeedPage); await f.whenStable();
+    await f.componentInstance.startRemoval({ ...row('record'), revision: 3, ...fields }, entity);
+    expect(confirm.mock.calls[0][1]).toContain(named);
+    expect(feedWrite.mock.calls[0][0]).toBe(`${entity}/record/delete`);
+    expect(feedWrite.mock.calls[0][1]).toMatchObject({ revision: 3 });
+  });
+});
+
+describe('fodder sales on the overview', () => {
+  it('shows sold and owed only for a crop with sales', async () => {
+    const summary = { sales: 1, unrated: 0, kanals_sold: 8, kanals_total: 24, kanals_kept: 16, kanals_over: 0,
+      due_minor: 800000, paid_minor: 600000, owed_minor: 200000, credit_minor: 0, expense_minor: 0, net_minor: 800000 };
+    const crops = [{ ...row('a'), label: 'Berseem', sales_summary: summary },
+      { ...row('b'), label: 'Maize', sales_summary: { ...summary, sales: 0, due_minor: 0, owed_minor: 0 } },
+      { ...row('c'), label: 'Oats', sales_summary: { ...summary, unrated: 1, kanals_sold: 5, due_minor: 0, owed_minor: 0 } }];
+    TestBed.configureTestingModule({ providers: [provideRouter([]),
+      { provide: RegistryApi, useValue: { feedGet: vi.fn((path: string) =>
+        Promise.resolve(path.startsWith('overview') ? { ...overview('2026-12-01'), crops } : [])) } },
+      { provide: ActivatedRoute, useValue: {
+        paramMap: of(convertToParamMap({})),
+        snapshot: { data: { feedMode: 'overview' }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) },
+      } },
+    ] });
+    const f = TestBed.createComponent(FeedPage); await f.whenStable(); f.detectChanges();
+    const shown = (f.nativeElement.textContent as string).replace(/\s+/g, ' ');
+    expect(shown).toContain('Rs 8,000.00 sold · Rs 2,000.00 owed');
+    expect(shown).toContain('5 kanals sold · rate not agreed');
+    expect(shown.match(/ sold/g)?.length).toBe(2);
+    expect(shown).not.toContain('Rs 0.00 sold');
   });
 });
