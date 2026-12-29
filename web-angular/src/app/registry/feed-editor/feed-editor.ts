@@ -8,13 +8,14 @@ import { WriteLock } from "../write-lock";
 import { PrecisionDateControl, DateEntry, PrecisionDate } from "../precision-date/precision-date";
 import { Component, ChangeDetectionStrategy, inject, input, output, effect } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RegistryApi } from "../api";
+import { ApiError, RegistryApi } from "../api";
 import { Session } from "../session";
 import { SessionRequired } from "../session-required/session-required";
 import { FormState } from "../form-state";
 import { WriteLog } from "../after-write";
 import { TextInput } from "../../ui/input";
-import { feedLabel, feedProvenance } from "../feed-format";
+import { errorText } from "../check-presentation";
+import { SOURCE_FORMS, feedLabel, feedProvenance } from "../feed-format";
 import { Button } from "../../ui/button";
 import { Card, ErrorPanel } from "../../ui/surface";
 import { FieldLabel, HelpText } from "../../ui/text";
@@ -114,7 +115,7 @@ export class FeedEditor {
       const latest = await this.api.feedGet<FeedWireRecord>(entity + '/' + id);
       if (generation === this.compareGeneration && this.entity() === entity && this.record()?.id === id) this.latest = latest;
     } catch (error) {
-      if (generation === this.compareGeneration && this.entity() === entity && this.record()?.id === id) this.localError = String(error);
+      if (generation === this.compareGeneration && this.entity() === entity && this.record()?.id === id) this.localError = errorText(error);
     } finally {
       this.conflictCdr.markForCheck();
     }
@@ -250,6 +251,28 @@ export class FeedEditor {
         ? e.message
         : 'Date unknown';
   }
+  /** The rupee boxes this form shows now: what each fills, its label, and what is in it. */
+  private moneyBoxes(): Record<string, [string, number | null]> {
+    switch (this.entity()) {
+      case 'expenses':
+      case 'sale_payments':
+        return { amount_minor: ['The amount', this.amount] };
+      case 'sales':
+        return { rate_minor: ['The rate per kanal', this.kanalRate] };
+      case 'purchases':
+        return {
+          ...(this.draft.pricing === 'rate' ? { basis_price_minor: ['The price', this.rate] } : {}),
+          ...(this.draft.pricing === 'total' ? { goods_minor: ['The goods total', this.goods] } : {}),
+          transport_minor: ['Transport', this.transport],
+          other_minor: ['Other charges', this.other],
+        };
+      default:
+        return {};
+    }
+  }
+  protected sourceForm(form: string | null): string {
+    return SOURCE_FORMS[form ?? ''] ?? feedLabel(form);
+  }
   async save() {
     if (
       !this.session.ready() ||
@@ -258,21 +281,28 @@ export class FeedEditor {
     )
       return;
     this.localError = '';
-    for (const value of [this.rate, this.goods, this.amount, this.kanalRate, this.transport, this.other]) {
-      if (value !== null && rupeesToMinor(String(value)) === null) {
-        this.localError = 'Enter non-negative rupee amounts with at most two decimal places.';
-        return;
-      }
+    const boxes = this.moneyBoxes();
+    for (const [field, [name, value]] of Object.entries(boxes)) {
+      if (value === null || rupeesToMinor(String(value)) !== null) continue;
+      // Set as a refusal, so the write lock takes the reader to the box itself.
+      this.state.error.set(new ApiError(
+        { error: 'invalid_amount', field, message: `${name} must be zero or more, with at most two decimals.` }, true));
+      return;
     }
+    // A box that is not on screen says nothing: what was typed in it before stays behind.
+    const paisa = (field: string) => {
+      const value = boxes[field]?.[1] ?? null;
+      return value === null ? null : Math.round(value * 100);
+    };
     const body = {
       ...this.draft,
       ...this.session.provenance(),
-      basis_price_minor: this.rate === null ? null : Math.round(this.rate * 100),
-      goods_minor: this.goods === null ? null : Math.round(this.goods * 100),
-      amount_minor: this.amount === null ? null : Math.round(this.amount * 100),
-      rate_minor: this.kanalRate === null ? null : Math.round(this.kanalRate * 100),
-      transport_minor: Math.round(this.transport * 100),
-      other_minor: Math.round(this.other * 100),
+      basis_price_minor: paisa('basis_price_minor'),
+      goods_minor: paisa('goods_minor'),
+      amount_minor: paisa('amount_minor'),
+      rate_minor: paisa('rate_minor'),
+      transport_minor: paisa('transport_minor') ?? 0,
+      other_minor: paisa('other_minor') ?? 0,
     };
     for (const k of this.dateKeys) {
       const e = this.dateEntries[k];

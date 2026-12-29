@@ -689,3 +689,57 @@ describe('checking a feeding day before it is saved', () => {
     expect(s.f.nativeElement.querySelector('app-session-required')).not.toBeNull();
   });
 });
+
+describe('errors in the feed forms', () => {
+  afterEach(() => document.body.replaceChildren());
+  const form = async (entity: string, draft: object = {}, boxes: object = {}) => {
+    const write = vi.fn().mockResolvedValue({ ...blankFeed(), id: 'saved', revision: 1 });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
+      { provide: RegistryApi, useValue: { feedWrite: write } }] });
+    TestBed.inject(Session).set('direct_entry', 'farmer');
+    const f = TestBed.createComponent(FeedEditor);
+    document.body.append(f.nativeElement);
+    f.componentRef.setInput('entity', entity);
+    await settle(f);
+    Object.assign(f.componentInstance.draft, draft);
+    Object.assign(f.componentInstance, boxes);
+    f.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    await settle(f); await settle(f);
+    const save = async () => { await f.componentInstance.save(); await settle(f); await settle(f); return document.activeElement as HTMLInputElement; };
+    return { f, write, save };
+  };
+
+  it.each([
+    ['expenses', 'amount_minor', 'amount', {}],
+    ['sale_payments', 'amount_minor', 'amount', {}],
+    ['sales', 'rate_minor', 'kanalRate', {}],
+    ['purchases', 'goods_minor', 'goods', { pricing: 'total' }],
+    ['purchases', 'basis_price_minor', 'rate', { pricing: 'rate' }],
+    ['purchases', 'transport_minor', 'transport', {}],
+    ['purchases', 'other_minor', 'other', {}],
+  ])('%s: a refusal of %s lands on the box it is about', async (entity, refused, box, draft) => {
+    const s = await form(entity, draft);
+    s.write.mockRejectedValue(new ApiError({ error: 'invalid_payload', field: refused, message: 'Enter the amount.' }, true));
+    const at = await s.save();
+    expect(at.name).toBe(box);
+    expect(document.getElementById(at.getAttribute('aria-describedby')!)!.textContent).toContain('Enter the amount.');
+  });
+  it('a wrong amount is named and pointed at', async () => {
+    const s = await form('purchases', {}, { transport: -5 });
+    const at = await s.save();
+    expect(at.name).toBe('transport');
+    expect(s.f.nativeElement.textContent).toContain('Transport must be zero or more, with at most two decimals.');
+    expect(s.write).not.toHaveBeenCalled();
+  });
+  it('an amount in a box that is no longer shown neither blocks the save nor goes with it', async () => {
+    const s = await form('purchases', { pricing: 'unknown' }, { goods: -5, rate: 1.234 });
+    await s.save();
+    expect(s.write).toHaveBeenCalledTimes(1);
+    expect(s.write.mock.calls[0][1]).toMatchObject({ goods_minor: null, basis_price_minor: null });
+  });
+  it('says how the entry is recorded in words', async () => {
+    const s = await form('items');
+    expect(s.f.nativeElement.textContent).toContain('Direct entry');
+    expect(s.f.nativeElement.textContent).not.toContain('direct_entry');
+  });
+});

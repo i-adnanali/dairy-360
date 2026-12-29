@@ -55,7 +55,7 @@ export class WriteLock implements DoCheck, OnDestroy {
         if (!this.alive || this.appWriteLock().error?.() !== error) return;
         const controls = Array.from(this.host.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input,select,textarea'));
         const invalid = controls.find(el => el.getAttribute('aria-invalid') === 'true');
-        const named = error.isRefusal && error.field ? controls.find(el => el.name === error.field) : null;
+        const named = error.isRefusal && error.field ? controls.find(el => el.name === error.field || el.dataset['field'] === error.field) : null;
         const control = invalid ?? named;
         if (control && !control.disabled) {
           if (!invalid && named) {

@@ -153,7 +153,7 @@
                 appInput
                 type="number"
                 step="0.01"
-                name="rate"
+                name="rate" data-field="basis_price_minor"
                 [(ngModel)]="rate"
                 class="w-full"
             /><span class="input-unit" aria-hidden="true">Rs</span></span></label>
@@ -181,7 +181,7 @@
         @if (draft.pricing === 'total') {
           <label class="block"
             ><span appFieldLabel>Goods total (Rs)</span
-            ><span class="input-group"><input appInput type="number" step="0.01" name="goods" [(ngModel)]="goods"
+            ><span class="input-group"><input appInput type="number" step="0.01" name="goods" data-field="goods_minor" [(ngModel)]="goods"
           /><span class="input-unit" aria-hidden="true">Rs</span></span></label>
         }
         <h4 class="font-medium">Additional charges</h4>
@@ -192,7 +192,7 @@
               appInput
               type="number"
               step="0.01"
-              name="transport"
+              name="transport" data-field="transport_minor"
               [(ngModel)]="transport"
               class="w-full"
           /><span class="input-unit" aria-hidden="true">Rs</span></span></label>
@@ -202,7 +202,7 @@
               appInput
               type="number"
               step="0.01"
-              name="other"
+              name="other" data-field="other_minor"
               [(ngModel)]="other"
               class="w-full"
           /><span class="input-unit" aria-hidden="true">Rs</span></span></label>
@@ -224,7 +224,7 @@
         >
         <label class="block"
           ><span appFieldLabel>Amount incurred (Rs)</span
-          ><span class="input-group"><input appInput type="number" step="0.01" name="amount" [(ngModel)]="amount"
+          ><span class="input-group"><input appInput type="number" step="0.01" name="amount" data-field="amount_minor" [(ngModel)]="amount"
         /><span class="input-unit" aria-hidden="true">Rs</span></span></label>
         <p appHelp>
           Do not enter salaries already recorded in payroll again. Only separately incurred labour
@@ -254,7 +254,7 @@
               appInput
               type="number"
               step="0.01"
-              name="kanalRate"
+              name="kanalRate" data-field="rate_minor"
               [(ngModel)]="kanalRate"
               class="w-full"
           /><span class="input-unit" aria-hidden="true">Rs</span></span></label>
@@ -280,7 +280,7 @@
               appInput
               type="number"
               step="0.01"
-              name="amount"
+              name="amount" data-field="amount_minor"
               [(ngModel)]="amount"
               required
               class="w-full"
@@ -314,7 +314,7 @@
       @if (session.ready()) {
         <p appHelp>
           {{ record() ? 'This correction will be recorded by' : 'This entry will be recorded by' }}
-          {{ session.recordedBy() }} · {{ session.sourceForm() }}
+          {{ session.recordedBy() }} · {{ sourceForm(session.sourceForm()) }}
         </p>
         <button
           appButton
