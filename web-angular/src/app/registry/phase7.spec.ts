@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CommandPalette } from "./command-palette/command-palette";
+import { Assistant } from '../core/assistant';
 import { RegistryApi } from './api';
 import { Session } from './session';
 import { RegistryShell } from "./registry-shell/registry-shell";
@@ -128,7 +129,9 @@ async function shell(extra: Record<string, unknown> = {}) {
     providers: [
       provideZonelessChangeDetection(),
       provideRouter([
-        { path: '', component: RegistryShell, children: [{ path: 'animals', component: Entry }] },
+        { path: '', component: RegistryShell, children: ['animals', 'milk/buyers', 'labour/payroll', 'labour/people', 'check'].map(
+          (path) => ({ path, component: Entry }),
+        ) },
       ]),
       { provide: RegistryApi, useValue: { ...api, ...extra } },
     ],
@@ -162,6 +165,16 @@ describe('Phase 7 shell', () => {
     TestBed.inject(Session).set('recall', 'Adnan');
     h.detectChanges();
     expect(el.querySelector('[data-role="section-bar"] a[href="/animals/new"]')).toBeNull();
+  });
+  it('offers the assistant no location it has no tool to read', async () => {
+    const h = await shell();
+    const assistant = TestBed.inject(Assistant);
+    await h.navigateByUrl('/milk/buyers');
+    expect(assistant.context()).toBe('the buyers');
+    for (const url of ['/labour/payroll', '/labour/people', '/check']) {
+      await h.navigateByUrl(url);
+      expect(assistant.context(), url).toBeNull();
+    }
   });
   it('closes mobile navigation with Escape from its trigger as well as its links', async () => {
     const h = await shell();

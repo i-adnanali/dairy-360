@@ -21,7 +21,7 @@ Registry components use the HTTP client and [api.ts](../../web-angular/src/app/r
 - `handleEvent` maps streamed text, tool calls, results and `agent.*` events into signals.
 - Approval receipts retain the operator decision; tool-result handling determines success, rejection or error. Client deduplication is not a durable server replay guarantee.
 
-The dock/mobile assistant uses shared conversation and composer components. Contextual prompts carry screen context without granting authority to mutate registry records. Long responses can expand; technical tool detail remains disclosed. The [protocol](protocol.md) owns event names and payload boundaries.
+The dock/mobile assistant uses shared conversation and composer components. Suggested questions depend on the page, and each must be one the assistant has a tool for. The page itself is not sent. Feed, labour and check pages have no such tool, so they show the general questions. Long responses can expand; technical tool detail remains disclosed. The [protocol](protocol.md) owns event names and payload boundaries.
 
 ## Rendering
 

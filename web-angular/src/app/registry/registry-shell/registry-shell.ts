@@ -235,11 +235,10 @@ export class RegistryShell {
     if (url === '/milk/dispatch/session') return 'the dispatch sheet';
     if (url === '/animals') return 'the herd';
     if (url === '/milk/buyers') return 'the buyers';
-    if (url === '/labour/people') return 'the people list';
-    if (url === '/labour/payroll') return 'the payroll run';
-    if (url === '/check') return 'the checks';
-    // Everything else -- /, /chat, both frozen forms, the two detail routes
-    // whose ids are per-run UUIDs nobody would recognise -- says nothing.
+    // Feed, labour and the checks have no assistant tool, so naming them would
+    // invite a question it cannot answer. Everything else -- /, /chat, both
+    // frozen forms, the two detail routes whose ids are per-run UUIDs nobody
+    // would recognise -- says nothing.
     return null;
   }
 
