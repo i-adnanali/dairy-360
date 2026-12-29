@@ -23,7 +23,7 @@
               [value]="draft.on"
               [attr.max]="today"
               (keydown)="dayKey($event)"
-              (pointerdown)="typingDay = false"
+              (pointerdown)="dayPointer()"
               (change)="dayChanged()"
               (blur)="leaveDay()"
               required

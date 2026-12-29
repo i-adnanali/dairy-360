@@ -84,7 +84,7 @@ describe('the history panel', () => {
   };
   it('shows changes in words, never stored code', () => {
     const { text } = show({ revisions: [revision()] });
-    expect(text()).toContain('Rate per kanal');
+    expect(text()).toContain('Rate per kanal: not set → changed to Rs 35,000.00');
     expect(text()).toContain('Rs 35,000.00');
     expect(text()).not.toMatch(/[{}"]|rate_minor|3500000/);
   });

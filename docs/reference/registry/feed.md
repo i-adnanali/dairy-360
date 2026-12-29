@@ -35,6 +35,8 @@ Purchases retain original quantities and pricing agreements. Unknown quantity is
 
 Today links to its selected date's single summary. Explicit fresh/additional answers distinguish recorded, partially recorded and unrecorded days. Add feed lines and source links deliberately; nothing is pre-asserted. Confirm a date-specific milking/herd list or selected animal list, or leave recipients unspecified. Saved recipient snapshots survive later animal-history corrections. Unmeasured feeding and operator-stated preparation/purpose are supported without recommendations.
 
+Reviewing a day stops at the first unanswered field, moves there and says what it needs (`feed-day-check.ts`); the server stays the authority. A date typed in the Day box opens on Enter or on leaving the box, a date picked from the calendar at once, and a day still to come is refused. Refusals name fields as the forms do, and a refusal inside a feed line gives its number.
+
 A nested purchase commits independently, preserves the daily draft and must be explicitly linked if fed. Cancelling the daily draft retains that purchase. Recording setup uses the existing Session, target gate, FormState and WriteLog. Refresh discards unsaved drafts, as elsewhere in the application.
 
 ## Persistence and corrections
@@ -47,6 +49,8 @@ Migration 18 rebuilds `registry_feed_sources`, keeping every row, so that a file
 
 Every successful create/update/remove appends an immutable before/after revision with operation, recorder, source and server timestamp in the same transaction. Items/crops archive; expense, purchase, daily, sale and payment removal retains revisions. A referenced purchase cannot be removed or changed to a different item or a delivery after its linked feeding. Detail screens expose correction history; removed IDs remain readable through their `/revisions` endpoint and backup, without a one-click restore action. To restore, review the prior content and enter a new effective record.
 
+History and conflict panels list only the fields that differ, in words and rupees (`feed-changes.ts`), with that revision's own recorder and source. The stored JSON is unchanged.
+
 Whole-summary replacement and its revision are atomic. Expected revisions reject stale edits with HTTP 409. The daily conflict panel loads the occupied date alongside the preserved draft and requires explicit adoption. An occupied date is never overwritten.
 
 All feed HTTP writes use the existing provenance/idempotency wrapper plus a durable feed request table. Successful keys bind to the path and body, including provenance; an identical retry returns the original response even after a router restart. Changed content with that key refuses. Failed attempts do not reserve a key. This deliberately strengthens feed replay handling without changing older domains' process-local replay semantics.
@@ -55,7 +59,7 @@ The registry backup table enumeration includes all twelve tables, including revi
 
 ## Reporting choices and boundaries
 
-Coverage defaults to the first saved summary, with an explicit inclusive range (up to 3,660 days). Own/purchased/mixed counts overlap and are labelled accordingly. Purchased material can be reported without an invoice link, so older bought stock remains recordable. Quantity totals stay grouped by original unit, with unmeasured purchase counts. Purchase costs use delivery dates; expense totals use expense dates. Unknown totals are excluded with a count.
+Coverage starts by default at the first dated feed record of any kind (daily summary, purchase or crop expense), so costs from before the first recorded feeding are counted; the days in between read as not recorded. An explicit inclusive range is up to 3,660 days, and the default start is held to that. Own/purchased/mixed counts overlap, are labelled accordingly and count fresh fodder only: khal is always bought and says nothing about the fodder supply. Purchases in a range where none has a known price read as unknown, never as zero. Crop expenses in the figures are for the range; each crop's own row is all time. Purchased material can be reported without an invoice link, so older bought stock remains recordable. Quantity totals stay grouped by original unit, with unmeasured purchase counts. Purchase costs use delivery dates; expense totals use expense dates. Unknown totals are excluded with a count.
 
 Crop status is the latest recorded lifecycle, explicitly labelled rather than reconstructed as a historical as-of state. Crop expenses and distinct linked supply dates are lifetime totals, separately labelled from range totals. These are implementation choices where the spec allowed repository-specific defaults.
 

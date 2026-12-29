@@ -148,6 +148,10 @@ export class FeedDailyScreen {
     if (e.key === 'Enter') this.leaveDay();
     else if (e.key !== 'Tab') this.typingDay = true;
   }
+  /** Not inline: a handler that evaluates to false cancels the click, and the box never took the caret. */
+  protected dayPointer(): void {
+    this.typingDay = false;
+  }
   protected dayChanged(): void {
     if (!this.typingDay) void this.openDay();
   }

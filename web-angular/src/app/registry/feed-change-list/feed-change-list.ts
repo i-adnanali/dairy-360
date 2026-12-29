@@ -9,6 +9,7 @@ import { type FeedChange } from '../feed-changes';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [HelpText],
   templateUrl: './feed-change-list.html',
+  styleUrl: './feed-change-list.css',
 })
 export class FeedChangeList {
   readonly changes = input.required<FeedChange[]>();

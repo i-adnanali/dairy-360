@@ -14,6 +14,7 @@ import { HelpText } from '../../ui/text';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Button, Card, ErrorPanel, HelpText, SectionHeading, FeedChangeList, LocalPagination],
   templateUrl: './feed-history.html',
+  styleUrl: './feed-history.css',
 })
 export class FeedHistory {
   readonly heading = input.required<string>();

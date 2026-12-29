@@ -585,6 +585,12 @@ describe('the Day box on a feeding day', () => {
     s.change('2026-09-12'); await s.rest();
     expect(s.heading()).toContain('12 Sep');
   });
+  it('leaves a click on the box to the browser, which puts the caret in it', async () => {
+    const s = await dayScreen(on);
+    const down = new Event('pointerdown', { bubbles: true, cancelable: true });
+    s.box().dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(false);
+  });
   it('an emptied box goes nowhere and shows the open day again', async () => {
     const s = await dayScreen(on);
     s.key('Delete'); s.change('');
