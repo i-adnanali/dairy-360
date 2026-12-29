@@ -114,18 +114,16 @@
               {{ o.recorded }} recorded · {{ o.partial }} partial · {{ o.unrecorded }} not recorded
             </p>
           </div>
-          <div class="figure">
+          <div class="figure" data-role="purchase-costs">
             <p class="figure-label">Recorded purchase costs</p>
-            <p class="figure-value">{{ money(o.purchase_cost_minor) }}</p>
-            <p class="figure-note">
-              {{ o.unknown_costs ? o.unknown_costs + (o.unknown_costs === 1 ? ' purchase' : ' purchases') + ' with an unknown total, not included' : 'Every purchase total is known' }}
-            </p>
-            <a appTextLink tone="strong" class="figure-link" routerLink="/feed/purchases" [queryParams]="{ from: from, to: to }">Purchases in this range</a>
+            <p class="figure-value">{{ purchaseCost(o) }}</p>
+            <p class="figure-note">{{ purchaseCostNote(o) }}</p>
+            <a appTextLink tone="strong" class="figure-link" routerLink="/feed/purchases" [queryParams]="{ from: o.from, to: o.to }">Purchases in this range</a>
           </div>
-          <div class="figure">
+          <div class="figure" data-role="crop-costs">
             <p class="figure-label">Recorded crop expenses</p>
             <p class="figure-value">{{ money(o.expense_cost_minor) }}</p>
-            <p class="figure-note">Across {{ o.crops.length }} {{ o.crops.length === 1 ? 'crop' : 'crops' }}</p>
+            <p class="figure-note">In these dates only</p>
             <a appTextLink tone="strong" class="figure-link" routerLink="/feed/crops">Crops and expenses</a>
           </div>
         </section>
@@ -178,7 +176,7 @@
                     <span appBadge [tone]="cropTone(c)">{{ cropStatusLabel(c) }}</span>
                     <span class="feed-meta">
                       {{ c.acreage === null || c.acreage === undefined ? 'Acres unknown' : c.acreage + ' acres' }} ·
-                      {{ money(c.expense_minor ?? 0) }} spent · {{ c.supply_days?.length ?? 0 }} supply
+                      All time: {{ money(c.expense_minor ?? 0) }} spent · {{ c.supply_days?.length ?? 0 }} supply
                       {{ (c.supply_days?.length ?? 0) === 1 ? 'day' : 'days' }}
                       @if (c.sales_summary?.sales) {
                         · {{ soldLine(c.sales_summary!) }}

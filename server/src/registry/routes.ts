@@ -2,7 +2,7 @@ import { registryList } from './lists';
 import { analytics } from './analytics';
 import { healthWithdrawals } from './health-reads';
 import { healthRouter } from './health-routes';
-import { checkFeed, feedList, feedGet, feedDaily, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, cropDays, cropLedger, object, FEED_ENTITIES } from './feed';
+import { checkFeed, feedList, feedGet, feedDaily, feedFirstDay, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, cropDays, cropLedger, object, FEED_ENTITIES } from './feed';
 // Animal registry -- HTTP routes for the entry UI.
 //
 // ---------------------------------------------------------------------------
@@ -435,8 +435,8 @@ export function registryRouter(db: Db): express.Router {
   router.get('/feed/recipients', handle((req,res) => res.json(feedRecipients(db,String(req.query.on ?? farmToday())))));
   router.get('/feed/history', handle((req,res) => res.json(feedHistory(db,String(req.query.from),String(req.query.to)))));
   router.get('/feed/overview', handle((req,res) => {
-    const first = feedList(db,'daily').map(r=>String(r.on)).sort()[0];
-    res.json(feedOverview(db,String(req.query.from ?? first ?? farmToday()),String(req.query.to ?? farmToday())));
+    const to = String(req.query.to ?? farmToday());
+    res.json(feedOverview(db,String(req.query.from ?? feedFirstDay(db,to)),to));
   }));
   router.get('/feed/daily/on/:on', handle((req,res) => res.json(feedDaily(db,req.params.on))));
   for (const entity of FEED_ENTITIES) {

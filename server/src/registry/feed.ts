@@ -48,6 +48,46 @@ function fail(field: string, message: string): never {
 function conflict(message: string): never {
   throw new RegistryError("feed_conflict", message, "revision");
 }
+/** What a stored field is called when a refusal names it: the words on the form. */
+const FIELD_NAMES: Record<string, string> = {
+  label: "name",
+  item_id: "feed item",
+  acreage: "acres",
+  sowing_on: "sowing date",
+  cutting_start_on: "cutting start date",
+  cutting_end_on: "cutting end date",
+  agreed_on: "agreed date",
+  on: "date",
+  from: "start date",
+  to: "end date",
+  basis_quantity: "quantity the price is for, such as 40",
+  basis_price_minor: "agreed price",
+  basis_unit: "unit the price is for, such as kg",
+  goods_minor: "goods total",
+  transport_minor: "transport cost",
+  other_minor: "other charges",
+  amount_minor: "amount",
+  rate_minor: "rate per kanal",
+  kanals: "number of kanals",
+  method: "payment method",
+  fresh_status: "answer for fresh fodder",
+  additional_status: "answer for additional feed",
+  assessment: "fresh-fodder supply",
+  source_form: "way this was recorded",
+  recorded_by: "name of the person recording",
+  observed_by: "name of the person who saw it",
+};
+const named = (k: string) => FIELD_NAMES[k] ?? k.replaceAll("_", " ");
+/** One record of each kind, as a refusal calls it. */
+const ENTITY_NAMES: Record<FeedEntity, string> = {
+  items: "feed item",
+  crops: "crop",
+  expenses: "expense",
+  purchases: "purchase",
+  daily: "feeding day",
+  sales: "sale",
+  sale_payments: "payment",
+};
 export function object(value: unknown): FeedData {
   if (!value || typeof value !== "object" || Array.isArray(value))
     fail("body", "Expected an object.");
@@ -56,11 +96,11 @@ export function object(value: unknown): FeedData {
 function text(b: FeedData, k: string, required = false): string | null {
   const v = b[k];
   if (v == null || v === "") {
-    if (required) fail(k, `${k} is required.`);
+    if (required) fail(k, `${k.endsWith("_id") ? "Choose" : "Enter"} the ${named(k)}.`);
     return null;
   }
   if (typeof v !== "string" || v.length > 4000 || !v.trim())
-    fail(k, `${k} must be nonblank text (up to 4000 characters).`);
+    fail(k, `Enter the ${named(k)} in words, up to 4,000 characters.`);
   return v.trim();
 }
 function number(
@@ -71,7 +111,7 @@ function number(
 ): number | null {
   const v = b[k];
   if (v == null || v === "") {
-    if (required) fail(k, `${k} is required.`);
+    if (required) fail(k, `Enter the ${named(k)}.`);
     return null;
   }
   if (
@@ -81,17 +121,17 @@ function number(
   )
     fail(
       k,
-      `${k} must be ${money ? "a non-negative integer of paisa" : "a finite positive number"}.`,
+      `The ${named(k)} must be ${money ? "zero or more, with at most two decimals" : "a number above zero"}.`,
     );
   return v;
 }
 function choice(b: FeedData, k: string, choices: string[]): string {
-  const v = text(b, k, true)!;
-  if (!choices.includes(v)) fail(k, `Choose ${k}: ${choices.join(", ")}.`);
+  const v = text(b, k);
+  if (v === null || !choices.includes(v)) fail(k, `Choose the ${named(k)}.`);
   return v;
 }
 function bool(b: FeedData, k: string): boolean {
-  if (typeof b[k] !== "boolean") fail(k, `${k} must be true or false.`);
+  if (typeof b[k] !== "boolean") fail(k, `Say yes or no for ${named(k)}.`);
   return b[k] as boolean;
 }
 export function feedDate(v: unknown, field = "on"): string {
@@ -103,13 +143,13 @@ export function feedDate(v: unknown, field = "on"): string {
   )
     fail(
       field,
-      `${field} must be an exact valid calendar date (YYYY-MM-DD). Defer uncertain backfill.`,
+      `Enter the full ${named(field)}: day, month and year.`,
     );
   return v;
 }
 function list(v: unknown, field: string): unknown[] {
   if (!Array.isArray(v) || v.length > 500)
-    fail(field, `${field} must be a list with at most 500 entries.`);
+    fail(field, `The ${named(field)} can hold at most 500 entries.`);
   return v;
 }
 function provenance(b: FeedData): FeedData {
@@ -132,7 +172,7 @@ function datedFields(b: FeedData, keys: string[]): FeedData {
         occurred_on: on,
         date_precision: precision as DatePrecision,
       });
-    } else if (precision) fail(k + "_on", "A date precision needs a date.");
+    } else if (precision) fail(k + "_on", `Enter the ${named(k + "_on")}, or leave it empty.`);
     dates[k + "_on"] = on;
     dates[k + "_precision"] = precision;
   }
@@ -150,7 +190,7 @@ export function feedGet(db: Db, entity: FeedEntity, id: string): FeedRecord {
     .prepare(`SELECT data FROM registry_feed_${entity} WHERE id=?`)
     .get(id) as { data: string } | undefined;
   if (!r)
-    fail("id", `This ${entity} record no longer exists. Reload its list.`);
+    fail("id", `This ${ENTITY_NAMES[entity]} no longer exists. Reload its list.`);
   return JSON.parse(r.data) as FeedRecord;
 }
 export function feedDaily(db: Db, on: string): FeedRecord | null {
@@ -200,6 +240,16 @@ function parentColumn(entity: FeedEntity): string | null {
       } as Partial<Record<FeedEntity, string>>
     )[entity] ?? null
   );
+}
+/** A refusal inside a feed line says which line, whatever refused it. */
+function onLine<T>(index: number, read: () => T): T {
+  try {
+    return read();
+  } catch (e) {
+    if (!(e instanceof RegistryError)) throw e;
+    const message = e.message.charAt(0).toLowerCase() + e.message.slice(1);
+    throw new RegistryError(e.code, `Feed line ${index + 1}: ${message}`, e.field);
+  }
 }
 function normalize(
   db: Db,
@@ -303,7 +353,7 @@ function normalize(
     if (quantity !== null && !unit)
       fail(
         "unit",
-        "State the original quantity unit. No bag size is inferred.",
+        "Enter the unit for this quantity, such as kg, bag or trolley.",
       );
     const pricing = choice(b, "pricing", ["rate", "total", "unknown"]);
     let goods_minor: number | null = null,
@@ -314,14 +364,14 @@ function normalize(
       if (quantity === null)
         fail(
           "quantity",
-          "Rate pricing needs a known quantity; use known total or unknown cost for unweighed purchases.",
+          "To use an agreed rate, enter the quantity. If it was not weighed, choose a known total or an unknown cost.",
         );
       basis_quantity = number(b, "basis_quantity", true);
       basis_price_minor = number(b, "basis_price_minor", true, true);
       basis_unit = text(b, "basis_unit", true);
       const weights: Record<string,number> = {g:0.001,kg:1,tonne:1000};
       const quantityWeight=weights[unit!.toLowerCase()], basisWeight=weights[basis_unit!.toLowerCase()];
-      if(unit!==basis_unit && !(quantityWeight && basisWeight)) fail('basis_unit','Quantity and rate units must match or both be g, kg or tonne. Custom units have no implied weight.');
+      if(unit!==basis_unit && !(quantityWeight && basisWeight)) fail('basis_unit','The quantity and the price must use the same unit. Only g, kg and tonne can be mixed.');
       goods_minor=amountMinor(quantity * (unit===basis_unit?1:quantityWeight/basisWeight),basis_price_minor!,basis_quantity!);
     } else if (pricing === "total")
       goods_minor = number(b, "goods_minor", true, true);
@@ -365,15 +415,15 @@ function normalize(
   if ((fresh_status === "none") !== (assessment === "not_applicable"))
     fail(
       "assessment",
-      "Choose not applicable only when no fresh fodder was given.",
+      "Not applicable is only for a day when no fresh fodder was given, and such a day needs it.",
     );
   if (fresh_status === "unknown" && assessment !== "unknown")
     fail(
       "assessment",
-      "Unknown fresh fodder needs an unknown supply assessment.",
+      "If you do not know whether fresh fodder was given, choose Unknown for the supply too.",
     );
   const oldLines = (old?.lines ?? []) as FeedData[];
-  const lines = list(b.lines, "lines").map((value, i) => {
+  const lines = list(b.lines, "lines").map((value, i) => onLine(i, () => {
     const l = object(value),
       item_id = text(l, "item_id", true)!,
       item = feedGet(db, "items", item_id);
@@ -382,7 +432,7 @@ function normalize(
     if (quantity !== null && !unit)
       fail(
         "unit",
-        `Line ${i + 1}: state the quantity unit or leave the quantity unmeasured.`,
+        "Enter the unit for this quantity, or leave the quantity blank.",
       );
     const recipients = choice(l, "recipients", [
       "unspecified",
@@ -391,13 +441,13 @@ function normalize(
       "selected",
     ]);
     const animal_ids = list(l.animal_ids, "animal_ids").map((v) => {
-      if (typeof v !== "string") fail("animal_ids", "Animal IDs must be text.");
+      if (typeof v !== "string") fail("animal_ids", "Choose the animals from the list.");
       return v;
     });
     if (new Set(animal_ids).size !== animal_ids.length)
-      fail("animal_ids", "Remove duplicate recipients.");
+      fail("animal_ids", "The same animal is listed twice. Remove one.");
     if (recipients === "unspecified" && animal_ids.length)
-      fail("animal_ids", "Unspecified recipients cannot assert animal IDs.");
+      fail("animal_ids", "Animals are listed although the recipients are unspecified. Choose Selected animals, or remove them.");
     if (recipients === "selected" && !animal_ids.length)
       fail("animal_ids", "Select at least one animal, or choose unspecified.");
     const previous = oldLines.find((x) => x.id === l.id);
@@ -413,12 +463,12 @@ function normalize(
       if (animal_ids.some((id) => !eligible.some((a) => a.id === id)))
         fail(
           "animal_ids",
-          "A recipient is not in the date-specific group. Refresh and confirm recipients.",
+          "One of these animals was not in that group on this date. Refresh the list and confirm it again.",
         );
       if (recipients !== "selected" && eligible.length !== animal_ids.length)
         fail(
           "animal_ids",
-          "Confirm the full date-specific group or use selected animals.",
+          "The list is not the whole group on this date. Refresh it, or choose Selected animals.",
         );
       if (l.recipients_confirmed !== true)
         fail("animal_ids", "Confirm the displayed recipients before saving.");
@@ -435,7 +485,7 @@ function normalize(
       const ref_id = text(src, "ref_id");
       if (kind === "crop") {
         if (item.category !== "fresh_fodder")
-          fail("sources", "Crop sources are only for fresh fodder.");
+          fail("sources", "Only fresh fodder can come from an own crop.");
         feedGet(db, "crops", ref_id ?? "");
       }
       if (kind === "purchase") {
@@ -446,22 +496,22 @@ function normalize(
             "The linked purchase must be for the same feed item.",
           );
         if (String(p.on) > on)
-          fail("sources", "The purchase delivery is after the feeding date.");
+          fail("sources", "That purchase was delivered after this day. Choose an earlier one.");
       }
       if (["purchased", "other", "unknown"].includes(kind) && ref_id)
         fail(
           "sources",
-          "Other/unknown sources cannot carry a record reference.",
+          "Only an own crop or a recorded purchase can be linked.",
         );
       return { kind, ref_id };
     });
     if (!sources.length)
       fail(
         "sources",
-        "Explicitly choose a source, including unknown where appropriate.",
+        "Choose where it came from. If you do not know, choose Unknown source.",
       );
     if (new Set(sources.map((s) => JSON.stringify(s))).size !== sources.length)
-      fail("sources", "Remove duplicate sources.");
+      fail("sources", "The same source is chosen twice. Remove one.");
     return {
       id: previous?.id ?? uid(),
       item_id,
@@ -480,21 +530,25 @@ function normalize(
       notes: text(l, "notes"),
       purpose: text(l, "purpose"),
     };
-  });
+  }));
   if (new Set(lines.map((l) => l.id)).size !== lines.length)
-    fail("lines", "Remove duplicate feeding line identities.");
+    fail("lines", "The same feed line is listed twice. Remove one.");
   const fresh = lines.filter(
     (l) => feedGet(db, "items", l.item_id).category === "fresh_fodder",
   ).length;
   if ((fresh_status === "given") !== fresh > 0)
     fail(
       "fresh_status",
-      "Fresh fodder given needs a fresh-fodder line; none/unknown cannot have one.",
+      fresh > 0
+        ? "Fresh fodder is listed, but not marked as given. Change the answer or remove its line."
+        : "Fresh fodder is marked as given, but no fresh fodder is listed. Add a feed line for it.",
     );
   if ((additional_status === "given") !== lines.length > fresh)
     fail(
       "additional_status",
-      "Additional feed given needs an additional line; none/unknown cannot have one.",
+      lines.length > fresh
+        ? "Other feed is listed, but additional feed is not marked as given. Change the answer or remove its line."
+        : "Additional feed is marked as given, but none is listed. Add a feed line for it.",
     );
   return {
     ...base,
@@ -545,7 +599,7 @@ export function feedSave(
         if (links.some((l) => l.on_date < String(data.on)))
           fail(
             "on",
-            "Delivery cannot move after a linked feeding day. Correct that source first.",
+            "This purchase was already fed on an earlier day, so it cannot be dated after a linked feeding day. Correct that day first.",
           );
       }
       const record: FeedRecord = {
@@ -660,7 +714,7 @@ export function feedRemove(
       if (b.revision !== old.revision)
         conflict("This record changed. Reload and review before removal.");
       if (entity === "items" || entity === "crops")
-        fail("id", "Archive this identity instead of deleting it.");
+        fail("id", "This cannot be deleted. Archive it instead.");
       if (
         entity === "purchases" &&
         db
@@ -687,11 +741,28 @@ export function feedRemove(
     })
     .immediate();
 }
+const MAX_RANGE_DAYS = 3660;
+/**
+ * Where a range starts when nobody chose a start: the first dated feed record of
+ * any kind. Starting at the first feeding day left out the seed and khal paid for
+ * before anybody recorded a feeding. Held to the longest range the reads accept,
+ * so one mistyped year cannot stop the overview opening.
+ */
+export function feedFirstDay(db: Db, to: string): string {
+  feedDate(to, "to");
+  const earliest = new Date(Date.parse(to) - (MAX_RANGE_DAYS - 1) * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const first = (["daily", "purchases", "expenses"] as const)
+    .flatMap((entity) => feedList(db, entity).map((r) => String(r.on)))
+    .reduce((a, b) => (b < a ? b : a), to);
+  return first < earliest ? earliest : first;
+}
 export function feedHistory(db: Db, from: string, to: string) {
   feedDate(from, "from");
   feedDate(to, "to");
   const n = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
-  if (n < 1 || n > 3660) fail("to", "Choose a range of 1 to 3660 days.");
+  if (n < 1 || n > MAX_RANGE_DAYS) fail("to", "The end date must be on or after the start date, and at most ten years later.");
   const byDate = new Map(feedList(db, "daily").map((r) => [r.on, r]));
   return Array.from({ length: n }, (_, i) => {
     const on = new Date(Date.parse(from) + i * 86400000)
@@ -731,9 +802,16 @@ export function feedOverview(db: Db, from: string, to: string) {
     if (p.quantity === null) group.unmeasured++;
     else group.quantity += Number(p.quantity);
   }
+  // Fresh fodder only: these stand under "Fresh-fodder supply", and khal is
+  // bought every time without the fodder ever running short.
+  const fresh = new Set(
+    feedList(db, "items")
+      .filter((i) => i.category === "fresh_fodder")
+      .map((i) => i.id),
+  );
   const sourceDays = (kind: string) =>
     accounts.filter((a) =>
-      (a.lines as FeedData[]).some((l) =>
+      (a.lines as FeedData[]).some((l) => fresh.has(String(l.item_id)) &&
         (l.sources as FeedData[]).some(
           (s) =>
             s.kind === kind || (kind === "purchase" && s.kind === "purchased"),

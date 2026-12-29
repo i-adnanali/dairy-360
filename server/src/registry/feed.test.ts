@@ -4,6 +4,7 @@ import { freshDb, staffedHerd, AS_OF } from "./fixtures";
 import {
   checkFeed,
   feedDaily,
+  feedFirstDay,
   feedGet,
   feedList,
   feedSave,
@@ -437,6 +438,125 @@ test("migration 18 lets an older file record purchased stock, and keeps every so
         .prepare("INSERT INTO registry_feed_sources VALUES ('x',?,'purchased',?,NULL)")
         .run(line.id, crop.id),
     /CHECK constraint failed/,
+  );
+  f.db.close();
+});
+
+/** One day of the farm's usual feeding: own berseem, and khal out of bought stock. */
+function usualDay() {
+  const db = freshDb();
+  const save = (entity: Parameters<typeof feedSave>[1], b: FeedData) =>
+    feedSave(db, entity, { revision: 0, ...by, ...b });
+  const berseem = save("items", { label: "Berseem", category: "fresh_fodder", archived: false });
+  const khal = save("items", { label: "Khal", category: "concentrate", archived: false });
+  const crop = save("crops", { label: "Berseem 2026-27", status: "cutting", archived: false });
+  const line = (item_id: string, sources: FeedData[], over: FeedData = {}) => ({
+    item_id, sources, quantity: null, unit: null, preparation: "unknown",
+    recipients: "unspecified", animal_ids: [], ...over,
+  });
+  const day = (on: string, over: FeedData = {}) =>
+    save("daily", {
+      on, fresh_status: "given", additional_status: "given", assessment: "enough",
+      lines: [
+        line(berseem.id, [{ kind: "crop", ref_id: crop.id }]),
+        line(khal.id, [{ kind: "purchased", ref_id: null }]),
+      ],
+      ...over,
+    });
+  return { db, save, berseem, khal, crop, line, day };
+}
+
+test("fresh-fodder supply counts fresh fodder only: bought khal is not bought-in fodder", () => {
+  const f = usualDay();
+  f.day("2026-08-01");
+  const o = feedOverview(f.db, "2026-08-01", "2026-08-01");
+  assert.deepEqual([o.own_days, o.purchased_days, o.mixed_days], [1, 0, 0]);
+  f.day("2026-08-02", {
+    lines: [
+      f.line(f.berseem.id, [{ kind: "purchased", ref_id: null }]),
+      f.line(f.khal.id, [{ kind: "purchased", ref_id: null }]),
+    ],
+  });
+  const both = feedOverview(f.db, "2026-08-01", "2026-08-02");
+  assert.deepEqual([both.own_days, both.purchased_days, both.mixed_days], [1, 1, 0]);
+  f.db.close();
+});
+
+test("the overview starts at the first feed record of any kind, so earlier costs are counted", () => {
+  const f = usualDay();
+  const to = "2026-08-31";
+  assert.equal(feedFirstDay(f.db, to), to);
+  f.day("2026-08-20");
+  assert.equal(feedFirstDay(f.db, to), "2026-08-20");
+  f.save("purchases", { item_id: f.khal.id, on: "2026-08-05", pricing: "total", goods_minor: 4200000 });
+  assert.equal(feedFirstDay(f.db, to), "2026-08-05");
+  f.save("expenses", { crop_id: f.crop.id, on: "2026-06-10", category: "seed", amount_minor: 900000 });
+  assert.equal(feedFirstDay(f.db, to), "2026-06-10");
+  // Nothing after the end of the range can start it.
+  assert.equal(feedFirstDay(f.db, "2026-06-01"), "2026-06-01");
+  // One wrong year must not make the overview refuse to open.
+  f.save("expenses", { crop_id: f.crop.id, on: "2006-06-10", category: "seed", amount_minor: 100 });
+  assert.doesNotThrow(() => feedOverview(f.db, feedFirstDay(f.db, to), to));
+  f.db.close();
+});
+
+test("the overview route uses that first day", async () => {
+  const f = usualDay();
+  f.day("2026-08-20");
+  f.save("expenses", { crop_id: f.crop.id, on: "2026-06-10", category: "seed", amount_minor: 900000 });
+  const server = harnessApp(f.db).listen(0, "127.0.0.1");
+  await new Promise<void>((r) => server.once("listening", r));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const o = await (await fetch(`http://127.0.0.1:${port}/api/registry/feed/overview?to=2026-08-31`)).json();
+    assert.equal(o.from, "2026-06-10");
+    assert.equal(o.expense_cost_minor, 900000);
+  } finally {
+    await new Promise<void>((r) => server.close(() => r()));
+    f.db.close();
+  }
+});
+
+test("refusals speak plainly and never print a stored field name", () => {
+  const f = usualDay();
+  const says = (run: () => unknown): string => {
+    let message = "";
+    assert.throws(run, (e: Error) => ((message = e.message), true));
+    assert.doesNotMatch(message, /[a-z]_[a-z]|\bpaisa\b|YYYY|inferred|infer\b/, message);
+    return message;
+  };
+  const purchase = { item_id: f.khal.id, on: "2026-08-01", pricing: "unknown" };
+  assert.equal(says(() => f.save("items", { category: "other", archived: false })), "Enter the name.");
+  assert.equal(says(() => f.save("items", { label: "Wanda", archived: false })), "Choose the category.");
+  assert.equal(says(() => f.save("purchases", { ...purchase, item_id: "" })), "Choose the feed item.");
+  assert.match(says(() => f.save("purchases", { ...purchase, on: "" })), /^Enter the full date/);
+  assert.match(says(() => f.save("purchases", { ...purchase, quantity: 5 })), /^Enter the unit/);
+  assert.match(says(() => f.save("purchases", { ...purchase, quantity: -5, unit: "kg" })), /quantity.*above zero/i);
+  assert.equal(says(() => f.save("purchases", { ...purchase, pricing: "total" })), "Enter the goods total.");
+  const rate = { ...purchase, pricing: "rate", quantity: 400, unit: "kg", basis_quantity: 40, basis_unit: "kg", basis_price_minor: 1 };
+  assert.match(says(() => f.save("purchases", { ...rate, quantity: null })), /enter the quantity/i);
+  assert.match(says(() => f.save("purchases", { ...rate, basis_unit: "maund" })), /same unit/);
+  says(() => f.save("purchases", { ...rate, basis_quantity: null }));
+  says(() => f.save("purchases", { ...rate, basis_price_minor: null }));
+  assert.equal(says(() => f.save("expenses", { crop_id: f.crop.id, on: "2026-08-01", category: "seed" })), "Enter the amount.");
+  assert.equal(says(() => f.save("sales", { crop_id: f.crop.id, kanals: 2 })), "Enter the buyer.");
+  assert.match(says(() => feedGet(f.db, "sale_payments", "gone")), /^This payment no longer exists/);
+  assert.match(says(() => feedOverview(f.db, "2026-08-02", "2026-08-01")), /end date/);
+  f.db.close();
+});
+
+test("a refused feed line says which line", () => {
+  const f = usualDay();
+  const ok = f.line(f.berseem.id, [{ kind: "crop", ref_id: f.crop.id }]);
+  const second = (over: FeedData) => () =>
+    f.day("2026-08-01", { lines: [ok, { ...f.line(f.khal.id, [{ kind: "purchased", ref_id: null }]), ...over }] });
+  assert.throws(second({ sources: [] }), /Error: Feed line 2: choose where it came from/);
+  assert.throws(second({ item_id: "" }), /Error: Feed line 2: choose the feed item/);
+  assert.throws(second({ quantity: 5 }), /Error: Feed line 2: enter the unit/);
+  assert.throws(() => f.day("2026-08-01", { lines: [] }), /Fresh fodder is marked as given, but no fresh fodder is listed/);
+  assert.throws(
+    () => f.day("2026-08-01", { additional_status: "none" }),
+    /Other feed is listed, but additional feed is not marked as given/,
   );
   f.db.close();
 });

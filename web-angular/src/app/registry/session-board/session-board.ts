@@ -86,7 +86,7 @@ export function buildSlots(b: DayBoard, half: 'morning' | 'evening'): Slot[] {
       half: 'morning',
       state: feedDone ? 'done' : 'open',
       figure: feedDone ? 'Done' : 'Open',
-      caption: feedDone ? 'Recorded' : 'Not recorded',
+      caption: feedDone ? 'Recorded' : b.feed?.state === 'partial' ? 'Partly recorded' : 'Not recorded',
       link: ['/feed/daily', b.on],
       query: {},
     },

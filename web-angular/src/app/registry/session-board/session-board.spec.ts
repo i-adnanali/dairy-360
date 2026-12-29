@@ -72,6 +72,17 @@ describe('buildSlots', () => {
     expect(state(b, 'evening')['feed']).toBe('lit');
   });
 
+  it('a partly recorded feeding is not called unrecorded', () => {
+    const b = clone();
+    const caption = (state: string) => {
+      b.feed = { state, summary: '' } as never;
+      return buildSlots(b, 'evening').find((x) => x.key === 'feed')!.caption;
+    };
+    expect(caption('partial')).toBe('Partly recorded');
+    expect(caption('unrecorded')).toBe('Not recorded');
+    expect(caption('complete')).toBe('Recorded');
+  });
+
   it('lights the milk sessions of the half before an unrecorded feeding', () => {
     // Feeding is third in the list, so it used to beat both evening sessions.
     const b = clone();

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { FeedPage } from './feed-page';
-import { RegistryApi } from '../api';
+import { ApiError, RegistryApi } from '../api';
 import { DraftRegistry } from '../draft-registry';
 import { Session } from '../session';
 import { feedDay } from '../feed-format';
@@ -194,5 +194,65 @@ describe('fodder sales on the overview', () => {
     expect(shown).toContain('5 kanals sold · rate not agreed');
     expect(shown.match(/ sold/g)?.length).toBe(2);
     expect(shown).not.toContain('Rs 0.00 sold');
+  });
+});
+
+describe('the overview figures say what they count', () => {
+  const show = async (over: Partial<FeedOverview>) => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]),
+      { provide: RegistryApi, useValue: { feedGet: vi.fn((path: string) =>
+        Promise.resolve(path.startsWith('overview') ? { ...overview('2026-10-01'), ...over } : [])) } },
+      { provide: ActivatedRoute, useValue: {
+        paramMap: of(convertToParamMap({})),
+        snapshot: { data: { feedMode: 'overview' }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) },
+      } },
+    ] });
+    const f = TestBed.createComponent(FeedPage); await f.whenStable(); f.detectChanges();
+    const figure = (role: string) =>
+      (f.nativeElement.querySelector(`[data-role="${role}"]`)!.textContent as string).replace(/\s+/g, ' ');
+    return { f, figure };
+  };
+  const bought = (unmeasured: number) => [{ item_id: 'khal', unit: 'kg', quantity: 400, unmeasured }];
+
+  it('a purchase nobody knows the price of is unknown, never Rs 0.00', async () => {
+    const { figure } = await show({ unknown_costs: 1, purchase_cost_minor: 0, quantities: bought(0) });
+    expect(figure('purchase-costs')).toContain('Cost unknown');
+    expect(figure('purchase-costs')).not.toContain('Rs 0.00');
+  });
+  it('no purchases is said as that, not as every total being known', async () => {
+    const { figure } = await show({});
+    expect(figure('purchase-costs')).toContain('No purchases in these dates');
+    expect(figure('purchase-costs')).not.toContain('Every purchase total is known');
+  });
+  it('a known total still shows, with what it leaves out', async () => {
+    const { figure } = await show({ unknown_costs: 1, purchase_cost_minor: 4350000, quantities: bought(0) });
+    expect(figure('purchase-costs')).toContain('Rs 43,500.00');
+    expect(figure('purchase-costs')).toContain('1 purchase with an unknown total, not included');
+  });
+  it('crop costs in the range and each crop\'s all-time costs are told apart', async () => {
+    const { f, figure } = await show({ expense_cost_minor: 550000,
+      crops: [{ ...row('a'), label: 'Berseem', expense_minor: 3170000, supply_days: ['2026-10-02'] }] });
+    expect(figure('crop-costs')).toContain('In these dates only');
+    expect((f.nativeElement.textContent as string).replace(/\s+/g, ' ')).toContain('All time: Rs 31,700.00 spent');
+  });
+  it('the purchases link opens the range on screen, not dates typed but not applied', async () => {
+    const { f } = await show({});
+    f.componentInstance.from = '2026-10-03';
+    f.componentRef.changeDetectorRef.markForCheck(); f.detectChanges();
+    expect(f.nativeElement.querySelector('[data-role="purchase-costs"] a').getAttribute('href')).toContain('from=2026-10-01');
+  });
+});
+
+describe('feed load failures', () => {
+  it('show the reason without the name of the error', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]),
+      { provide: RegistryApi, useValue: { feedGet: vi.fn().mockRejectedValue(new ApiError({ error: 'x', message: 'Could not reach the server. Is it running?' }, false)) } },
+      { provide: ActivatedRoute, useValue: {
+        paramMap: of(convertToParamMap({})),
+        snapshot: { data: { feedMode: 'crops' }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) },
+      } },
+    ] });
+    const f = TestBed.createComponent(FeedPage); await f.whenStable();
+    expect(f.componentInstance.error()).toBe('Could not reach the server. Is it running?');
   });
 });

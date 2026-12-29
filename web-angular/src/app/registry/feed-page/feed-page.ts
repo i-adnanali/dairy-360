@@ -24,7 +24,7 @@ import { Cell } from "../../ui/cell";
 import { ScrollRegion } from "../../ui/scroll-region";
 import { NgTemplateOutlet } from '@angular/common';
 import { SectionHeading } from "../../ui/heading";
-import { dayStanding, feedApproxDate, feedDay, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
+import { dayStanding, feedApproxDate, feedDay, feedError, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
 import { FieldLabel, HelpText } from "../../ui/text";
 import { PageHeading } from "../../ui/heading";
 
@@ -226,6 +226,15 @@ export class FeedPage {
   itemName(id: string) {
     return this.items().find((i) => i.id === id)?.label ?? id;
   }
+  /** Nothing priced is "unknown", never Rs 0.00: a zero here would read as free. */
+  purchaseCost(o: FeedOverview): string {
+    return this.money(o.unknown_costs && !o.purchase_cost_minor ? null : o.purchase_cost_minor);
+  }
+  purchaseCostNote(o: FeedOverview): string {
+    if (!o.quantities.length) return 'No purchases in these dates';
+    if (!o.unknown_costs) return 'Every purchase total is known';
+    return `${o.unknown_costs} ${o.unknown_costs === 1 ? 'purchase' : 'purchases'} with an unknown total, not included`;
+  }
   agreement(r: FeedRecord) {
     return r.pricing === 'rate'
       ? `${this.money(r.basis_price_minor)} per ${r.basis_quantity} ${r.basis_unit}`
@@ -291,7 +300,7 @@ export class FeedPage {
         this.detail.set(detail);
       }
     } catch (error) {
-      if (generation === this.loadGeneration) this.error.set(String(error));
+      if (generation === this.loadGeneration) this.error.set(feedError(error));
     } finally {
       if (generation === this.loadGeneration) this.loading.set(false);
     }
@@ -311,7 +320,7 @@ export class FeedPage {
       this.to = o.to;
       this.error.set('');
     } catch (e) {
-      if (generation === this.rangeGeneration) this.error.set(String(e));
+      if (generation === this.rangeGeneration) this.error.set(feedError(e));
     } finally {
       if (generation === this.rangeGeneration) this.rangeLoading.set(false);
     }
@@ -337,7 +346,7 @@ export class FeedPage {
       const revisions = await this.api.feedGet<ReturnType<typeof this.revisions>>(entity + '/' + d.id + '/revisions');
       if (generation === this.historyGeneration) this.revisions.set(revisions);
     } catch (e) {
-      if (generation === this.historyGeneration) this.error.set(String(e));
+      if (generation === this.historyGeneration) this.error.set(feedError(e));
     }
   }
   /** Whose record it is, in the words the page uses; shown wherever removal is confirmed. */
