@@ -14,6 +14,7 @@ import { WriteLog } from "../after-write";
 import { FeedEditor } from "../feed-editor/feed-editor";
 import { CropSales } from "../crop-sales/crop-sales";
 import { type FeedRecord, type FeedOverview, type FeedDay, type SalesSummary } from "../feed-model";
+import { errorText } from "../check-presentation";
 import { farmToday } from "../today";
 import { formatMinor } from "../money";
 import { TextInput } from "../../ui/input";
@@ -24,7 +25,7 @@ import { Cell } from "../../ui/cell";
 import { ScrollRegion } from "../../ui/scroll-region";
 import { NgTemplateOutlet } from '@angular/common';
 import { SectionHeading } from "../../ui/heading";
-import { dayStanding, feedApproxDate, feedDay, feedError, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
+import { dayStanding, feedApproxDate, feedDay, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
 import { FieldLabel, HelpText } from "../../ui/text";
 import { PageHeading } from "../../ui/heading";
 
@@ -300,7 +301,7 @@ export class FeedPage {
         this.detail.set(detail);
       }
     } catch (error) {
-      if (generation === this.loadGeneration) this.error.set(feedError(error));
+      if (generation === this.loadGeneration) this.error.set(errorText(error));
     } finally {
       if (generation === this.loadGeneration) this.loading.set(false);
     }
@@ -320,7 +321,7 @@ export class FeedPage {
       this.to = o.to;
       this.error.set('');
     } catch (e) {
-      if (generation === this.rangeGeneration) this.error.set(feedError(e));
+      if (generation === this.rangeGeneration) this.error.set(errorText(e));
     } finally {
       if (generation === this.rangeGeneration) this.rangeLoading.set(false);
     }
@@ -346,7 +347,7 @@ export class FeedPage {
       const revisions = await this.api.feedGet<ReturnType<typeof this.revisions>>(entity + '/' + d.id + '/revisions');
       if (generation === this.historyGeneration) this.revisions.set(revisions);
     } catch (e) {
-      if (generation === this.historyGeneration) this.error.set(feedError(e));
+      if (generation === this.historyGeneration) this.error.set(errorText(e));
     }
   }
   /** Whose record it is, in the words the page uses; shown wherever removal is confirmed. */

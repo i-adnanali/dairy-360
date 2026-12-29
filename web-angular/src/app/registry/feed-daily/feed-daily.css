@@ -19,3 +19,6 @@
   background: rgb(var(--surface-page) / 0.96);
   backdrop-filter: blur(6px);
 }
+
+/* Whatever the page scrolls to, an answer it asks for clears the bar above. */
+form :is(input, select, textarea) { scroll-margin-block: 2rem 10rem; }

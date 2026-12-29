@@ -8,7 +8,6 @@ import {
   DestroyRef,
   inject,
   signal,
-  effect,
   ElementRef,
   viewChild,
 } from '@angular/core';
@@ -16,7 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RegistryApi } from "../api";
+import { ApiError, RegistryApi } from "../api";
 import { Session } from "../session";
 import { SessionRequired } from "../session-required/session-required";
 import { FormState } from "../form-state";
@@ -32,6 +31,8 @@ import { PageHeading } from "../../ui/heading";
 import { FeedEditor } from "../feed-editor/feed-editor";
 import { blankFeed, type FeedRecord, type FeedLine } from "../feed-model";
 import { farmToday } from "../today";
+import { errorText } from "../check-presentation";
+import { dayProblem } from "../feed-day-check";
 
 @Component({
   selector: 'app-feed-daily',
@@ -113,7 +114,7 @@ export class FeedDailyScreen {
   }
   readonly writer = writerDraft({
     name: 'Daily feeding',
-    description: () => 'Daily feeding · ' + this.draft.on,
+    description: () => 'Daily feeding · ' + feedDay(this.draft.on),
     states: [this.state],
     snapshot: () => this.draft,
     restore: (value) => {
@@ -131,12 +132,35 @@ export class FeedDailyScreen {
     this.review = false;
     setTimeout(() => this.host.nativeElement.querySelector('form select, form input')?.focus());
   }
-  async changeDate(on: string) {
-    await this.router.navigate(['/feed/daily', on]);
-    const input = this.host.nativeElement.querySelector(
-      'input[name="on"]',
-    ) as HTMLInputElement | null;
-    if (input) input.value = this.draft.on;
+  readonly today = farmToday();
+  /**
+   * The Day box is being typed in. The browser reports a change at every digit
+   * ("1" of "17" is already 1 September), so a typed date waits for Enter or for
+   * the box to be left. A day picked from the calendar goes at once.
+   */
+  protected typingDay = false;
+  /** Why the day asked for was not opened. */
+  protected readonly dayNote = signal('');
+  protected dayKey(e: KeyboardEvent): void {
+    if (e.key === 'Enter') this.leaveDay();
+    else if (e.key !== 'Tab') this.typingDay = true;
+  }
+  protected dayChanged(): void {
+    if (!this.typingDay) void this.openDay();
+  }
+  protected leaveDay(): void {
+    if (!this.typingDay) return;
+    this.typingDay = false;
+    void this.openDay();
+  }
+  /** Go to the day in the box; whenever the page stays, the box shows the day it stays on. */
+  private async openDay(): Promise<void> {
+    const input = this.host.nativeElement.querySelector('input[name="on"]') as HTMLInputElement;
+    const on = input.value;
+    const tooSoon = on > farmToday();
+    this.dayNote.set(tooSoon ? `${feedDay(on)} has not come yet, so its feeding cannot be recorded.` : '');
+    if (on === this.draft.on) return;
+    if (!on || tooSoon || (await this.router.navigate(['/feed/daily', on])) === false) input.value = this.draft.on;
   }
   constructor() {
     inject(DestroyRef).onDestroy(() => { ++this.loadGeneration; ++this.latestGeneration; ++this.revisionsGeneration; });
@@ -169,7 +193,7 @@ export class FeedDailyScreen {
       this.loaded.set(true);
     } catch (e) {
       if (generation !== this.loadGeneration) return;
-      this.loadError.set(String(e));
+      this.loadError.set(errorText(e));
     }
   }
   async catalogues() {
@@ -192,10 +216,14 @@ export class FeedDailyScreen {
       if (generation !== this.loadGeneration || on !== this.draft.on) return;
       this.suggestions.set(suggestions);
     } catch (e) {
-      if (generation === this.loadGeneration && on === this.draft.on) this.localError = String(e);
+      if (generation === this.loadGeneration && on === this.draft.on) this.localError = errorText(e);
     } finally {
       this.changeDetector.markForCheck();
     }
+  }
+  /** A delivery that had not arrived by this day cannot have been fed on it. */
+  protected offered(p: FeedRecord, l: FeedLine): boolean {
+    return p.item_id === l.item_id && (p.on <= this.draft.on || this.hasSource(l, 'purchase', p.id));
   }
   suggestedCrops() {
     return this.crops().filter(
@@ -219,7 +247,17 @@ export class FeedDailyScreen {
     else if (this.draft.fresh_status === 'unknown') this.draft.assessment = 'unknown';
     else this.draft.assessment = '';
   }
+  /** A refusal is about what was there; it goes once that changes. A conflict still needs its answer. */
+  protected clearRefusal(): void {
+    const e = this.state.error();
+    if (e?.isRefusal && e.code !== 'feed_conflict') this.state.error.set(null);
+  }
+  protected removeLine(i: number): void {
+    this.clearRefusal();
+    this.draft.lines.splice(i, 1);
+  }
   addLine() {
+    this.clearRefusal();
     this.draft.lines.push({
       item_id: '',
       quantity: null,
@@ -281,15 +319,17 @@ export class FeedDailyScreen {
       this.localError = 'No changes to save.';
       return;
     }
-    if (!this.draft.fresh_status || !this.draft.additional_status || !this.draft.assessment) {
-      this.localError =
-        'Answer fresh fodder, supply assessment and additional feed before review. Unknown is a valid partial account.';
+    const problem = dayProblem(this.draft, this.items());
+    if (problem) {
+      // A saved line is folded; its field has to be on screen before it can take the caret.
+      const line = /\d+$/.exec(problem.field)?.[0];
+      const folds = this.host.nativeElement.querySelectorAll('[data-role="feeding-line"]');
+      if (line !== undefined && folds[+line]) (folds[+line] as HTMLDetailsElement).open = true;
+      // The write lock puts a refusal beside its field and moves the caret there.
+      this.state.error.set(new ApiError({ error: 'incomplete_day', ...problem }, true));
       return;
     }
-    if (this.draft.lines.some((l) => l.recipients !== 'unspecified' && !l.recipients_confirmed)) {
-      this.localError = 'Confirm the displayed recipients on each resolved line.';
-      return;
-    }
+    this.clearRefusal();
     this.review = true;
     setTimeout(() => {
       const heading = this.host.nativeElement.querySelector('form h3') as HTMLElement | null;
@@ -319,7 +359,7 @@ export class FeedDailyScreen {
     );
     if (r) {
       this.log.announce(
-        `Feed ${r.completeness === 'partial' ? 'partially ' : ''}recorded for ${r.on}.`,
+        `Feed ${r.completeness === 'partial' ? 'partially ' : ''}recorded for ${feedDay(r.on)}.`,
       );
       this.writer.accept();
       // Stay on the day: it now shows as saved, which is the confirmation. The
@@ -368,7 +408,7 @@ export class FeedDailyScreen {
       if (!latest)
         this.localError = 'This date no longer has a saved account. Your draft is preserved.';
     } catch (e) {
-      if (generation === this.latestGeneration && on === this.draft.on) this.localError = String(e);
+      if (generation === this.latestGeneration && on === this.draft.on) this.localError = errorText(e);
     } finally {
       this.changeDetector.markForCheck();
     }
@@ -392,7 +432,7 @@ export class FeedDailyScreen {
       const revisions = await this.api.feedGet<ReturnType<typeof this.revisions>>('daily/' + id + '/revisions');
       if (generation === this.revisionsGeneration && id === this.originalId) this.revisions.set(revisions);
     } catch (e) {
-      if (generation === this.revisionsGeneration && id === this.originalId) this.localError = String(e);
+      if (generation === this.revisionsGeneration && id === this.originalId) this.localError = errorText(e);
     } finally {
       this.changeDetector.markForCheck();
     }
@@ -418,7 +458,7 @@ export class FeedDailyScreen {
     if (
       !(await this.draftRegistry.confirm(
         'Remove feeding summary?',
-        this.draft.on + '. The audit trail remains. This date returns to not recorded.',
+        feedDay(this.draft.on) + '. The audit trail remains. This date returns to not recorded.',
         'Remove summary',
       ))
     )

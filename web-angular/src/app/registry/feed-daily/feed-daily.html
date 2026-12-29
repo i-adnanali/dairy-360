@@ -20,11 +20,18 @@
               appInput
               type="date"
               name="on"
-              [ngModel]="draft.on"
-              (ngModelChange)="changeDate($event)"
+              [value]="draft.on"
+              [attr.max]="today"
+              (keydown)="dayKey($event)"
+              (pointerdown)="typingDay = false"
+              (change)="dayChanged()"
+              (blur)="leaveDay()"
               required
           /></label>
         </div>
+        @if (dayNote(); as note) {
+          <p appHelp role="status">{{ note }}</p>
+        }
         @if (loaded() && draft.id) {
           <p appHelp size="xs" data-role="feed-provenance">{{ savedLine() }}</p>
           <div class="flex flex-wrap gap-2">
@@ -117,6 +124,7 @@
           [appWriteLock]="state"
           class="space-y-5"
           (ngSubmit)="review ? save() : reviewDraft()"
+          (input)="clearRefusal()"
           data-role="feed-daily-form"
         >
           @if (!review) {
@@ -182,7 +190,7 @@
                   ><span appFieldLabel>Item</span
                   ><select
                     appInput
-                    [name]="'item' + i"
+                    [name]="'item' + i" [attr.name]="'item' + i"
                     [(ngModel)]="l.item_id"
                     (ngModelChange)="l.sources = []"
                   >
@@ -201,6 +209,7 @@
                       <label class="flex gap-2 text-sm"
                         ><input
                           type="checkbox"
+                          [name]="'source' + i"
                           [checked]="hasSource(l, 'crop', c.id)"
                           (change)="toggleSource(l, 'crop', c.id)"
                         />{{ c.label }} · {{ c.status }}{{ c.archived ? ' · archived' : '' }}</label
@@ -208,13 +217,14 @@
                     }
                   }
                   @for (p of purchases(); track p.id) {
-                    @if (p.item_id === l.item_id) {
+                    @if (offered(p, l)) {
                       <label class="flex gap-2 text-sm"
                         ><input
                           type="checkbox"
+                          [name]="'source' + i"
                           [checked]="hasSource(l, 'purchase', p.id)"
                           (change)="toggleSource(l, 'purchase', p.id)"
-                        />Purchase {{ p.on }} · {{ p.supplier || 'supplier unspecified' }}</label
+                        />Purchase {{ day(p.on) }} · {{ p.supplier || 'supplier unspecified' }}</label
                       >
                     }
                   }
@@ -222,6 +232,7 @@
                     <label class="flex gap-2 text-sm"
                       ><input
                         type="checkbox"
+                        [name]="'source' + i"
                         [checked]="hasSource(l, k, null)"
                         (change)="toggleSource(l, k, null)"
                       />{{
@@ -241,12 +252,12 @@
                       appInput
                       type="number"
                       step="any"
-                      [name]="'quantity' + i"
+                      [name]="'quantity' + i" [attr.name]="'quantity' + i"
                       [(ngModel)]="l.quantity"
                       class="w-full" /></label
                   ><label
                     ><span appFieldLabel>Unit</span
-                    ><input appInput [name]="'unit' + i" [(ngModel)]="l.unit" class="w-full"
+                    ><input appInput [name]="'unit' + i" [attr.name]="'unit' + i" [(ngModel)]="l.unit" class="w-full"
                   /></label>
                 </div>
                 <p appHelp>
@@ -260,7 +271,7 @@
                   ><span appFieldLabel>Recipients</span
                   ><select
                     appInput
-                    [name]="'recipients' + i"
+                    [name]="'recipients' + i" [attr.name]="'recipients' + i"
                     [(ngModel)]="l.recipients"
                     (ngModelChange)="refreshLine(l)"
                   >
@@ -292,14 +303,14 @@
                   <label class="flex gap-2 text-sm"
                     ><input
                       type="checkbox"
-                      [name]="'confirmed' + i"
+                      [name]="'confirmed' + i" [attr.name]="'confirmed' + i"
                       [(ngModel)]="l.recipients_confirmed"
                     />I confirm these recipients</label
                   >
                 }
                 <label class="block"
                   ><span appFieldLabel>Preparation</span
-                  ><select appInput [name]="'preparation' + i" [(ngModel)]="l.preparation">
+                  ><select appInput [name]="'preparation' + i" [attr.name]="'preparation' + i" [(ngModel)]="l.preparation">
                     @for (p of ['unknown', 'dry', 'water_mixed', 'other']; track p) {
                       <option [value]="p">{{ words(p) }}</option>
                     }
@@ -307,13 +318,13 @@
                 >
                 <label class="block"
                   ><span appFieldLabel>Stated purpose (optional)</span
-                  ><input appInput [name]="'purpose' + i" [(ngModel)]="l.purpose" class="w-full"
+                  ><input appInput [name]="'purpose' + i" [attr.name]="'purpose' + i" [(ngModel)]="l.purpose" class="w-full"
                 /></label>
                 <label class="block"
                   ><span appFieldLabel>Notes / exceptions (optional)</span
                   ><textarea
                     appInput
-                    [name]="'lineNotes' + i"
+                    [name]="'lineNotes' + i" [attr.name]="'lineNotes' + i"
                     [(ngModel)]="l.notes"
                     class="w-full"
                   ></textarea>
@@ -322,7 +333,7 @@
                   appButton
                   variant="secondary"
                   type="button"
-                  (click)="draft.lines.splice(i, 1)"
+                  (click)="removeLine(i)"
                 >
                   Remove line
                 </button>
@@ -398,7 +409,9 @@
             <p appErrorPanel role="alert">{{ localError }}</p>
           }
           @if (state.error(); as e) {
-            <p appErrorPanel role="alert">{{ e.message }}</p>
+            @if (e.code !== 'incomplete_day') {
+              <p appErrorPanel role="alert">{{ e.message }}</p>
+            }
             @if (e.code === 'feed_conflict') {
               <button appButton variant="secondary" type="button" (click)="loadLatest()">
                 Load latest alongside my draft
@@ -412,7 +425,7 @@
                 Original revision {{ originalRecord?.revision }}; your draft is still based on
                 revision {{ draft.revision }}.
               </p>
-              <p>{{ latest()?.on }} · revision {{ latest()?.revision }} · {{ latest()?.notes }}</p>
+              <p>{{ day(latest()?.on) }} · revision {{ latest()?.revision }} · {{ latest()?.notes }}</p>
               <details>
                 <summary>Latest saved details</summary>
                 <pre class="whitespace-pre-wrap break-all text-xs">{{ latest() | json }}</pre>
@@ -427,7 +440,7 @@
           }
           <!-- The form's actions stay in reach on a long account. -->
           <div class="feed-day-actions" data-role="feed-day-actions">
-            @if (!session.ready()) {
+            @if (!session.ready() && (!savedView || removing)) {
               <app-session-required what="this feeding summary" />
             }
             <div class="flex flex-wrap items-center gap-2">

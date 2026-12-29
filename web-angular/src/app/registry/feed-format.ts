@@ -52,11 +52,6 @@ export function feedRelativeDay(on: string, today: string = farmToday()): string
   return feedDay(on, today);
 }
 
-/** What went wrong, in its own words: `String(error)` put "ApiError: " in front of them. */
-export function feedError(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 /** "Water mixed" from `water_mixed`. Sentence case, for a stored enum shown alone. */
 export function feedLabel(v: string | null | undefined): string {
   if (!v) return '';

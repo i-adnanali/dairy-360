@@ -1,12 +1,14 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ChangeDetectorRef, provideZonelessChangeDetection } from '@angular/core';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { FeedEditor } from "./feed-editor/feed-editor";
 import { FeedDailyScreen } from "./feed-daily/feed-daily";
 import { RegistryApi, ApiError } from './api';
 import { Session } from './session';
 import { blankFeed } from './feed-model';
+import { DraftRegistry } from './draft-registry';
+import { farmToday } from './today';
 const on = '2026-09-10';
 async function settle(f: ComponentFixture<unknown>) {
   await new Promise((r) => setTimeout(r, 0));
@@ -264,6 +266,11 @@ describe('daily feeding', () => {
     expect(c.review).toBe(false);
     l.recipients_confirmed = true;
     c.reviewDraft();
+    // Still no item and no source: the day cannot be checked with an empty line in it.
+    expect(c.review).toBe(false);
+    l.item_id = 'item';
+    l.sources = [{ kind: 'unknown', ref_id: null }];
+    c.reviewDraft();
     expect(c.review).toBe(true);
   });
   it('nested purchase save preserves daily draft and does not implicitly add feeding', async () => {
@@ -506,4 +513,179 @@ it('an open removal closes when the day changes, so it cannot remove the other d
   await settle(f);
   expect(f.componentInstance.originalId).toBe('feed-2026-09-16');
   expect(f.nativeElement.querySelector('[data-role="feed-removal"]')).toBeNull();
+});
+
+/** The day screen on a route that really changes day, with a small farm behind it. */
+async function dayScreen(start: string, saved: Record<string, unknown> = {}) {
+  let current = start;
+  const params = new BehaviorSubject({});
+  const write = vi.fn();
+  const lists: Record<string, unknown[]> = {
+    items: [{ ...blankFeed(), id: 'berseem', label: 'Berseem', category: 'fresh_fodder' },
+      { ...blankFeed(), id: 'khal', label: 'Khal', category: 'concentrate' }],
+    crops: [{ ...blankFeed(), id: 'crop', label: 'Berseem 2026-27', status: 'cutting' }],
+    purchases: [{ ...blankFeed(), id: 'early', item_id: 'khal', on: '2026-09-08' },
+      { ...blankFeed(), id: 'late', item_id: 'khal', on: '2026-09-20' }],
+  };
+  TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
+    { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { paramMap: { get: () => current } } } },
+    { provide: RegistryApi, useValue: { feedWrite: write, feedGet: async (path: string) =>
+      path.startsWith('daily/on/') ? (saved[path.slice('daily/on/'.length)] ?? null)
+        : path.startsWith('recipients') ? { herd: [{ id: 'BD-0001', name: 'Kali' }], milking: [] } : lists[path] } },
+  ] });
+  TestBed.inject(Session).set('direct_entry', 'farmer');
+  const allow = { value: true };
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(async (to) => {
+    if (!allow.value) return false;
+    current = String(to[1]); params.next({}); return true;
+  });
+  const f = TestBed.createComponent(FeedDailyScreen);
+  document.body.append(f.nativeElement);
+  await settle(f); await settle(f);
+  const box = () => f.nativeElement.querySelector('input[name="on"]') as HTMLInputElement;
+  const change = (value: string) => { box().value = value; box().dispatchEvent(new Event('input', { bubbles: true })); box().dispatchEvent(new Event('change', { bubbles: true })); };
+  const key = (k: string) => box().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const rest = async () => { await settle(f); await settle(f); await settle(f); };
+  return { f, c: f.componentInstance, box, change, key, rest, navigate, allow, write,
+    heading: () => f.nativeElement.querySelector('h2').textContent as string };
+}
+
+describe('the Day box on a feeding day', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('shows the day the page moved to, on every change', async () => {
+    const s = await dayScreen(on);
+    for (const [next, words] of [['2026-09-11', '11 Sep'], ['2026-09-14', '14 Sep']]) {
+      s.change(next); await s.rest();
+      expect(s.heading()).toContain(words);
+      expect(s.box().value).toBe(next);
+    }
+  });
+  it('waits for the whole date when it is typed, then goes once', async () => {
+    const s = await dayScreen(on);
+    s.key('1'); s.change('2026-09-01');
+    s.key('7'); s.change('2026-09-17');
+    expect(s.navigate).not.toHaveBeenCalled();
+    s.key('Enter'); await s.rest();
+    expect(s.navigate).toHaveBeenCalledTimes(1);
+    expect(s.heading()).toContain('17 Sep');
+    s.box().dispatchEvent(new Event('blur')); await s.rest();
+    expect(s.navigate).toHaveBeenCalledTimes(1);
+  });
+  it('a typed date also goes when the box is left', async () => {
+    const s = await dayScreen(on);
+    s.key('7'); s.change('2026-09-07');
+    s.box().dispatchEvent(new Event('blur')); await s.rest();
+    expect(s.heading()).toContain('7 Sep');
+  });
+  it('a day picked from the calendar after typing goes at once', async () => {
+    const s = await dayScreen(on);
+    s.key('1'); s.change('2026-09-01');
+    s.box().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    s.change('2026-09-12'); await s.rest();
+    expect(s.heading()).toContain('12 Sep');
+  });
+  it('an emptied box goes nowhere and shows the open day again', async () => {
+    const s = await dayScreen(on);
+    s.key('Delete'); s.change('');
+    s.box().dispatchEvent(new Event('blur')); await s.rest();
+    expect(s.navigate).not.toHaveBeenCalled();
+    expect(s.box().value).toBe(on);
+  });
+  it('a day that has not come yet is refused in words', async () => {
+    const s = await dayScreen(on);
+    s.change('2099-01-05'); await s.rest();
+    expect(s.navigate).not.toHaveBeenCalled();
+    expect(s.box().value).toBe(on);
+    expect(s.f.nativeElement.textContent).toContain('5 Jan 2099 has not come yet');
+    s.change('2026-09-11'); await s.rest();
+    expect(s.f.nativeElement.textContent).not.toContain('has not come yet');
+  });
+  it('shows the open day again when unsaved work keeps the page', async () => {
+    const s = await dayScreen(on);
+    s.allow.value = false;
+    s.change('2026-09-12'); await s.rest();
+    expect(s.box().value).toBe(on);
+    expect(s.heading()).toContain('10 Sep');
+  });
+});
+
+describe('checking a feeding day before it is saved', () => {
+  afterEach(() => document.body.replaceChildren());
+  const line = (over: object = {}) => ({ item_id: 'berseem', quantity: null, unit: null, preparation: 'unknown',
+    recipients: 'unspecified', animal_ids: [], recipients_confirmed: false, sources: [{ kind: 'crop', ref_id: 'crop' }],
+    purpose: null, notes: null, ...over });
+  const answered = { fresh_status: 'given', additional_status: 'none', assessment: 'enough' };
+  const review = async (draft: object) => {
+    const s = await dayScreen(on);
+    Object.assign(s.c.draft, draft);
+    s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    await s.rest();
+    (s.f.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement).click();
+    await s.rest();
+    const at = document.activeElement as HTMLInputElement;
+    return { ...s, at, said: (document.getElementById(at.getAttribute('aria-describedby') ?? '')?.textContent ?? '').trim() };
+  };
+
+  it.each([
+    ['fresh fodder unanswered', { notes: 'Rain all day' }, 'fresh_status', 'Say whether fresh fodder was given'],
+    ['supply unanswered', { ...answered, assessment: '', lines: [line()] }, 'assessment', 'Say whether there was enough'],
+    ['supply not applicable though given', { ...answered, assessment: 'not_applicable', lines: [line()] }, 'assessment', 'say whether there was enough'],
+    ['supply answered though none given', { ...answered, fresh_status: 'none', additional_status: 'unknown' }, 'assessment', 'choose Not applicable'],
+    ['supply answered though unknown', { ...answered, fresh_status: 'unknown', additional_status: 'unknown' }, 'assessment', 'choose Unknown'],
+    ['additional feed unanswered', { ...answered, additional_status: '', lines: [line()] }, 'additional_status', 'Say whether additional feed was given'],
+    ['given without a line', { ...answered }, 'fresh_status', 'no fresh fodder is listed'],
+    ['a line against the answer', { ...answered, additional_status: 'none', lines: [line(), line({ item_id: 'khal', sources: [{ kind: 'purchased', ref_id: null }] })] }, 'additional_status', 'Khal is listed'],
+    ['no item', { ...answered, lines: [line(), line({ item_id: '' })] }, 'item1', 'Choose the feed item'],
+    ['no source', { ...answered, lines: [line({ sources: [] })] }, 'source0', 'Choose where it came from'],
+    ['no unit', { ...answered, lines: [line({ quantity: 5 })] }, 'unit0', 'Enter the unit'],
+    ['a quantity below zero', { ...answered, lines: [line({ quantity: -5, unit: 'kg' })] }, 'quantity0', 'above zero'],
+    ['no animal selected', { ...answered, lines: [line({ recipients: 'selected' })] }, 'recipients0', 'Select at least one animal'],
+    ['group not confirmed', { ...answered, lines: [line({ recipients: 'herd', animal_ids: ['BD-0001'] })] }, 'confirmed0', 'Confirm'],
+  ])('%s: goes to the field and says what it needs', async (_name, draft, field, words) => {
+    const s = await review(draft);
+    expect(s.c.review).toBe(false);
+    expect(s.at.name).toBe(field);
+    expect(s.at.getAttribute('aria-invalid')).toBe('true');
+    expect(s.said).toContain(words);
+  });
+  it('opens a folded line to show the field it needs', async () => {
+    const s = await review({ ...answered, lines: [line({ id: 'saved-line', sources: [] })] });
+    expect((s.f.nativeElement.querySelector('[data-role="feeding-line"]') as HTMLDetailsElement).open).toBe(true);
+  });
+  it('takes the message away once the answer changes', async () => {
+    const s = await review({ notes: 'Rain all day' });
+    expect(s.at.name).toBe('fresh_status');
+    s.at.value = 'none';
+    s.at.dispatchEvent(new Event('input', { bubbles: true })); s.at.dispatchEvent(new Event('change', { bubbles: true }));
+    await s.rest();
+    expect(s.f.nativeElement.textContent).not.toContain('Say whether fresh fodder was given');
+    expect(s.f.nativeElement.querySelector('[aria-invalid="true"]')).toBeNull();
+  });
+  it('a complete day still reaches the check', async () => {
+    const s = await review({ ...answered, lines: [line()] });
+    expect(s.c.review).toBe(true);
+    expect(s.write).not.toHaveBeenCalled();
+  });
+  it('offers only deliveries that had arrived by that day, dated in words', async () => {
+    const s = await dayScreen(on);
+    s.c.draft.lines.push(line({ item_id: 'khal', sources: [] }) as never);
+    s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck(); await s.rest();
+    const shown = s.f.nativeElement.querySelector('[data-role="feeding-line"]').textContent as string;
+    expect(shown).toContain('Purchase 8 Sep');
+    expect(shown).not.toContain('20 Sep');
+    expect(shown).not.toContain('2026-09-08');
+  });
+  it('looking at a saved day does not warn that it cannot be saved', async () => {
+    const day = { ...blankFeed(), id: 'd', on, revision: 1, recorded_by: 'a', source_form: 'recall', ...answered, lines: [line({ id: 'l' })] };
+    const s = await dayScreen(on, { [on]: day });
+    TestBed.inject(Session).clear();
+    await s.rest();
+    expect(s.f.nativeElement.textContent).not.toContain('cannot be saved yet');
+    // Removing it does need a recorder, so there it is asked for.
+    vi.spyOn(TestBed.inject(DraftRegistry), 'confirm').mockResolvedValue(true);
+    await s.c.confirmRemoval();
+    s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck(); await s.rest();
+    expect(s.f.nativeElement.querySelector('app-session-required')).not.toBeNull();
+  });
 });
