@@ -1,0 +1,13 @@
+@if (changes().length) {
+  <ul class="space-y-1 text-sm">
+    @for (c of changes(); track $index) {
+      <li class="break-words">
+        <span class="text-content-secondary">{{ c.label }}:</span>
+        @if (c.from !== null) {&ngsp;{{ c.from }} <span aria-hidden="true">→</span><span class="sr-only">changed to</span>}
+        <span class="font-medium">{{ c.to }}</span>
+      </li>
+    }
+  </ul>
+} @else {
+  <p appHelp size="xs">Nothing in the record itself changed.</p>
+}

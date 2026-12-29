@@ -1,0 +1,24 @@
+<section appCard class="space-y-3" data-role="feed-history">
+  <div class="flex items-baseline justify-between gap-3">
+    <h3 appSectionHeading>{{ heading() }}</h3>
+    <button appButton variant="secondary" size="sm" type="button" (click)="closed.emit()">Close</button>
+  </div>
+  @if (revisions(); as all) {
+    @if (all.length) {
+      <app-local-pagination label="Revision history" #pages="localPagination" [total]="all.length" />
+      @for (r of pages.rows(all); track r.id) {
+        <details class="border-t border-line-subtle pt-2">
+          <summary class="cursor-pointer text-sm">
+            <span class="font-medium">{{ operation(r) }}</span> · {{ line(r) }}
+          </summary>
+          <app-feed-change-list class="mt-2 block" [changes]="changes(r, name())" />
+        </details>
+      }
+    }
+  }
+  @if (failed()) {
+    <p appErrorPanel role="alert">{{ failed() }}</p>
+  } @else if (!revisions()?.length) {
+    <p appHelp role="status">Loading history…</p>
+  }
+</section>

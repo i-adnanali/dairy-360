@@ -743,3 +743,17 @@ describe('errors in the feed forms', () => {
     expect(s.f.nativeElement.textContent).not.toContain('direct_entry');
   });
 });
+
+describe('someone else saved first', () => {
+  it('shows what they changed in words', async () => {
+    const day = { ...blankFeed(), id: 'd', on, revision: 1, recorded_by: 'a', source_form: 'recall', fresh_status: 'unknown', additional_status: 'none', assessment: 'unknown' };
+    const saved: Record<string, unknown> = { [on]: day };
+    const s = await dayScreen(on, saved);
+    saved[on] = { ...day, revision: 2, fresh_status: 'none', assessment: 'not_applicable' };
+    await s.c.loadLatest(); await s.rest();
+    const text = (s.f.nativeElement.textContent as string).replace(/\s+/g, ' ');
+    expect(text).toContain('Fresh fodder: Unknown');
+    expect(text).toContain('Not applicable');
+    expect(text).not.toMatch(/fresh_status|not_applicable|[{}]/);
+  });
+});

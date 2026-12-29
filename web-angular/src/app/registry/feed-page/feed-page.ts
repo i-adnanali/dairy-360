@@ -13,6 +13,8 @@ import { FormState } from "../form-state";
 import { WriteLog } from "../after-write";
 import { FeedEditor } from "../feed-editor/feed-editor";
 import { CropSales } from "../crop-sales/crop-sales";
+import { type FeedNames, type FeedRevision } from "../feed-changes";
+import { FeedHistory } from "../feed-history/feed-history";
 import { type FeedRecord, type FeedOverview, type FeedDay, type SalesSummary } from "../feed-model";
 import { errorText } from "../check-presentation";
 import { farmToday } from "../today";
@@ -38,6 +40,7 @@ type Removable = keyof typeof REMOVABLE;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CropSales,
+    FeedHistory,
     LocalPagination,
     RouterLink,
     FormsModule,
@@ -73,17 +76,9 @@ export class FeedPage {
   readonly error = signal('');
   readonly loading = signal(true);
   readonly rangeLoading = signal(false);
-  readonly revisions = signal<
-    {
-      id: string;
-      operation: string;
-      revision: number;
-      recorded_at: string;
-      before_json: string;
-      after_json: string;
-      provenance: string;
-    }[]
-  >([]);
+  readonly revisions = signal<FeedRevision[]>([]);
+  /** Shown in the panel that failed; the page's own error sits far above an open crop row. */
+  readonly historyError = signal('');
   /** Whose correction history is open: it renders beside that record, not at the foot of the page. */
   readonly historyFor = signal<string | null>(null);
   readonly state = new FormState<unknown>();
@@ -338,16 +333,21 @@ export class FeedPage {
       await this.router.navigate(['/feed', this.mode, r.id]);
     else await this.load();
   }
+  protected readonly recordName: FeedNames = (kind, id) => {
+    const r = kind === 'item' ? this.items().find((x) => x.id === id) : undefined;
+    return r?.label ?? `a ${kind} no longer listed`;
+  };
   async showRevisions(d: FeedRecord, entity = this.mode) {
     const generation = ++this.historyGeneration;
     this.revisions.set([]);
     this.historyFor.set(d.id);
     this.error.set('');
+    this.historyError.set('');
     try {
-      const revisions = await this.api.feedGet<ReturnType<typeof this.revisions>>(entity + '/' + d.id + '/revisions');
+      const revisions = await this.api.feedGet<FeedRevision[]>(entity + '/' + d.id + '/revisions');
       if (generation === this.historyGeneration) this.revisions.set(revisions);
     } catch (e) {
-      if (generation === this.historyGeneration) this.error.set(errorText(e));
+      if (generation === this.historyGeneration) this.historyError.set(errorText(e));
     }
   }
   /** Whose record it is, in the words the page uses; shown wherever removal is confirmed. */

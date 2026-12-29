@@ -17,7 +17,8 @@
       @if (latest) {
         <section appCard>
           <h3>Latest saved revision {{ latest.revision }}</h3>
-          <pre class="whitespace-pre-wrap break-all">{{ latest | json }}</pre>
+          <p appHelp>What it changed:</p>
+          <app-feed-change-list [changes]="latestChanges()" />
           <button appButton variant="secondary" type="button" (click)="latest = null">
             Keep my draft
           </button>

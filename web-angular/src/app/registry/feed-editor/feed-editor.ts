@@ -1,7 +1,6 @@
 import { normalizeFeed, type FeedWireRecord } from "../feed-model";
 import { ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { Field } from "../../ui/field/field";
-import { JsonPipe } from '@angular/common';
 import { ElementRef, untracked } from '@angular/core';
 import { writerDraft } from "../writer-draft";
 import { WriteLock } from "../write-lock";
@@ -15,6 +14,8 @@ import { FormState } from "../form-state";
 import { WriteLog } from "../after-write";
 import { TextInput } from "../../ui/input";
 import { errorText } from "../check-presentation";
+import { FeedChangeList } from "../feed-change-list/feed-change-list";
+import { feedChanges, type FeedChange } from "../feed-changes";
 import { SOURCE_FORMS, feedLabel, feedProvenance } from "../feed-format";
 import { Button } from "../../ui/button";
 import { Card, ErrorPanel } from "../../ui/surface";
@@ -27,7 +28,7 @@ import { formatMinor, rupeesToMinor } from "../money";
   selector: 'app-feed-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Field,
-    JsonPipe,
+    FeedChangeList,
     WriteLock,
     PrecisionDateControl,
     FormsModule,
@@ -101,6 +102,11 @@ export class FeedEditor {
     this.kanalRate = rupees(this.draft.rate_minor);
     this.transport = this.draft.transport_minor / 100;
     this.other = this.draft.other_minor / 100;
+  }
+  /** What somebody else saved while this correction was open. */
+  protected latestChanges(): FeedChange[] {
+    return feedChanges(this.originalRecord, this.latest, (kind, id) =>
+      this.items().find((i) => kind === 'item' && i.id === id)?.label ?? `a ${kind} no longer listed`);
   }
   private readonly conflictCdr = inject(ChangeDetectorRef);
   private compareGeneration = 0;

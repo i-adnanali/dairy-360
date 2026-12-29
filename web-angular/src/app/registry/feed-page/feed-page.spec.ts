@@ -256,3 +256,23 @@ describe('feed load failures', () => {
     expect(f.componentInstance.error()).toBe('Could not reach the server. Is it running?');
   });
 });
+
+describe('history that cannot be read', () => {
+  it('says so where the history was opened, and stops saying it is loading', async () => {
+    const crop = { ...row('crop'), label: 'Berseem', expenses: [], sales: [], supply_days: [] };
+    TestBed.configureTestingModule({ providers: [provideRouter([]),
+      { provide: RegistryApi, useValue: { feedGet: vi.fn((path: string) => path.endsWith('/revisions')
+        ? Promise.reject(new ApiError({ error: 'x', message: 'Could not reach the server.' }, false))
+        : Promise.resolve(path.startsWith('crops/') ? crop : [])) } },
+      { provide: ActivatedRoute, useValue: {
+        paramMap: of(convertToParamMap({ id: 'crop' })),
+        snapshot: { data: { feedMode: 'crops' }, paramMap: convertToParamMap({ id: 'crop' }), queryParamMap: convertToParamMap({}) },
+      } },
+    ] });
+    const f = TestBed.createComponent(FeedPage); await f.whenStable();
+    await f.componentInstance.showRevisions(row('crop')); await f.whenStable();
+    const panel = f.nativeElement.querySelector('[data-role="feed-history"]').textContent;
+    expect(panel).toContain('Could not reach the server.');
+    expect(panel).not.toContain('Loading history');
+  });
+});

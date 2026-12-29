@@ -488,29 +488,7 @@
 
 <!-- Correction history opens where it was asked for. -->
 <ng-template #history let-heading>
-  <section appCard class="space-y-3" data-role="feed-history">
-    <div class="flex items-baseline justify-between gap-3">
-      <h3 appSectionHeading>{{ heading }}</h3>
-      <button appButton variant="secondary" size="sm" type="button" (click)="closeHistory()">Close</button>
-    </div>
-    @if (revisions().length) {
-      <app-local-pagination label="Revision history" #pages3="localPagination" [total]="revisions().length" />
-      @for (r of pages3.rows(revisions()); track r.id) {
-        <details class="border-t border-line-subtle pt-2">
-          <summary class="cursor-pointer text-sm">
-            <span class="font-medium">{{ label(r.operation) }}</span> · revision {{ r.revision }} · {{ provenance({ recorded_at: r.recorded_at }) }}
-          </summary>
-          <p appHelp size="xs" class="mt-2">Before</p>
-          <pre class="whitespace-pre-wrap break-all text-xs">{{ r.before_json }}</pre>
-          <p appHelp size="xs">After</p>
-          <pre class="whitespace-pre-wrap break-all text-xs">{{ r.after_json }}</pre>
-          <p appHelp size="xs">{{ r.provenance }}</p>
-        </details>
-      }
-    } @else {
-      <p appHelp role="status">Loading history…</p>
-    }
-  </section>
+  <app-feed-history [heading]="heading" [revisions]="revisions()" [failed]="historyError()" [name]="recordName" (closed)="closeHistory()" />
 </ng-template>
 
 <ng-template #removal>

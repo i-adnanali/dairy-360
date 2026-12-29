@@ -13,7 +13,6 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiError, RegistryApi } from "../api";
 import { Session } from "../session";
@@ -33,13 +32,17 @@ import { blankFeed, type FeedRecord, type FeedLine } from "../feed-model";
 import { farmToday } from "../today";
 import { errorText } from "../check-presentation";
 import { dayProblem } from "../feed-day-check";
+import { feedChanges, type FeedChange, type FeedNames, type FeedRevision } from "../feed-changes";
+import { FeedChangeList } from "../feed-change-list/feed-change-list";
+import { FeedHistory } from "../feed-history/feed-history";
 
 @Component({
   selector: 'app-feed-daily',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     WriteLock,
-    JsonPipe,
+    FeedChangeList,
+    FeedHistory,
     FormsModule,
     RouterLink,
     SessionRequired,
@@ -413,26 +416,29 @@ export class FeedDailyScreen {
       this.changeDetector.markForCheck();
     }
   }
-  readonly revisions = signal<
-    {
-      id: string;
-      operation: string;
-      revision: number;
-      recorded_at: string;
-      before_json: string;
-      after_json: string;
-      provenance: string;
-    }[]
-  >([]);
+  readonly revisions = signal<FeedRevision[]>([]);
+  readonly historyError = signal('');
+  protected readonly recordName: FeedNames = (kind, id) => {
+    if (kind === 'purchase') {
+      const p = this.purchases().find((x) => x.id === id);
+      return p ? 'purchase of ' + feedDay(p.on) : 'a purchase no longer listed';
+    }
+    const r = (kind === 'item' ? this.items() : this.crops()).find((x) => x.id === id);
+    return r?.label ?? `a ${kind} no longer listed`;
+  };
+  /** What somebody else saved while this draft was open. */
+  protected latestChanges(): FeedChange[] {
+    return feedChanges(this.originalRecord, this.latest(), this.recordName);
+  }
   async showRevisions() {
     const generation = ++this.revisionsGeneration;
     const id = this.originalId;
-    this.revisions.set([]); this.localError = '';
+    this.revisions.set([]); this.historyError.set('');
     try {
-      const revisions = await this.api.feedGet<ReturnType<typeof this.revisions>>('daily/' + id + '/revisions');
+      const revisions = await this.api.feedGet<FeedRevision[]>('daily/' + id + '/revisions');
       if (generation === this.revisionsGeneration && id === this.originalId) this.revisions.set(revisions);
     } catch (e) {
-      if (generation === this.revisionsGeneration && id === this.originalId) this.localError = errorText(e);
+      if (generation === this.revisionsGeneration && id === this.originalId) this.historyError.set(errorText(e));
     } finally {
       this.changeDetector.markForCheck();
     }
