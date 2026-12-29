@@ -32,6 +32,7 @@ import { blankFeed, type FeedRecord, type FeedLine } from "../feed-model";
 import { farmToday } from "../today";
 import { errorText } from "../check-presentation";
 import { dayProblem } from "../feed-day-check";
+import { copyDay, copyableDays } from "../feed-day-copy";
 import { feedChanges, type FeedChange, type FeedNames, type FeedRevision } from "../feed-changes";
 import { FeedChangeList } from "../feed-change-list/feed-change-list";
 import { FeedHistory } from "../feed-history/feed-history";
@@ -177,6 +178,7 @@ export class FeedDailyScreen {
     const generation = ++this.loadGeneration;
     ++this.latestGeneration; ++this.revisionsGeneration;
     this.latest.set(null); this.revisions.set([]); this.historyOpen = false;
+    this.copied = ''; this.copyNote.set('');
     // It was asked about the day that is leaving the page, never the one arriving.
     this.removing = false;
     this.localError = '';
@@ -194,14 +196,62 @@ export class FeedDailyScreen {
       this.originalId = r?.id ?? '';
       this.review = !!r;
       this.writer.accept();
+      // A shortcut, so a day opens without it if the list cannot be read.
+      const others = r ? [] : await this.api.feedGet<FeedRecord[]>('daily').catch(() => []);
       await this.refreshSuggestions();
       if (generation !== this.loadGeneration) return;
+      this.otherDays.set(copyableDays(others ?? [], on));
+      this.copyFrom = this.otherDays()[0]?.on ?? '';
       this.loadError.set('');
       this.loaded.set(true);
     } catch (e) {
       if (generation !== this.loadGeneration) return;
       this.loadError.set(errorText(e));
     }
+  }
+  /** Recorded days this one can be started from. */
+  readonly otherDays = signal<FeedRecord[]>([]);
+  protected copyFrom = '';
+  protected readonly copyNote = signal('');
+  /** The draft as it was copied: until it is touched, another day can still be chosen. */
+  private copied = '';
+  /** Copied lines start folded, so the whole day can be read at once. */
+  protected readonly folded = new WeakSet<FeedLine>();
+  /** Never over something typed: a copy replaces the whole draft. */
+  protected copyOffered(): boolean {
+    return !this.draft.id && !this.review && !this.state.locked() && this.otherDays().length > 0
+      && (!this.writer.meaningful() || JSON.stringify(this.draft) === this.copied);
+  }
+  protected copyLabel(d: FeedRecord): string {
+    const items = [...new Set(d.lines.map((l) => this.itemName(l.item_id)))].join(', ');
+    return `${feedWeekday(d.on)} ${feedDay(d.on)} · ${items}`;
+  }
+  protected copyChosenDay(): void {
+    const from = this.otherDays().find((d) => d.on === this.copyFrom);
+    if (!from) return;
+    this.clearRefusal();
+    this.localError = '';
+    const { draft, dropped } = copyDay(from, {
+      on: this.draft.on,
+      crops: this.suggestedCrops().map((c) => c.id),
+      purchases: this.purchases(),
+      herd: this.suggestions().herd.map((a) => a.id),
+      milking: this.suggestions().milking.map((a) => a.id),
+    });
+    Object.assign(this.draft, draft);
+    for (const l of draft.lines) this.folded.add(l);
+    this.copied = JSON.stringify(this.draft);
+    const todo = [
+      draft.assessment ? '' : 'say whether there was enough fodder',
+      draft.lines.some((l) => l.quantity !== null) ? 'check the quantities' : '',
+    ].filter(Boolean);
+    const again = [...new Set(dropped.map((i) => this.itemName(draft.lines[i].item_id)))].join(', ');
+    this.copyNote.set(
+      `Copied from ${feedDay(from.on)}: ${draft.lines.length} feed ${draft.lines.length === 1 ? 'line' : 'lines'}. Nothing is saved yet. ` +
+      `Now ${[todo.join(', '), 'change anything that was different'].filter(Boolean).join(' and ')}.` + (again ? ` Choose the source again for ${again}: the one on that day does not fit this date.` : ''),
+    );
+    setTimeout(() =>
+      this.host.nativeElement.querySelector(`select[name="${draft.assessment ? 'fresh_status' : 'assessment'}"]`)?.focus());
   }
   async catalogues() {
     const generation = this.loadGeneration;

@@ -531,6 +531,7 @@ async function dayScreen(start: string, saved: Record<string, unknown> = {}) {
     { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { paramMap: { get: () => current } } } },
     { provide: RegistryApi, useValue: { feedWrite: write, feedGet: async (path: string) =>
       path.startsWith('daily/on/') ? (saved[path.slice('daily/on/'.length)] ?? null)
+        : path === 'daily' ? Object.values(saved)
         : path.startsWith('recipients') ? { herd: [{ id: 'BD-0001', name: 'Kali' }], milking: [] } : lists[path] } },
   ] });
   TestBed.inject(Session).set('direct_entry', 'farmer');
@@ -761,5 +762,90 @@ describe('someone else saved first', () => {
     expect(text).toContain('Fresh fodder: Unknown');
     expect(text).toContain('Not applicable');
     expect(text).not.toMatch(/fresh_status|not_applicable|[{}]/);
+  });
+});
+
+describe('starting a day from another one', () => {
+  afterEach(() => document.body.replaceChildren());
+  const fed = (item_id: string, over: object = {}) => ({ id: 'saved-' + item_id, item_id, quantity: null, unit: null, preparation: 'unknown',
+    recipients: 'unspecified', animal_ids: [], recipients_confirmed: false, sources: [{ kind: 'crop', ref_id: 'crop' }], purpose: null, notes: null, ...over });
+  const khal = (over: object = {}) => fed('khal', { quantity: 5, unit: 'kg', sources: [{ kind: 'purchased', ref_id: null }], ...over });
+  const saved = (day: string, over: object = {}) => ({ ...blankFeed(), id: 'd' + day, on: day, revision: 2, recorded_by: 'a', source_form: 'recall',
+    fresh_status: 'given', additional_status: 'given', assessment: 'enough', notes: 'Rain', lines: [fed('berseem'), khal()], ...over });
+  const screen = async (days: { on: string }[]) => {
+    const s = await dayScreen(on, Object.fromEntries(days.map((d) => [d.on, d])));
+    await s.rest();
+    const el = s.f.nativeElement as HTMLElement;
+    const typed = async (notes: string) => { s.c.draft.notes = notes; s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck(); await s.rest(); };
+    const pick = async (day: string) => {
+      const x = el.querySelector('select[name="copyFrom"]') as HTMLSelectElement;
+      x.value = day; x.dispatchEvent(new Event('change', { bubbles: true })); await s.rest();
+    };
+    const copy = async () => { (el.querySelector('[data-role="copy-day-go"]') as HTMLButtonElement).click(); await s.rest(); };
+    return { ...s, el, typed, pick, copy, tool: () => el.querySelector('[data-role="copy-day"]') };
+  };
+
+  it('fills the day from the nearest earlier one, saves nothing, and asks about supply', async () => {
+    const s = await screen([saved('2026-09-05'), saved('2026-09-09')]);
+    await s.copy();
+    expect(s.c.draft).toMatchObject({ id: '', revision: 0, on, fresh_status: 'given', additional_status: 'given', assessment: '', notes: null });
+    expect(s.c.draft.lines.map((l) => [l.id, l.item_id])).toEqual([[undefined, 'berseem'], [undefined, 'khal']]);
+    expect(s.write).not.toHaveBeenCalled();
+    expect(s.c.review).toBe(false);
+    expect((document.activeElement as HTMLSelectElement).name).toBe('assessment');
+    expect(s.el.textContent).toContain('Copied from 9 Sep: 2 feed lines. Nothing is saved yet.');
+    expect(s.el.textContent).toContain('Now say whether there was enough fodder, check the quantities and change anything that was different.');
+  });
+  it('folds the copied lines, so the day can be read at a glance', async () => {
+    const s = await screen([saved('2026-09-09')]);
+    await s.copy();
+    expect([...s.el.querySelectorAll<HTMLDetailsElement>('[data-role="feeding-line"]')].map((d) => d.open)).toEqual([false, false]);
+  });
+  it('is ready to check after one answer, and saves as a new day', async () => {
+    const s = await screen([saved('2026-09-09')]);
+    await s.copy();
+    s.c.draft.assessment = 'enough';
+    s.c.reviewDraft();
+    expect(s.c.review).toBe(true);
+    s.write.mockResolvedValue(saved(on));
+    await s.c.save();
+    expect(s.write.mock.calls[0][0]).toBe('daily');
+    expect(s.write.mock.calls[0][1]).toMatchObject({ on, revision: 0 });
+  });
+  it('lets another day be chosen instead, until something is changed by hand', async () => {
+    const s = await screen([saved('2026-09-09'), saved('2026-09-05', { additional_status: 'none', lines: [fed('berseem')] })]);
+    await s.copy();
+    await s.pick('2026-09-05'); await s.copy();
+    expect(s.c.draft.lines.length).toBe(1);
+    await s.typed('Typed by hand');
+    expect(s.tool()).toBeNull();
+  });
+  it('is not offered over typed work', async () => {
+    const s = await screen([saved('2026-09-09')]);
+    expect(s.tool()).not.toBeNull();
+    await s.typed('Typed');
+    expect(s.tool()).toBeNull();
+  });
+  it('is not offered on a recorded day', async () => {
+    expect((await screen([saved(on), saved('2026-09-09')])).tool()).toBeNull();
+  });
+  it('is not offered with nothing to copy', async () => {
+    expect((await screen([])).tool()).toBeNull();
+  });
+  it('says which source could not come along', async () => {
+    const s = await screen([saved('2026-09-21', { lines: [fed('berseem'), khal({ sources: [{ kind: 'purchase', ref_id: 'late' }] })] })]);
+    await s.copy();
+    expect(s.c.draft.lines[1].sources).toEqual([]);
+    expect(s.el.textContent).toContain('Choose the source again for Khal');
+  });
+  it('a day that cannot list the others still opens', async () => {
+    const s = await screen([]);
+    vi.spyOn(TestBed.inject(RegistryApi), 'feedGet').mockImplementation(async (path: string) => {
+      if (path === 'daily') throw new Error('no list');
+      return (path.startsWith('daily/on/') ? null : path.startsWith('recipients') ? { herd: [], milking: [] } : []) as never;
+    });
+    await s.c.load(); await s.rest();
+    expect(s.c.loaded()).toBe(true);
+    expect(s.c.loadError()).toBe('');
   });
 });

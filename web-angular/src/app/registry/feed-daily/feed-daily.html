@@ -65,6 +65,22 @@
         <!-- Item and purchase forms open HERE, above the account, under the
              buttons that ask for them -- never below the page's last control.
              They are outside the account's <form>: a form cannot nest. -->
+        @if (copyOffered()) {
+          <div class="feed-day-tools" data-role="copy-day">
+            <label class="feed-day-tools"
+              ><span appHelp>Fed the same as another day?</span
+              ><select appInput name="copyFrom" [(ngModel)]="copyFrom">
+                @for (d of otherDays(); track d.id) {
+                  <option [value]="d.on">{{ copyLabel(d) }}</option>
+                }
+              </select></label
+            >
+            <button appButton variant="secondary" size="sm" type="button" data-role="copy-day-go" (click)="copyChosenDay()">Copy to this day</button>
+          </div>
+        }
+        @if (!review && copyNote(); as note) {
+          <p appHelp role="status">{{ note }}</p>
+        }
         @if (!review) {
           <div class="feed-day-tools">
             <p appHelp>Missing an item or a delivery?</p>
@@ -162,7 +178,7 @@
               >
             </section>
             @for (l of draft.lines; track l; let i = $index) {
-              <details appCard class="space-y-4" [open]="!l.id" data-role="feeding-line">
+              <details appCard class="space-y-4" [open]="!l.id && !folded.has(l)" data-role="feeding-line">
                 <summary class="cursor-pointer font-medium">
                   {{ itemName(l.item_id) || 'New feed line' }} ·
                   {{ l.quantity === null ? 'unmeasured' : l.quantity + ' ' + l.unit }} ·

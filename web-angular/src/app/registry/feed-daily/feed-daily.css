@@ -4,6 +4,9 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem;
 }
 
+/* A day's items make a long option; on a phone the list narrows instead of leaving the page. */
+label.feed-day-tools, .feed-day-tools select { min-width: 0; max-width: 100%; }
+
 /*
  * The account's actions stick to the bottom of the scrolling page, so Review,
  * Save and Cancel are in reach from the first section of a long account rather
