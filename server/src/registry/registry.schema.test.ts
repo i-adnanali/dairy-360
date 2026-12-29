@@ -576,7 +576,7 @@ test('migrations 2 through 17 upgrade a v1 database and PRESERVE its rows', () =
     16,
     'the estimated-convention rebuild, the milking table, the override columns, ' +
       'the four sales tables, the six labour tables, the staff-destination rebuild, ' +
-      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger, the yearly-benefit rebuild, the except-month columns the one-session column AND the fodder-sales tables',
+      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger, the yearly-benefit rebuild, the except-month columns, the one-session column AND the fodder-sales tables',
   );
 
   const rows = db
@@ -679,7 +679,7 @@ test('migration 4 MOVES a payload override into the columns, and out of the payl
     result.applied,
     14,
     'the override rebuild, the sales tables, the labour tables, the staff rebuild, ' +
-      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger, the yearly-benefit rebuild, the except-month columns the one-session column and the fodder-sales tables',
+      'the feed tables, the health tables, the breeding-types rebuild, the override-vocabulary rebuild, the override-list rebuild, the calving-override trigger, the yearly-benefit rebuild, the except-month columns, the one-session column and the fodder-sales tables',
   );
 
   const rows = db

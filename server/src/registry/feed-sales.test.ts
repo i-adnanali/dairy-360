@@ -5,11 +5,13 @@ import { addFeedFixtures } from "./feed-fixtures";
 import {
   checkFeed,
   feedList,
+  feedOverview,
   feedRemove,
   feedSave,
   type FeedData,
   type FeedRecord,
 } from "./feed";
+import { cropSales, type SalesSummary, type SaleView } from "./feed-sales";
 import { dumpRecordTables } from "./backup";
 import type { RegistryError } from "./errors";
 import { harnessApp } from "./harness";
@@ -269,4 +271,108 @@ test("migration 17 adds two empty tables to a full version-16 database and chang
   assert.equal(count(db, "registry_feed_sales"), 0);
   assert.equal(count(db, "registry_feed_sale_payments"), 0);
   db.close();
+});
+
+/** What the crop page is told about `f.crop`, from everything saved so far. */
+const totals = (f: ReturnType<typeof farm>, crop: FeedRecord = f.crop, expenses = 250000) =>
+  cropSales(crop, feedList(f.db, "sales"), feedList(f.db, "sale_payments"), expenses);
+
+test("due, paid, owed and what is left after crop costs", () => {
+  const f = farm();
+  const a = f.sale();
+  const b = f.sale({ buyer: "Buyer B", kanals: 3 });
+  f.payment(a.id, { amount_minor: 100000 });
+  f.payment(a.id, { amount_minor: 200000, on: "2026-12-20" });
+  f.payment(b.id);
+  const { sales, summary } = totals(f);
+  assert.deepEqual(summary, {
+    sales: 2,
+    unrated: 0,
+    kanals_sold: 8,
+    kanals_total: 24,
+    kanals_kept: 16,
+    kanals_over: 0,
+    due_minor: 800000,
+    paid_minor: 600000,
+    owed_minor: 200000,
+    credit_minor: 0,
+    expense_minor: 250000,
+    net_minor: 550000,
+  });
+  const viewA = sales.find((s) => s.id === a.id)!;
+  assert.deepEqual([viewA.due_minor, viewA.paid_minor, viewA.balance_minor], [500000, 300000, 200000]);
+  assert.deepEqual(viewA.payments.map((p) => p.on), ["2026-12-20", "2026-12-01"], "newest payment first");
+  assert.equal(sales.find((s) => s.id === b.id)!.balance_minor, 0);
+  f.db.close();
+});
+
+test("one buyer's credit never reduces what another owes", () => {
+  const f = farm();
+  f.payment(f.sale().id);
+  f.payment(f.sale({ buyer: "Buyer B", kanals: 3 }).id, { amount_minor: 400000 });
+  const { summary } = totals(f);
+  assert.equal(summary.owed_minor, 200000);
+  assert.equal(summary.credit_minor, 100000);
+  f.db.close();
+});
+
+test("without a rate, money counts as received but never as due or credit; the rate brings it into the balance", () => {
+  const f = farm();
+  const s = f.sale({ rate_minor: null });
+  f.payment(s.id);
+  const before = totals(f);
+  assert.deepEqual(
+    [before.sales[0].due_minor, before.sales[0].paid_minor, before.sales[0].balance_minor],
+    [null, 300000, null],
+  );
+  const t = before.summary;
+  assert.deepEqual(
+    [t.unrated, t.due_minor, t.paid_minor, t.owed_minor, t.credit_minor, t.net_minor],
+    [1, 0, 300000, 0, 0, null],
+  );
+  assert.equal(t.kanals_sold, 5, "the land is sold whether or not the rate is agreed");
+  feedSave(f.db, "sales", { ...s, ...by, rate_minor: 100000 }, s.id);
+  assert.equal(totals(f).sales[0].balance_minor, 200000);
+  f.db.close();
+});
+
+test("part kanals stay readable, and unknown acreage invents nothing", () => {
+  const f = farm();
+  f.sale({ kanals: 0.1 });
+  f.sale({ kanals: 0.2 });
+  assert.equal(totals(f).summary.kanals_sold, 0.3);
+  assert.equal(totals(f).summary.kanals_kept, 23.7);
+  const unknown = totals(f, { ...f.crop, acreage: null }).summary;
+  assert.deepEqual([unknown.kanals_total, unknown.kanals_kept, unknown.kanals_over], [null, null, 0]);
+  f.db.close();
+});
+
+test("overselling keeps none and says by how much", () => {
+  const f = farm();
+  f.sale({ kanals: 26 });
+  const { summary } = totals(f);
+  assert.deepEqual([summary.kanals_kept, summary.kanals_over], [0, 2]);
+  f.db.close();
+});
+
+test("the crop page and Overview carry the same summary; another crop has none of it", async () => {
+  const f = farm();
+  f.payment(f.sale().id);
+  feedSave(f.db, "expenses", {
+    revision: 0, ...by, crop_id: f.crop.id, on: "2026-12-01", category: "seed", amount_minor: 250000,
+  });
+  await served(f.db, async ({ get }) => {
+    const read = async (id: string) =>
+      (await (await get("crops/" + id)).json()) as { sales: SaleView[]; sales_summary: SalesSummary };
+    const detail = await read(f.crop.id), other = await read(f.otherCrop.id);
+    assert.equal(detail.sales[0].payments.length, 1);
+    assert.equal(detail.sales_summary.net_minor, 250000);
+    assert.deepEqual([other.sales, other.sales_summary.sales, other.sales_summary.net_minor], [[], 0, null]);
+    const overview = feedOverview(f.db, "2026-12-01", "2026-12-02").crops as unknown as {
+      id: string; sales_summary: SalesSummary;
+    }[];
+    assert.deepEqual(overview.find((c) => c.id === f.crop.id)!.sales_summary, detail.sales_summary);
+    assert.equal(overview.find((c) => c.id === f.otherCrop.id)!.sales_summary.sales, 0);
+  });
+  f.db.close();
 });

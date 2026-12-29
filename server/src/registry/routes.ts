@@ -2,7 +2,7 @@ import { registryList } from './lists';
 import { analytics } from './analytics';
 import { healthWithdrawals } from './health-reads';
 import { healthRouter } from './health-routes';
-import { checkFeed, feedList, feedGet, feedDaily, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, cropDays, object, FEED_ENTITIES } from './feed';
+import { checkFeed, feedList, feedGet, feedDaily, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, cropDays, cropLedger, object, FEED_ENTITIES } from './feed';
 // Animal registry -- HTTP routes for the entry UI.
 //
 // ---------------------------------------------------------------------------
@@ -443,7 +443,9 @@ export function registryRouter(db: Db): express.Router {
     router.get('/feed/'+entity, handle((_req,res) => res.json(feedList(db,entity))));
     router.get('/feed/'+entity+'/:id', handle((req,res) => {
       const record = feedGet(db,entity,req.params.id);
-      res.json(entity==='crops' ? {...record, expenses:feedList(db,'expenses').filter(e=>e.crop_id===record.id), supply_days:cropDays(db,record.id)} : record);
+      if (entity !== 'crops') return res.json(record);
+      const { sales, summary } = cropLedger(db, record);
+      res.json({...record, expenses:feedList(db,'expenses').filter(e=>e.crop_id===record.id), sales, sales_summary:summary, supply_days:cropDays(db,record.id)});
     }));
     router.get('/feed/'+entity+'/:id/revisions', handle((req,res) => res.json(db.prepare('SELECT * FROM registry_feed_revisions WHERE entity=? AND entity_id=? ORDER BY revision').all(entity,req.params.id))));
     const save = (req: Request, id?: string) => {

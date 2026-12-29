@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { RegistryError } from "./errors";
 import { assertDatePrecision } from "./events";
+import { cropSales, saleDue } from "./feed-sales";
 import { amountMinor } from "./money";
 import { milkingRoster } from "./milking";
 import { effectiveEvents } from "./project";
@@ -187,9 +188,6 @@ export function feedRecipients(db: Db, on: string) {
   );
   return { on, herd, milking: herd.filter((a) => milk.has(a.id)) };
 }
-/** What a season's deal comes to, in paisa. A rate is always per ONE kanal. */
-export const saleDue = (kanals: number, rate_minor: number): number =>
-  amountMinor(kanals, rate_minor, 1);
 /** The record each entity hangs from, as its own indexed column. */
 function parentColumn(entity: FeedEntity): string | null {
   return (
@@ -770,14 +768,27 @@ export function feedOverview(db: Db, from: string, to: string) {
       (n, p) => n + Number(p.amount_minor),
       0,
     ),
-    crops: feedList(db, "crops").map((c) => ({
-      ...c,
-      expense_minor: feedList(db, "expenses")
-        .filter((e) => e.crop_id === c.id)
-        .reduce((n, e) => n + Number(e.amount_minor), 0),
-      supply_days: cropDays(db, c.id),
-    })),
+    crops: feedList(db, "crops").map((c) => {
+      const { summary } = cropLedger(db, c);
+      return {
+        ...c,
+        expense_minor: summary.expense_minor,
+        sales_summary: summary,
+        supply_days: cropDays(db, c.id),
+      };
+    }),
   };
+}
+/** A crop's sales and payments, set against its own recorded expenses. */
+export function cropLedger(db: Db, crop: FeedRecord) {
+  return cropSales(
+    crop,
+    feedList(db, "sales"),
+    feedList(db, "sale_payments"),
+    feedList(db, "expenses")
+      .filter((e) => e.crop_id === crop.id)
+      .reduce((n, e) => n + Number(e.amount_minor), 0),
+  );
 }
 export function cropDays(db: Db, id: string): string[] {
   return (
