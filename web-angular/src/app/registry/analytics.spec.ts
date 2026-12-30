@@ -40,6 +40,7 @@ function report(): AnalyticsReport {
     eligibleAnimalDays: 1,
     excludedAnimalDays: 1,
   };
+  const spent = { feedMinor: 560000, wagesMinor: null, cropsMinor: null, totalMinor: 560000, unpriced: 0, wagesMissing: 0 };
   const out = {
     dispatched: 20,
     sold: 20,
@@ -54,7 +55,16 @@ function report(): AnalyticsReport {
     missing: 0,
   };
   return {
-    metricVersion: 2,
+    metricVersion: 3,
+    costs: {
+      totals: spent,
+      rows: [
+        { kind: 'feed', id: 'k', label: 'Khal', amountMinor: 450000, count: 2, unpriced: 0, quantity: 40, unit: 'kg', unitCostMinor: 11250 },
+        { kind: 'feed', id: 'c', label: 'Chokar', amountMinor: 110000, count: 1, unpriced: 0, quantity: null, unit: null, unitCostMinor: null },
+      ],
+      wagesLeftOut: 0,
+      monthOnlyLeftOut: 0,
+    },
     milkOut: {
       period: out,
       detail: null,
@@ -64,8 +74,8 @@ function report(): AnalyticsReport {
       ],
       notes: [{ on: '2026-09-14', names: ['Buyer', 'House', 'Staff'], litres: null, text: 'Free milk day' }],
       months: [
-        { ...out, month: '2026-08', inProgress: false, litresPerDay: 10 },
-        { ...out, month: '2026-09', inProgress: true },
+        { ...out, month: '2026-08', inProgress: false, litresPerDay: 10, costs: { ...spent, feedMinor: null, wagesMinor: 2500000, totalMinor: 2500000 } },
+        { ...out, month: '2026-09', inProgress: true, costs: { ...spent, wagesMissing: 2 } },
       ],
       comparison: {
         from: '2026-09-14', to: '2026-09-14', previousFrom: '2026-09-13', previousTo: '2026-09-13',
@@ -246,6 +256,7 @@ describe('B4 analytics semantics and filter matrix', () => {
           'Sales',
           'Average price',
           'Share sold',
+          'Costs',
         ]);
         f.componentInstance.showData.set(true);
         f.detectChanges();
@@ -490,6 +501,44 @@ describe('milk out and sales', () => {
     const totals = text(f.nativeElement.querySelector('section[aria-label="Period totals"]'));
     expect(totals).toContain('Rs 700.00');
     expect(totals).not.toContain('up 100%');
+  });
+});
+
+describe('analytics page: costs', () => {
+  const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  it('lists each feed by name with its quantity, unit cost and share', async () => {
+    const el = (await mount(async () => report())).nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="cost-total"]'))).toMatch(/Rs 5,600\.00.*feed only/);
+    const rows = Array.from(el.querySelectorAll('[data-role="costs"] tbody tr')).map(text);
+    expect(rows[0]).toMatch(/Khal · Feed ?2 purchases ?40 kg ?Rs 112\.50 \/ kg ?Rs 4,500\.00 ?80%/);
+    expect(rows[1]).toMatch(/Chokar · Feed ?1 purchase ?– ?– ?Rs 1,100\.00 ?20%/);
+  });
+  it('names wages that are not entered, in the figure and the section', async () => {
+    const r = report();
+    r.costs.totals = { ...r.costs.totals, wagesMissing: 2 };
+    const el = (await mount(async () => r)).nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="cost-total"]'))).toMatch(/feed only · wages not entered/);
+    expect(text(el.querySelector('[data-role="cost-gaps"]'))).toContain('Wages are not entered for 2 people');
+    const months = Array.from(el.querySelectorAll('[data-role="months"] tbody tr'));
+    expect(text(months[0])).toContain('Rs 25,000.00');
+    expect(text(months[1])).toContain('Not entered');
+  });
+  it('shows no costs as nothing recorded, never Rs 0', async () => {
+    const r = report();
+    r.costs = { rows: [], wagesLeftOut: 1, monthOnlyLeftOut: 0, totals: { ...r.costs.totals, feedMinor: null, totalMinor: null } };
+    const el = (await mount(async () => r)).nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="costs"]'))).toContain('No cost is recorded for');
+    expect(text(el.querySelector('[data-role="costs"]'))).toContain('month view only');
+    expect(text(el.querySelector('[data-role="cost-total"]'))).not.toContain('Rs');
+  });
+  it('drops the month cost columns beside one session of milk', async () => {
+    const f = await mount(async () => report());
+    const heads = () => text(f.nativeElement.querySelector('[data-role="months"] thead'));
+    expect(heads()).toContain('Feed bought');
+    await TestBed.inject(Router).navigate([], { queryParams: { session: 'morning' } });
+    await f.whenStable();
+    f.detectChanges();
+    expect(heads()).not.toContain('Feed bought');
   });
 });
 

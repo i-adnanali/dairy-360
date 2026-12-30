@@ -12,11 +12,15 @@ import type {
   LactationRow,
   DispatchRow,
   DestinationRow,
+  EngagementRow,
+  WagePeriodRow,
 } from "./types";
 import { lactationCovering } from "./milking";
 import { activeOn, expectedIn } from "./destinations";
 import { dispatchAmountMinor } from "./dispatch";
 import { compare, dayNotes, milkOut, months, takers, unpriced } from "./analytics-milk-out";
+import { costs, type CostData } from "./analytics-costs";
+import { feedList } from "./feed";
 import { farmToday, FARM_TZ } from "./time";
 import { invalid, pageRows, scalar } from "./pagination";
 
@@ -529,8 +533,20 @@ export function analytics(
       session,
       today,
     );
+    const spent: CostData = {
+      items: feedList(db, "items"),
+      purchases: feedList(db, "purchases"),
+      crops: feedList(db, "crops"),
+      expenses: feedList(db, "expenses"),
+      wages: db.prepare("SELECT * FROM registry_wage_periods").all() as WagePeriodRow[],
+      engagements: db.prepare("SELECT * FROM registry_engagements").all() as EngagementRow[],
+    };
+    const monthCosts = (month: string) => {
+      const m = bounds("month", month + "-01");
+      return costs(spent, m.from, m.to, today).totals;
+    };
     return {
-      metricVersion: 2,
+      metricVersion: 3,
       generatedAt: now.toISOString(),
       timezone: FARM_TZ,
       scope: { view, on, ...range, session, inProgress: range.to >= today },
@@ -556,7 +572,7 @@ export function analytics(
               },
         ),
         notes: dayNotes(rowsIn(range.from, range.to, session), data.destinations),
-        months: months(year.buckets, today),
+        months: months(year.buckets, today, monthCosts),
         comparison: {
           from: c ? range.from : null,
           to: comparisonTo,
@@ -565,6 +581,7 @@ export function analytics(
           ...change,
         },
       },
+      costs: costs(spent, detailOn || range.from, detailOn || range.to, today),
       comparison: {
         from: c ? range.from : null,
         to: comparisonTo,

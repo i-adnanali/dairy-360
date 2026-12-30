@@ -7,6 +7,7 @@
 // This is dispatch, NOT production. It needs no animal and no measured milking.
 import type {
   AnalyticsBucket,
+  CostTotals,
   DayNote,
   MilkOut,
   MilkOutReport,
@@ -138,8 +139,12 @@ export function dayNotes(rows: DispatchRow[], destinations: DestinationRow[]): D
   return [...none.values(), ...occasional.values()].sort((a, b) => b.on.localeCompare(a.on));
 }
 
-/** Calendar months from the first one with a record. */
-export function months(buckets: AnalyticsBucket[], today: string): MonthRow[] {
+/** Calendar months from the first one with milk or a cost recorded. */
+export function months(
+  buckets: AnalyticsBucket[],
+  today: string,
+  costsOf: (month: string) => CostTotals,
+): MonthRow[] {
   const by = new Map<string, AnalyticsBucket[]>();
   for (const b of buckets) {
     const m = b.on.slice(0, 7);
@@ -147,8 +152,8 @@ export function months(buckets: AnalyticsBucket[], today: string): MonthRow[] {
   }
   const rows = [...by.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, bs]) => ({ month, inProgress: month === today.slice(0, 7), ...milkOut(bs) }));
-  const first = rows.findIndex((r) => r.dispatched !== null);
+    .map(([month, bs]) => ({ month, inProgress: month === today.slice(0, 7), ...milkOut(bs), costs: costsOf(month) }));
+  const first = rows.findIndex((r) => r.dispatched !== null || r.costs.totalMinor !== null);
   return first < 0 ? [] : rows.slice(first);
 }
 

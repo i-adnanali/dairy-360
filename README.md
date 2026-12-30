@@ -55,7 +55,7 @@ Read [setup and data boundaries](docs/guides/development.md) before using persis
 | Milk | Per-animal milking sheets answered by keyboard; a dispatch week sheet of buyers by session, for sale and home use, where late litres can be filled in days afterwards; a one-session dispatch sheet for reasons and the milk balance; effective-dated rates, buyer balances and payments |
 | Feed | Daily feeding accounts, crop lifecycles and expenses, purchases in original units and a feed catalogue |
 | Labour | People, employment stints, salaried and daily wages, payments and signed adjustments |
-| Analytics | Milk out, sales, average price and share sold by day, week and month, with the change from the period before, who took the milk, and measured production with coverage once animals are milked |
+| Analytics | Milk out, sales, average price and share sold by day, week and month, with the change from the period before, who took the milk, feed, wage and crop costs, and measured production with coverage once animals are milked |
 | Monitor | Camera events by window, flagged urgent or notable, with re-grading through the assistant on approval |
 | Check | What needs an answer first, contradictions in the records with links to fix them, people notes, and how complete and certain the records are |
 | Assistant | Streaming answers over the records, charts, expandable details and explicit approval and result receipts |

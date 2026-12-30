@@ -104,7 +104,45 @@ export interface TakerRow {
   litresPerDay: number | null;
   previousLitresPerDay: number | null;
 }
+/** What was recorded as spent in a range. Null means nothing recorded, never zero. */
+export interface CostTotals {
+  /** Feed bought in the range, including transport. */
+  feedMinor: number | null;
+  /** Wages earned, as entered in payroll; not cash paid. */
+  wagesMinor: number | null;
+  cropsMinor: number | null;
+  totalMinor: number | null;
+  /** Feed purchases with no price saved, which the sums leave out. */
+  unpriced: number;
+  /** Salaried people with no wage entered. Counted for whole months only. */
+  wagesMissing: number;
+}
+export interface CostRow {
+  kind: "feed" | "wages" | "crop";
+  /** The feed item or the crop. */
+  id: string;
+  label: string;
+  amountMinor: number | null;
+  /** Purchases, crop expenses, or people paid. */
+  count: number;
+  unpriced: number;
+  /** Null when an amount is unknown or the units differ. */
+  quantity: number | null;
+  unit: string | null;
+  unitCostMinor: number | null;
+}
+export interface CostReport {
+  totals: CostTotals;
+  /** Largest first. */
+  rows: CostRow[];
+  /** Wage periods that reach outside a day or a week, so are not in it. */
+  wagesLeftOut: number;
+  /** Purchases known only by month, outside a range that holds part of it. */
+  monthOnlyLeftOut: number;
+}
 export interface MonthRow extends MilkOut {
+  /** Both sessions, whatever the session filter: a cost has no session. */
+  costs: CostTotals;
   /** YYYY-MM */
   month: string;
   inProgress: boolean;
@@ -160,6 +198,8 @@ export interface AnalyticsReport {
   production: Page<ProductionRow>;
   reconciliation: Page<AnalyticsBucket>;
   milkOut: MilkOutReport;
+  /** Follows the pick: that day, or the whole period. Never split by session. */
+  costs: CostReport;
   /** Measured production against the previous period. */
   comparison: {
     from: string | null;

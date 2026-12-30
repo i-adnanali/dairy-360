@@ -45,9 +45,24 @@ These come from dispatch alone. They need no animal and no measured milking, so 
 - A comparison uses daily averages of the finished days against the same number of days in the period before.
   It is withheld, with the reason in words, when either range has no records or a regular buyer's answer is missing.
 - **Who took the milk** lists every destination, buyers by sales and then unsold milk. A picked day narrows it and drops the comparison.
-- **Month by month** covers up to twelve calendar months ending with the current one. It follows the session filter, not the chosen period.
+- **Month by month** covers up to twelve calendar months, from the first with milk or a cost recorded to the current one. It follows the session filter, not the chosen period.
 - **Unusual days** repeats what was recorded: reasons for taking none, and milk to occasional destinations with its note. Nothing is inferred.
 - Measured production, difference, coverage and the animal table show only when a milking was expected or recorded in the period.
+
+## Costs
+
+Recorded costs only; nothing is estimated and no profit is shown.
+
+| Cost | Definition | Presentation and limits |
+|---|---|---|
+| Feed | Purchases by delivery day, including transport, one row per feed item | Counted when bought, not when fed. A purchase with no price is counted and left out of the sum. |
+| Wages | Payroll periods, by the month they start in | Earned, not paid out. A day or week leaves out a period that reaches beyond it, and says so. |
+| Crop costs | Crop expenses by day, one row per crop | Not set against fodder sales here. |
+
+- A whole month says how many salaried people have no wage entered. Their absence is never a zero.
+- A purchase known only by its month counts in that month, not in a day or week of it.
+- Costs follow a picked day. They have no session, so the month table drops its cost columns beside one session's milk.
+- [analytics-costs.ts](../../../server/src/registry/analytics-costs.ts) owns the calculation for both the period and the month table.
 
 ## Metric dictionary
 

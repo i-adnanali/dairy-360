@@ -11,7 +11,7 @@
   <header class="space-y-4">
     <div class="space-y-1">
       <h2 appPageHeading>Milk analytics</h2>
-      <p appHelp>Milk out, what it earned and who took it.</p>
+      <p appHelp>Milk out, what it earned, who took it and what was spent.</p>
     </div>
 
     <div class="period-bar" role="group" aria-label="Review period" data-role="period-bar">
@@ -80,7 +80,7 @@
 
     @if (shownOut(); as o) {
       <section class="space-y-2" aria-label="Period totals">
-        <dl class="figures">
+        <dl class="figures figures-5">
           <div class="figure">
             <dt>Milk out</dt>
             <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: outAmount(o.dispatched, o) }" /></dd>
@@ -100,6 +100,11 @@
             <dt>Share sold</dt>
             <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: shareAmount(o) }" /></dd>
             <dd class="figure-note">{{ soldNote(o) }}{{ changeNote('soldPoints') }}</dd>
+          </div>
+          <div class="figure" data-role="cost-total">
+            <dt>Costs</dt>
+            <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: costHeadline(r.costs.totals) }" /></dd>
+            <dd class="figure-note">{{ costsNote(r.costs.totals) }}</dd>
           </div>
         </dl>
         <p appHelp data-role="comparison">{{ comparisonNote() }}</p>
@@ -315,6 +320,55 @@
       </section>
     }
 
+    <!-- COSTS: feed on the day it was bought, wages as payroll has them. What is
+         not entered is named, so a small total is not read as a cheap month. -->
+    <section class="space-y-3" aria-labelledby="costs-heading" data-role="costs">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 appSectionHeading id="costs-heading">Costs</h2>
+        <p class="text-sm text-content-secondary">{{ costScope() }}</p>
+      </div>
+      @if (r.costs.rows.length) {
+        <div appScrollRegion="Recorded costs">
+          <table class="data-table card-table">
+            <caption class="sr-only">Recorded costs, {{ costScope() }}</caption>
+            <thead>
+              <tr>
+                <th appCell scope="col">Cost</th>
+                <th appCell scope="col">Recorded</th>
+                <th appCell numeric scope="col">Quantity</th>
+                <th appCell numeric scope="col">Cost a unit</th>
+                <th appCell numeric scope="col">Amount</th>
+                <th appCell numeric scope="col">Share of costs</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of r.costs.rows; track c.kind + c.id) {
+                <tr>
+                  <th appCell scope="row" class="font-normal">
+                    <a appTextLink tone="strong" [routerLink]="costLink(c)">{{ c.label }}</a>
+                    <span class="text-content-muted"> · {{ costKind(c) }}</span>
+                  </th>
+                  <td appCell data-label="Recorded">{{ costCount(c) }}</td>
+                  <td appCell numeric data-label="Quantity" [attr.data-blank]="c.kind === 'feed' ? null : ''">@if (c.kind === 'feed') { {{ c.quantity === null ? '–' : (c.quantity | number: '1.0-2') + ' ' + c.unit }} }</td>
+                  <td appCell numeric data-label="Cost a unit" [attr.data-blank]="c.kind === 'feed' ? null : ''">@if (c.kind === 'feed') { {{ costUnit(c) }} }</td>
+                  <td appCell numeric data-label="Amount"><ng-container *ngTemplateOutlet="amount; context: { $implicit: costAmount(c.amountMinor, c) }" /></td>
+                  <td appCell numeric data-label="Share of costs">{{ costShare(c) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p appHelp>No cost is recorded for {{ costScope() }}.</p>
+      }
+      @if (costGaps().length) {
+        <ul class="space-y-1 text-sm text-content-secondary" data-role="cost-gaps">
+          @for (g of costGaps(); track g) { <li>{{ g }}</li> }
+        </ul>
+      }
+      <p appHelp>Feed counts on the day it was bought, not the day it was fed. Wages are what was earned, not what was paid out.</p>
+    </section>
+
     <!-- MONTH BY MONTH: always the last twelve months, whatever period is picked. -->
     @if (r.milkOut.months.length) {
       <section class="space-y-3" aria-labelledby="months-heading" data-role="months">
@@ -322,9 +376,9 @@
           <h2 appSectionHeading id="months-heading">Month by month</h2>
           <p class="text-sm text-content-secondary">{{ monthsScope() }}</p>
         </div>
-        <div appScrollRegion="Milk and sales by month">
+        <div appScrollRegion="Milk, sales and costs by month">
           <table class="data-table card-table months-table">
-            <caption class="sr-only">Milk out and sales by month</caption>
+            <caption class="sr-only">Milk out, sales and costs by month</caption>
             <thead>
               <tr>
                 <th appCell scope="col">Month</th>
@@ -333,6 +387,11 @@
                 <th appCell numeric scope="col">Share sold</th>
                 <th appCell numeric scope="col">Price a litre</th>
                 <th appCell numeric scope="col">Sales</th>
+                @if (monthCosts()) {
+                  <th appCell numeric scope="col">Feed bought</th>
+                  <th appCell numeric scope="col">Wages</th>
+                  @if (monthCrops()) { <th appCell numeric scope="col">Crop costs</th> }
+                }
               </tr>
             </thead>
             <tbody>
@@ -350,6 +409,11 @@
                   <td appCell numeric data-label="Share sold">{{ percent(m.soldPct) }}</td>
                   <td appCell numeric data-label="Price a litre"><ng-container *ngTemplateOutlet="amount; context: { $implicit: priceAmount(m.averagePriceMinor) }" /></td>
                   <td appCell numeric data-label="Sales"><ng-container *ngTemplateOutlet="amount; context: { $implicit: salesAmount(m) }" /></td>
+                  @if (monthCosts()) {
+                    <td appCell numeric data-label="Feed bought"><ng-container *ngTemplateOutlet="amount; context: { $implicit: costAmount(m.costs.feedMinor, { unpriced: m.costs.unpriced }) }" /></td>
+                    <td appCell numeric data-label="Wages"><ng-container *ngTemplateOutlet="amount; context: { $implicit: costAmount(m.costs.wagesMinor, { wagesMissing: m.costs.wagesMissing }) }" /></td>
+                    @if (monthCrops()) { <td appCell numeric data-label="Crop costs"><ng-container *ngTemplateOutlet="amount; context: { $implicit: costAmount(m.costs.cropsMinor, {}) }" /></td> }
+                  }
                 </tr>
               }
             </tbody>

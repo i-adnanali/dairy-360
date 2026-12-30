@@ -178,7 +178,7 @@ function deliveryDate(b: FeedData): FeedData {
   return { on, on_precision: "month" };
 }
 /** The first and last day a purchase can have arrived. It cannot have arrived after today. */
-function deliveryDays(p: FeedRecord, today: string): [string, string] {
+export function deliveryDays(p: FeedRecord, today: string): [string, string] {
   const on = String(p.on);
   if (p.on_precision !== "month") return [on, on];
   const end = new Date(Date.UTC(+on.slice(0, 4), +on.slice(5, 7), 0)).toISOString().slice(0, 10);

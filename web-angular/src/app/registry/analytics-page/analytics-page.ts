@@ -15,7 +15,7 @@ import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
 import type { ChartConfiguration } from 'chart.js';
-import type { AnalyticsReport, Coverage, DayNote, MilkMetrics, MilkOut, MonthRow, AnalyticsBucket, ProductionRow, TakerRow } from '@dairy/shared';
+import type { AnalyticsReport, CostRow, CostTotals, Coverage, DayNote, MilkMetrics, MilkOut, MonthRow, AnalyticsBucket, ProductionRow, TakerRow } from '@dairy/shared';
 import { Theme } from "../../core/theme";
 import { RegistryApi } from "../api";
 import { WriteLog } from "../after-write";
@@ -408,6 +408,68 @@ export class AnalyticsPage {
     if (n.litres !== null) return `${n.names[0]}: ${this.litres(n.litres)}`;
     return n.names.length > 2 ? `${n.names.length} took none` : `${n.names.join(' and ')} took none`;
   }
+  // ---- Costs -------------------------------------------------------------
+  /** A cost, marked partial when a price or somebody's wage is known to be missing. */
+  protected costAmount(n: number | null, gaps: { unpriced?: number; wagesMissing?: number }): Amount {
+    if (n === null) {
+      return gaps.unpriced
+        ? AnalyticsPage.ABSENT('Price missing')
+        : gaps.wagesMissing
+          ? AnalyticsPage.ABSENT('Not entered')
+          : AnalyticsPage.NONE('None recorded');
+    }
+    const partial = !!gaps.unpriced || !!gaps.wagesMissing;
+    return { text: formatMinor(n), state: partial ? 'approximate' : 'known', label: null, qualifier: partial ? 'partial' : '' };
+  }
+  /** The strip's figure: its note says what is missing, so "partial" is not repeated beside it. */
+  protected costHeadline(c: CostTotals): Amount {
+    return { ...this.costAmount(c.totalMinor, c), qualifier: '' };
+  }
+  /** What the total is made of, so feed alone is not read as every cost. */
+  protected costsNote(c: CostTotals): string {
+    const parts = [c.feedMinor !== null && 'feed', c.wagesMinor !== null && 'wages', c.cropsMinor !== null && 'crops'].filter(Boolean);
+    const made = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.length ? `${parts[0]} only` : 'nothing recorded';
+    return made + (c.wagesMissing ? ' · wages not entered' : '') + (c.unpriced ? ' · a price is missing' : '');
+  }
+  /** The period in words. A cost belongs to a day, so a picked session is its day. */
+  protected costScope(): string {
+    const sel = this.selected();
+    return sel ? this.dayName(sel.on) : this.periodLabel();
+  }
+  protected costKind(c: CostRow): string {
+    return { feed: 'Feed', wages: 'Payroll', crop: 'Crop' }[c.kind];
+  }
+  protected costLink(c: CostRow): string[] {
+    return c.kind === 'wages' ? ['/labour/payroll'] : c.kind === 'crop' ? ['/feed/crops', c.id] : ['/feed/purchases'];
+  }
+  protected costCount(c: CostRow): string {
+    const [one, many] = { feed: ['purchase', 'purchases'], wages: ['person', 'people'], crop: ['expense', 'expenses'] }[c.kind];
+    return `${c.count} ${c.count === 1 ? one : many}`;
+  }
+  protected costUnit(c: CostRow): string {
+    return c.unitCostMinor === null ? '–' : `${formatMinor(c.unitCostMinor)} / ${c.unit}`;
+  }
+  protected costShare(c: CostRow): string {
+    const all = this.report()?.costs.totals;
+    return !all?.totalMinor || all.unpriced || c.amountMinor === null ? '–' : this.percent((100 * c.amountMinor) / all.totalMinor);
+  }
+  /** What is known to be missing or left out, each in a sentence. */
+  readonly costGaps = computed<string[]>(() => {
+    const c = this.report()?.costs;
+    if (!c) return [];
+    const n = (x: number, one: string, many: string) => `${x} ${x === 1 ? one : many}`;
+    const month = this.q().view === 'month' && !this.selected();
+    return [
+      c.totals.wagesMissing && `Wages are not entered for ${n(c.totals.wagesMissing, 'person', 'people')}, so the total is not complete.`,
+      month && c.totals.feedMinor === null && !c.totals.unpriced && 'No feed purchase is recorded for this month.',
+      c.totals.unpriced && `${n(c.totals.unpriced, 'feed purchase has', 'feed purchases have')} no price and ${c.totals.unpriced === 1 ? 'is' : 'are'} left out of the total.`,
+      c.wagesLeftOut && 'Wages are entered by the month, so they show in the month view only.',
+      c.monthOnlyLeftOut && `${n(c.monthOnlyLeftOut, 'feed purchase is', 'feed purchases are')} dated only by month, so ${c.monthOnlyLeftOut === 1 ? 'it shows' : 'they show'} in the month view only.`,
+    ].filter((s): s is string => !!s);
+  });
+  /** A cost has no session, so beside one session's milk it would mislead. */
+  readonly monthCosts = computed(() => this.q().session === 'all');
+  readonly monthCrops = computed(() => !!this.report()?.milkOut.months.some((m) => m.costs.cropsMinor !== null));
   protected monthName(month: string): string {
     const [y, m] = month.split('-');
     return `${MONTHS[Number(m) - 1]} ${y}`;
