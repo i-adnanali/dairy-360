@@ -11,7 +11,7 @@
   <header class="space-y-4">
     <div class="space-y-1">
       <h2 appPageHeading>Milk analytics</h2>
-      <p appHelp>Production, recording coverage and where the milk went.</p>
+      <p appHelp>Milk out, what it earned and who took it.</p>
     </div>
 
     <div class="period-bar" role="group" aria-label="Review period" data-role="period-bar">
@@ -78,100 +78,47 @@
       </div>
     }
 
-    @if (shown(); as m) {
-      <section aria-label="Period totals">
+    @if (shownOut(); as o) {
+      <section class="space-y-2" aria-label="Period totals">
         <dl class="figures">
-        <div class="figure">
-          <dt>Measured production</dt>
-          <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: producedAmount(m.produced, m.coverage) }" /></dd>
-          <dd class="figure-note">
-            {{ m.coverage.measured }} of {{ m.coverage.expected }} milkings measured
-            @if (!selected() && r.comparison.percent !== null) {
-              · {{ r.comparison.percent > 0 ? '+' : '' }}{{ r.comparison.percent | number: '1.0-1' }}% on the previous {{ periodNoun() }}
-            }
-          </dd>
-        </div>
-        <div class="figure">
-          <dt>Recorded dispatch</dt>
-          <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: dispatchAmount(m) }" /></dd>
-          <dd class="figure-note">{{ soldNote(m) }}{{ dispatchGap(m) }}</dd>
-        </div>
-        <div class="figure">
-          <dt>Difference</dt>
-          <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: differenceAmount(m) }" /></dd>
-          <dd class="figure-note">
-            Measured minus dispatched@if (m.differencePct !== null) { · {{ m.differencePct | number: '1.0-1' }}% }. Not&nbsp;a&nbsp;wastage&nbsp;measure.
-          </dd>
-        </div>
-        <div class="figure">
-          <dt>Coverage</dt>
-          <dd class="figure-value"><span appCertainty="known">{{ m.coverage.measured }}</span><span class="figure-of"> of {{ m.coverage.expected }}</span></dd>
-          <dd class="figure-note">
-            Expected milkings measured
-            @if (m.coverage.uncertain) { · some expected counts rest on approximate roster dates }
-          </dd>
-        </div>
+          <div class="figure">
+            <dt>Milk out</dt>
+            <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: outAmount(o.dispatched, o) }" /></dd>
+            <dd class="figure-note">{{ perDayNote(o) }}{{ changeNote('litresPct') }}</dd>
+          </div>
+          <div class="figure">
+            <dt>Sales</dt>
+            <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: salesAmount(o) }" /></dd>
+            <dd class="figure-note">{{ salesNote(o) }}{{ changeNote('salesPct') }}</dd>
+          </div>
+          <div class="figure">
+            <dt>Average price</dt>
+            <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: priceAmount(o.averagePriceMinor) }" /></dd>
+            <dd class="figure-note">{{ o.sold ? 'a litre sold' : 'nothing sold' }}{{ changeNote('pricePct') }}</dd>
+          </div>
+          <div class="figure">
+            <dt>Share sold</dt>
+            <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: shareAmount(o) }" /></dd>
+            <dd class="figure-note">{{ soldNote(o) }}{{ changeNote('soldPoints') }}</dd>
+          </div>
         </dl>
+        <p appHelp data-role="comparison">{{ comparisonNote() }}</p>
       </section>
-
-      <!-- Every caveat, once. -->
-      <details class="caveats" data-role="caveats">
-        <summary>
-          <span class="font-medium">Why some figures are partial</span>
-          <span class="text-content-muted"> · {{ coverageText(m.coverage) }}</span>
-        </summary>
-        <div class="space-y-2 pt-3 text-sm">
-          <p>{{ differenceNote(m) }}</p>
-          @if (m.coverage.recordingPct !== null) {
-            <p>
-              {{ m.coverage.recordingPct | number: '1.0-1' }}% of expected milkings have a recorded answer.
-              {{ m.dispatchMissing }} standing dispatch {{ m.dispatchMissing === 1 ? 'answer is' : 'answers are' }} missing and
-              {{ m.dispatchPending }} not yet recorded.
-            </p>
-          }
-          @if (m.coverage.uncertain) {
-            <p>
-              {{ m.coverage.uncertain }} expected {{ m.coverage.uncertain === 1 ? 'milking falls' : 'milkings fall' }} on animals whose
-              roster dates are approximate, so whether they were due is itself uncertain.
-            </p>
-          }
-          @if (r.comparison.percent === null) {
-            <p>No comparison with the previous {{ periodNoun() }}: {{ r.comparison.reason }}</p>
-          } @else if (r.comparison.from) {
-            <p>
-              Compared {{ span(r.comparison.from, r.comparison.to) }} ({{ litres(r.comparison.current) }}, {{ r.comparison.currentDays }} days)
-              with {{ span(r.comparison.previousFrom, r.comparison.previousTo) }} ({{ litres(r.comparison.previous) }},
-              {{ r.comparison.previousDays }} days); daily averages {{ litres(r.comparison.currentDailyAverage) }} against
-              {{ litres(r.comparison.previousDailyAverage) }}.
-            </p>
-          }
-          @if (q().session === 'all') {
-            <p>
-              Mean daily yield: {{ litres(r.metrics.meanDailyYield) }} per fully measured animal-day ·
-              {{ r.metrics.eligibleAnimalDays }} counted, {{ r.metrics.excludedAnimalDays }} left out.
-            </p>
-          }
-          <p appHelp>
-            Before the farm started recording here there are no records, and recording obligations are unknown.
-            Occasional dispatches and retained milk may not be fully recorded.
-          </p>
-        </div>
-      </details>
     }
 
     <div class="analytics-split">
       <!-- CHART, and the same days as a table with where the milk went. -->
       <section appChartPanel class="space-y-3" aria-labelledby="chart-heading">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 appSectionHeading id="chart-heading">Production and dispatch</h2>
+          <h2 appSectionHeading id="chart-heading">Milk out by {{ q().view === 'day' ? 'session' : 'day' }}</h2>
           <ul class="legend" aria-label="Legend">
-            <li><span class="key key-bar"></span>Measured</li>
-            <li><span class="key key-open"></span>Partial</li>
-            <li><span class="key key-line"></span>Dispatched</li>
+            <li><span class="key key-bar"></span>Sold</li>
+            <li><span class="key key-open"></span>Not sold</li>
+            @if (hasProduction()) { <li><span class="key key-line"></span>Measured</li> }
           </ul>
         </div>
         <p appHelp size="xs" class="text-pretty">
-          Litres by {{ q().view === 'day' ? 'session' : 'day' }}. A gap means no measurement. Select a bar to show that
+          Litres. A gap means no record. Select a bar to show that
           {{ q().view === 'day' ? 'session' : 'day' }} across the page.
         </p>
         <div class="h-64 min-w-0 overflow-hidden">
@@ -181,7 +128,7 @@
             [data]="$any(chartData())"
             [options]="$any(chartOptions())"
             (chartClick)="selectPoint($event)"
-            aria-label="Measured production and recorded dispatch in litres"
+            aria-label="Milk sold and not sold, in litres"
             role="img"
           ></canvas>
         </div>
@@ -203,16 +150,20 @@
         >
           {{ showData() ? 'Hide' : 'Show' }} the {{ q().view === 'day' ? 'sessions' : 'days' }} as a table
         </button>
-        <div id="analytics-chart-data" [hidden]="!showData()" appScrollRegion="Production and dispatch by {{ q().view === 'day' ? 'session' : 'day' }}">
+        <div id="analytics-chart-data" [hidden]="!showData()" appScrollRegion="Milk out by {{ q().view === 'day' ? 'session' : 'day' }}">
           <table appChartDataTable class="data-table days-table">
-            <caption class="sr-only">Production, dispatch and records by {{ q().view === 'day' ? 'session' : 'day' }}</caption>
+            <caption class="sr-only">Milk out, sales and records by {{ q().view === 'day' ? 'session' : 'day' }}</caption>
             <thead>
               <tr>
                 <th appCell scope="col">{{ q().view === 'day' ? 'Session' : 'Day' }}</th>
-                <th appCell numeric scope="col">Measured</th>
+                <th appCell numeric scope="col">Milk out</th>
                 <th appCell numeric scope="col">Sold</th>
                 <th appCell numeric scope="col">Not sold</th>
-                <th appCell numeric scope="col">Difference</th>
+                <th appCell numeric scope="col">Sales</th>
+                @if (hasProduction()) {
+                  <th appCell numeric scope="col">Measured</th>
+                  <th appCell numeric scope="col">Difference</th>
+                }
                 <th appCell scope="col">Records</th>
               </tr>
             </thead>
@@ -220,14 +171,18 @@
               @for (b of r.buckets; track b.key) {
                 <tr [class.is-picked]="selected()?.key === b.key">
                   <th appCell scope="row" class="whitespace-nowrap font-normal">{{ bucketName(b) }}</th>
-                  <td appCell numeric><ng-container *ngTemplateOutlet="amount; context: { $implicit: producedAmount(b.produced, b.coverage) }" /></td>
+                  <td appCell numeric><ng-container *ngTemplateOutlet="amount; context: { $implicit: partAmount(b.dispatched, b) }" /></td>
                   <td appCell numeric><ng-container *ngTemplateOutlet="amount; context: { $implicit: partAmount(b.sold, b) }" /></td>
                   <td appCell numeric><ng-container *ngTemplateOutlet="amount; context: { $implicit: partAmount(b.nonSale, b) }" /></td>
-                  <td appCell numeric><ng-container *ngTemplateOutlet="amount; context: { $implicit: differenceAmount(b) }" /></td>
+                  <td appCell numeric><ng-container *ngTemplateOutlet="amount; context: { $implicit: salesAmount(b) }" /></td>
+                  @if (hasProduction()) {
+                    <td appCell numeric><ng-container *ngTemplateOutlet="amount; context: { $implicit: producedAmount(b.produced, b.coverage) }" /></td>
+                    <td appCell numeric><ng-container *ngTemplateOutlet="amount; context: { $implicit: differenceAmount(b) }" /></td>
+                  }
                   <td appCell>
                     <span appBadge [tone]="standing(b).tone">{{ standing(b).label }}</span>
                     @if (standing(b).tone !== 'success') {
-                      <span class="block pt-1 text-xs text-content-muted">{{ coverageText(b.coverage) }}</span>
+                      <span class="block pt-1 text-xs text-content-muted">{{ shortText(b) }}</span>
                     }
                   </td>
                 </tr>
@@ -238,6 +193,7 @@
       </section>
 
       <!-- TO RECORD: each gap opens the sheet that fills it. -->
+      <div class="space-y-6">
       <section class="space-y-3" aria-labelledby="review-heading" data-role="to-review">
         <h2 appSectionHeading id="review-heading">Still to record</h2>
         @if (toReview().length) {
@@ -283,11 +239,203 @@
             </button>
           }
         } @else {
-          <p appHelp>Every expected milking and dispatch in {{ selected() ? bucketName(selected()!) : 'this ' + periodNoun() }} has an answer.</p>
+          <p appHelp>{{ nothingToRecord() }}</p>
         }
       </section>
+
+      <!-- Why a day is low or high, from the reasons saved with the milk. -->
+      @if (notes().length) {
+        <section class="space-y-3" aria-labelledby="notes-heading" data-role="day-notes">
+          <h2 appSectionHeading id="notes-heading">Unusual days</h2>
+          <ul class="review-list">
+            @for (n of notesShown(); track $index) {
+              <li>
+                <p class="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span class="font-medium">{{ dayName(n.on) }}</span>
+                  <span class="text-sm text-content-secondary">{{ noteWho(n) }}</span>
+                </p>
+                @if (n.text) { <p class="text-sm text-content-muted">{{ n.text }}</p> }
+              </li>
+            }
+          </ul>
+          @if (notes().length > 5) {
+            <button appButton variant="link" type="button" [attr.aria-expanded]="showAllNotes()" (click)="showAllNotes.set(!showAllNotes())">
+              {{ showAllNotes() ? 'Show the latest 5' : 'Show all ' + notes().length }}
+            </button>
+          }
+        </section>
+      }
+      </div>
     </div>
 
+    <!-- WHO TOOK THE MILK: buyers by sales, then what was not sold. -->
+    @if (r.milkOut.takers.length) {
+      <section class="space-y-3" aria-labelledby="takers-heading" data-role="takers">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 appSectionHeading id="takers-heading">Who took the milk</h2>
+          <p class="text-sm text-content-secondary">{{ detailScope() }}</p>
+        </div>
+        <div appScrollRegion="Milk by buyer">
+          <table class="data-table card-table">
+            <caption class="sr-only">Milk and sales by buyer, {{ detailScope() }}</caption>
+            <thead>
+              <tr>
+                <th appCell scope="col">Taken by</th>
+                <th appCell numeric scope="col">Milk</th>
+                <th appCell numeric scope="col">Share of milk</th>
+                @if (compared()) { <th appCell numeric scope="col">A day, before → now</th> }
+                <th appCell numeric scope="col">Price a litre</th>
+                <th appCell numeric scope="col">Sales</th>
+                <th appCell numeric scope="col">Share of sales</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of r.milkOut.takers; track t.id) {
+                <tr>
+                  <th appCell scope="row" class="font-normal">
+                    <a appTextLink tone="strong" [routerLink]="['/milk/buyers', t.id]">{{ t.name }}</a>
+                    <span class="text-content-muted"> · {{ kindLabel(t) }}</span>
+                  </th>
+                  <td appCell numeric data-label="Milk">{{ litres(t.litres) }}</td>
+                  <td appCell numeric data-label="Share of milk">{{ percent(t.sharePct) }}</td>
+                  @if (compared()) { <td appCell numeric data-label="A day, before → now">{{ perDayChange(t) }}</td> }
+                  <td appCell numeric data-label="Price a litre">
+                    @if (t.billable) { <ng-container *ngTemplateOutlet="amount; context: { $implicit: priceAmount(t.averagePriceMinor) }" /> }
+                    @else { <span class="text-content-muted">Not sold</span> }
+                  </td>
+                  <td appCell numeric data-label="Sales" [attr.data-blank]="t.billable ? null : ''">
+                    @if (t.billable) { <ng-container *ngTemplateOutlet="amount; context: { $implicit: salesAmount(t) }" /> }
+                  </td>
+                  <td appCell numeric data-label="Share of sales" [attr.data-blank]="t.billable ? null : ''">@if (t.billable) { {{ percent(t.salesPct) }} }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <!-- MONTH BY MONTH: always the last twelve months, whatever period is picked. -->
+    @if (r.milkOut.months.length) {
+      <section class="space-y-3" aria-labelledby="months-heading" data-role="months">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 appSectionHeading id="months-heading">Month by month</h2>
+          <p class="text-sm text-content-secondary">{{ monthsScope() }}</p>
+        </div>
+        <div appScrollRegion="Milk and sales by month">
+          <table class="data-table card-table months-table">
+            <caption class="sr-only">Milk out and sales by month</caption>
+            <thead>
+              <tr>
+                <th appCell scope="col">Month</th>
+                <th appCell scope="col">Milk out a day</th>
+                <th appCell numeric scope="col">Milk out</th>
+                <th appCell numeric scope="col">Share sold</th>
+                <th appCell numeric scope="col">Price a litre</th>
+                <th appCell numeric scope="col">Sales</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of r.milkOut.months; track m.month) {
+                <tr [class.is-picked]="monthPicked(m)">
+                  <th appCell scope="row" class="whitespace-nowrap font-normal">
+                    <a appTextLink tone="strong" routerLink="/analytics" [queryParams]="monthParams(m)">{{ monthName(m.month) }}</a>
+                    @if (m.inProgress) { <span class="text-content-muted"> · so far</span> }
+                  </th>
+                  <td appCell data-label="Milk out a day">
+                    <span class="month-bar"><span class="month-fill" [style.width.%]="monthWidth(m)"></span></span>
+                    <span class="tabular-nums">{{ m.litresPerDay === null ? '–' : litres1(m.litresPerDay) }}</span>
+                  </td>
+                  <td appCell numeric data-label="Milk out"><ng-container *ngTemplateOutlet="amount; context: { $implicit: outAmount(m.dispatched, m) }" /></td>
+                  <td appCell numeric data-label="Share sold">{{ percent(m.soldPct) }}</td>
+                  <td appCell numeric data-label="Price a litre"><ng-container *ngTemplateOutlet="amount; context: { $implicit: priceAmount(m.averagePriceMinor) }" /></td>
+                  <td appCell numeric data-label="Sales"><ng-container *ngTemplateOutlet="amount; context: { $implicit: salesAmount(m) }" /></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <!-- MEASURED PRODUCTION needs animals and measured milkings. Without them
+         it is one line, not four empty figures and an empty table. -->
+    @if (hasProduction()) {
+    @if (shown(); as m) {
+      <section class="space-y-3" aria-labelledby="production-heading" data-role="production">
+        <h2 appSectionHeading id="production-heading">Measured production</h2>
+        <dl class="figures figures-3">
+        <div class="figure">
+          <dt>Measured production</dt>
+          <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: producedAmount(m.produced, m.coverage) }" /></dd>
+          <dd class="figure-note">
+            {{ m.coverage.measured }} of {{ m.coverage.expected }} milkings measured
+            @if (!selected() && r.comparison.percent !== null) {
+              · {{ r.comparison.percent > 0 ? '+' : '' }}{{ r.comparison.percent | number: '1.0-1' }}% on the previous {{ periodNoun() }}
+            }
+          </dd>
+        </div>
+        <div class="figure">
+          <dt>Difference</dt>
+          <dd class="figure-value"><ng-container *ngTemplateOutlet="amount; context: { $implicit: differenceAmount(m) }" /></dd>
+          <dd class="figure-note">
+            Measured minus dispatched@if (m.differencePct !== null) { · {{ m.differencePct | number: '1.0-1' }}% }. Not&nbsp;a&nbsp;wastage&nbsp;measure.
+          </dd>
+        </div>
+        <div class="figure">
+          <dt>Coverage</dt>
+          <dd class="figure-value"><span appCertainty="known">{{ m.coverage.measured }}</span><span class="figure-of"> of {{ m.coverage.expected }}</span></dd>
+          <dd class="figure-note">
+            Expected milkings measured
+            @if (m.coverage.uncertain) { · some expected counts rest on approximate roster dates }
+          </dd>
+        </div>
+        </dl>
+      <!-- Every caveat, once. -->
+      <details class="caveats" data-role="caveats">
+        <summary>
+          <span class="font-medium">Why some figures are partial</span>
+          <span class="text-content-muted"> · {{ coverageText(m.coverage) }}</span>
+        </summary>
+        <div class="space-y-2 pt-3 text-sm">
+          <p>{{ differenceNote(m) }}</p>
+          @if (m.coverage.recordingPct !== null) {
+            <p>
+              {{ m.coverage.recordingPct | number: '1.0-1' }}% of expected milkings have a recorded answer.
+              {{ m.dispatchMissing }} standing dispatch {{ m.dispatchMissing === 1 ? 'answer is' : 'answers are' }} missing and
+              {{ m.dispatchPending }} not yet recorded.
+            </p>
+          }
+          @if (m.coverage.uncertain) {
+            <p>
+              {{ m.coverage.uncertain }} expected {{ m.coverage.uncertain === 1 ? 'milking falls' : 'milkings fall' }} on animals whose
+              roster dates are approximate, so whether they were due is itself uncertain.
+            </p>
+          }
+          @if (r.comparison.percent === null) {
+            <p>No comparison with the previous {{ periodNoun() }}: {{ r.comparison.reason }}</p>
+          } @else if (r.comparison.from) {
+            <p>
+              Compared {{ span(r.comparison.from, r.comparison.to) }} ({{ litres(r.comparison.current) }}, {{ r.comparison.currentDays }} days)
+              with {{ span(r.comparison.previousFrom, r.comparison.previousTo) }} ({{ litres(r.comparison.previous) }},
+              {{ r.comparison.previousDays }} days); daily averages {{ litres(r.comparison.currentDailyAverage) }} against
+              {{ litres(r.comparison.previousDailyAverage) }}.
+            </p>
+          }
+          @if (q().session === 'all') {
+            <p>
+              Mean daily yield: {{ litres(r.metrics.meanDailyYield) }} per fully measured animal-day ·
+              {{ r.metrics.eligibleAnimalDays }} counted, {{ r.metrics.excludedAnimalDays }} left out.
+            </p>
+          }
+          <p appHelp>
+            Before the farm started recording here there are no records, and recording obligations are unknown.
+            Occasional dispatches and retained milk may not be fully recorded.
+          </p>
+        </div>
+      </details>
+      </section>
+    }
     <!-- BY ANIMAL. Its own heading says what it covers, including a picked day. -->
     <section class="space-y-3" aria-labelledby="animals-heading" data-role="by-animal">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -347,6 +495,12 @@
         />
       }
     </section>
+    } @else {
+      <p appHelp data-role="no-production">
+        No milkings are recorded for this {{ periodNoun() }}. Milk per animal shows here once
+        <a appTextLink routerLink="/animals">animals</a> are entered and their milkings recorded.
+      </p>
+    }
     </div>
   }
 </div>

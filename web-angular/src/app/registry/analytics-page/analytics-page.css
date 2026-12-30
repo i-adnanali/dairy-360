@@ -1,6 +1,7 @@
 /*
  * MILK ANALYTICS. One period control at the top, one strip of figures, the
- * chart beside what is still to record, then the detail tables. A day picked
+ * chart beside what is still to record, then buyers, months and, once animals
+ * are milked, production. A day picked
  * on the chart applies to the whole page and the selection bar says so.
  */
 :host { display: block; }
@@ -60,6 +61,7 @@
   background: rgb(var(--surface-raised));
 }
 .figures { margin: 0; }
+.figures-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .figure dd { margin: 0; }
 .figure { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .figure + .figure { border-left: 1px solid rgb(var(--border-subtle)); }
@@ -131,24 +133,27 @@
 .sort-mark[data-dir='desc'] { border-top: 5px solid currentColor; opacity: 1; }
 
 canvas { max-width: 100%; }
-.days-table .is-picked > * { background: rgb(var(--surface-sunken)); }
+.month-bar { display: inline-block; width: 8rem; height: 0.625rem; margin-right: 0.625rem; }
+.month-fill { display: block; height: 100%; border-radius: 2px; background: rgb(var(--fill-brand)); }
+.is-picked > * { background: rgb(var(--surface-sunken)); }
 
 
 @media (max-width: 1023px) {
   .analytics-split { grid-template-columns: minmax(0, 1fr); }
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .figure:nth-child(3) { border-left: 0; }
+  .figure + .figure:nth-child(3) { border-left: 0; }
   .figure:nth-child(n + 3) { border-top: 1px solid rgb(var(--border-subtle)); }
   .period-meta { margin-left: 0; flex-basis: 100%; }
 }
 @media (max-width: 639px) {
+  .month-bar { width: 4rem; }
   .figure { padding: 0.75rem 0.875rem; }
-  .figure-value { font-size: 1.375rem; line-height: 1.75rem; }
+  .figure-value { font-size: 1.1875rem; line-height: 1.75rem; }
   .period-bar { padding: 0.5rem; }
   .stepper { flex: 1 1 100%; justify-content: space-between; }
   .period-name { flex: 1; min-width: 0; }
   /* Thumb-sized links to the sheets. */
   .review-links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
-  /* One card per animal (layout in styles.css): no row rules inside a card. */
-  .animal-table tbody tr + tr > * { border-top: 0; }
+  /* One card per row (layout in styles.css): no row rules inside a card. */
+  .animal-table tbody tr + tr > *, .card-table tbody tr + tr > * { border-top: 0; }
 }

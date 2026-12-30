@@ -15,7 +15,7 @@ import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
 import type { ChartConfiguration } from 'chart.js';
-import type { AnalyticsReport, Coverage, MilkMetrics, AnalyticsBucket, ProductionRow } from '@dairy/shared';
+import type { AnalyticsReport, Coverage, DayNote, MilkMetrics, MilkOut, MonthRow, AnalyticsBucket, ProductionRow, TakerRow } from '@dairy/shared';
 import { Theme } from "../../core/theme";
 import { RegistryApi } from "../api";
 import { WriteLog } from "../after-write";
@@ -29,6 +29,7 @@ import { StatusBadge } from "../../ui/surface";
 import { HelpText, TextLink } from "../../ui/text";
 import { farmMoment } from "../today";
 import { feedDay, feedLabel, feedWeekday } from "../feed-format";
+import { formatMinor } from "../money";
 
 /** One figure at one certainty, with the qualifier §6.1 puts after it. */
 export interface Amount {
@@ -91,6 +92,16 @@ export class AnalyticsPage {
   });
   /** The figures follow the selection: the period's totals, or the picked bucket's own. */
   readonly shown = computed<MilkMetrics | null>(() => this.selected() ?? this.report()?.metrics ?? null);
+  /** Milk out and sales for what is shown: the picked day's, or the period's. */
+  readonly shownOut = computed<MilkOut | null>(() => {
+    const m = this.report()?.milkOut;
+    return m ? ((this.selected() && m.detail) || m.period) : null;
+  });
+  /** Whether any milking was expected or recorded. Without one, nothing about production is shown. */
+  readonly hasProduction = computed(() => {
+    const m = this.report()?.metrics;
+    return !!m && (m.produced !== null || m.coverage.expected + m.coverage.unexpected > 0);
+  });
   protected selectBucket(b: AnalyticsBucket) {
     const same = this.selected()?.key === b.key;
     this.change(same ? { detailOn: '', detailSession: '' } : { detailOn: b.on, detailSession: b.session }, false);
@@ -321,6 +332,111 @@ export class AnalyticsPage {
   protected partAmount(n: number | null, m: MilkMetrics): Amount {
     return n === null ? AnalyticsPage.NONE('No dispatch recorded') : this.known(n, this.dispatchShort(m));
   }
+
+  // ---- Milk out and sales ------------------------------------------------
+  protected outAmount(n: number | null, o: MilkOut): Amount {
+    return n === null ? AnalyticsPage.NONE('No dispatch recorded') : this.known(n, o.missing > 0);
+  }
+  /** Sales, or why there are none: a sum that leaves milk out is not shown as the sales. */
+  protected salesAmount(o: { salesMinor: number | null; unpricedLitres?: number; missing?: number; dispatchMissing?: number }): Amount {
+    if (o.salesMinor === null) {
+      return o.unpricedLitres === undefined || o.unpricedLitres > 0
+        ? AnalyticsPage.ABSENT('Price missing')
+        : AnalyticsPage.NONE('No dispatch recorded');
+    }
+    const partial = (o.missing ?? o.dispatchMissing ?? 0) > 0;
+    return { text: formatMinor(o.salesMinor), state: partial ? 'approximate' : 'known', label: null, qualifier: partial ? 'partial' : '' };
+  }
+  protected priceAmount(minor: number | null): Amount {
+    return minor === null ? AnalyticsPage.NONE('No price') : { text: formatMinor(minor), state: 'known', label: null, qualifier: '' };
+  }
+  protected shareAmount(o: MilkOut): Amount {
+    return o.soldPct === null ? AnalyticsPage.NONE('No dispatch recorded') : { text: this.percent(o.soldPct), state: 'known', label: null, qualifier: '' };
+  }
+  protected percent(n: number | null): string {
+    return n === null ? '–' : `${Math.round(n)}%`;
+  }
+  /** One decimal: an average to the hundredth of a litre is noise. */
+  protected litres1(n: number): string {
+    return this.litres(Math.round(n * 10) / 10);
+  }
+  protected perDayNote(o: MilkOut): string {
+    if (o.dispatched === null) return 'No dispatch recorded';
+    if (this.selected() || this.q().view === 'day') return 'sold, kept and given away';
+    return o.litresPerDay === null ? 'No finished day yet' : `${this.litres1(o.litresPerDay)} a day`;
+  }
+  protected salesNote(o: MilkOut): string {
+    if (o.unpricedLitres > 0) return `${this.litres(o.unpricedLitres)} sold without a price`;
+    if (o.sold === null) return 'No dispatch recorded';
+    return `${this.litres(o.sold)} sold`;
+  }
+  /** " · up 33%" for the whole period only; a picked day has nothing to compare with. */
+  protected changeNote(key: 'litresPct' | 'salesPct' | 'pricePct' | 'soldPoints'): string {
+    const n = this.selected() ? null : (this.report()?.milkOut.comparison[key] ?? null);
+    if (n === null) return '';
+    const whole = Math.round(Math.abs(n));
+    if (!whole) return ' · about the same';
+    return ` · ${n > 0 ? 'up' : 'down'} ${whole}${key === 'soldPoints' ? (whole === 1 ? ' point' : ' points') : '%'}`;
+  }
+  readonly compared = computed(() => !this.selected() && !!this.report() && this.report()!.milkOut.comparison.reason === null);
+  protected comparisonNote(): string {
+    if (this.selected()) return `Clear the picked ${this.q().view === 'day' ? 'session' : 'day'} to compare with the previous ${this.periodNoun()}.`;
+    const c = this.report()?.milkOut.comparison;
+    if (!c) return '';
+    return c.reason
+      ? `Not compared with the previous ${this.periodNoun()}: ${c.reason}.`
+      : `Changes compare the daily average of ${this.span(c.from, c.to)} with ${this.span(c.previousFrom, c.previousTo)}.`;
+  }
+  protected perDayChange(t: TakerRow): string {
+    if (t.litresPerDay === null || t.previousLitresPerDay === null) return '–';
+    const now = this.litres1(t.litresPerDay), before = this.litres1(t.previousLitresPerDay);
+    return now === before ? `${now}, no change` : `${before.replace(' L', '')} → ${now}`;
+  }
+  protected kindLabel(t: TakerRow): string {
+    return { dodhi: 'Dodhi', household: 'Household', shop: 'Shop', home: 'Kept at home', staff: 'Staff' }[t.kind] ?? 'Other';
+  }
+  protected dayName(on: string): string {
+    return `${feedWeekday(on)} ${feedDay(on)}`;
+  }
+  readonly notes = computed<DayNote[]>(() => {
+    const sel = this.selected();
+    return (this.report()?.milkOut.notes ?? []).filter((n) => !sel || n.on === sel.on);
+  });
+  readonly showAllNotes = signal(false);
+  readonly notesShown = computed(() => (this.showAllNotes() ? this.notes() : this.notes().slice(0, 5)));
+  protected noteWho(n: DayNote): string {
+    if (n.litres !== null) return `${n.names[0]}: ${this.litres(n.litres)}`;
+    return n.names.length > 2 ? `${n.names.length} took none` : `${n.names.join(' and ')} took none`;
+  }
+  protected monthName(month: string): string {
+    const [y, m] = month.split('-');
+    return `${MONTHS[Number(m) - 1]} ${y}`;
+  }
+  protected monthsScope(): string {
+    const session = this.q().session;
+    return 'Up to 12 months' + (session === 'all' ? '' : ` · ${feedLabel(session)} only`);
+  }
+  protected monthPicked(m: MonthRow): boolean {
+    return this.q().view === 'month' && this.q().on.slice(0, 7) === m.month;
+  }
+  /** A link, so a month can open in its own tab. Keeps the session being looked at. */
+  protected monthParams(m: MonthRow) {
+    const session = this.q().session;
+    return { view: 'month', on: m.month + '-01', ...(session === 'all' ? {} : { session }) };
+  }
+  protected monthWidth(m: MonthRow): number {
+    const max = Math.max(...(this.report()?.milkOut.months ?? []).map((x) => x.litresPerDay ?? 0));
+    return max && m.litresPerDay ? (100 * m.litresPerDay) / max : 0;
+  }
+  /** Only claims about milkings when there are milkings to claim about. */
+  protected nothingToRecord(): string {
+    const sel = this.selected();
+    const scope = sel ? this.bucketName(sel) : `this ${this.periodNoun()}`;
+    if (!this.shownOut() || this.shownOut()!.dispatched === null) return `Nothing is recorded for ${scope}, and no regular buyer was expected.`;
+    return this.hasProduction()
+      ? `Nothing: every expected milking and every regular buyer has an answer for ${scope}.`
+      : `Nothing: every regular buyer has an answer for ${scope}.`;
+  }
   protected differenceAmount(m: MilkMetrics): Amount {
     if (m.difference === null) return AnalyticsPage.ABSENT('Not available');
     return this.known(m.difference, this.milkShort(m.coverage) || this.dispatchShort(m));
@@ -330,13 +446,9 @@ export class AnalyticsPage {
     if (a.litres === null || !a.coverage.measured) return AnalyticsPage.NONE('No measured milking');
     return this.known(Math.round((a.litres / a.coverage.measured) * 10) / 10, false);
   }
-  protected soldNote(m: MilkMetrics): string {
-    if (m.sold === null) return 'No dispatch recorded';
-    return `Sold ${this.litres(m.sold)} · not sold ${this.litres(m.nonSale)}`;
-  }
-  protected dispatchGap(m: MilkMetrics): string {
-    const n = m.dispatchMissing + m.dispatchPending;
-    return n ? ` · ${n} buyer ${n === 1 ? 'answer' : 'answers'} missing` : '';
+  protected soldNote(o: MilkOut): string {
+    if (o.nonSale === null) return 'No dispatch recorded';
+    return `${this.litres(o.nonSale)} not sold`;
   }
 
   differenceNote(m: MilkMetrics) {
@@ -365,7 +477,8 @@ export class AnalyticsPage {
   }
   /** What a screen reader hears on a day button: words, not "2026-11-04, all". */
   bucketLabel(b: AnalyticsBucket) {
-    return `${this.bucketName(b)}: measured ${this.production(b.produced, b.coverage)}, dispatched ${this.dispatch(b)}. ${this.coverageText(b.coverage)}`;
+    const milk = this.hasProduction() ? `, measured ${this.production(b.produced, b.coverage)}. ${this.coverageText(b.coverage)}` : '';
+    return `${this.bucketName(b)}: milk out ${this.dispatch(b)}, sold ${this.litres(b.sold)}${milk}`;
   }
   /**
    * Only what is actually short, in plain words. Approximate roster dates are
@@ -382,6 +495,13 @@ export class AnalyticsPage {
     ].filter(Boolean);
     return parts.length ? parts.join(' · ') : 'Nothing missing';
   }
+  /** What a row is short of: milkings, buyers' answers, or both. */
+  protected shortText(m: MilkMetrics): string {
+    const milk = this.coverageText(m.coverage);
+    const n = m.dispatchMissing + m.dispatchPending;
+    const buyers = n ? `${n} buyer ${n === 1 ? 'answer' : 'answers'} missing` : '';
+    return [milk === 'Nothing missing' ? '' : milk, buyers].filter(Boolean).join(' · ');
+  }
   /** Short standing for a row: what a badge can say in one word. */
   standing(m: MilkMetrics): { label: string; tone: 'success' | 'warning' | 'ended' } {
     if (m.produced === null && m.dispatched === null) return { label: 'No records', tone: 'ended' };
@@ -393,7 +513,8 @@ export class AnalyticsPage {
   /** "2–8 Nov" for the comparison sentence: §6.1, dates in words. */
   protected span(from: string | null, to: string | null): string {
     if (!from || !to) return '';
-    return from === to ? feedDay(from) : `${feedDay(from)}–${feedDay(to)}`;
+    if (from === to) return feedDay(from);
+    return `${from.slice(0, 7) === to.slice(0, 7) ? Number(from.slice(8)) : feedDay(from)}–${feedDay(to)}`;
   }
   reasons(rs: string[]) {
     const labels: Record<string, string> = {
@@ -424,17 +545,22 @@ export class AnalyticsPage {
       ink: `rgb(${v('--text-primary')})`,
     };
   });
-  /** Partial buckets get an open bar, the same mark as the milk graph on Today. */
-  private partial(b: AnalyticsBucket) {
-    return b.coverage.missing + b.coverage.unmeasured + b.coverage.pending > 0;
-  }
   readonly chartData = computed<ChartConfiguration<'bar' | 'line'>['data']>(() => {
     const bs = this.report()?.buckets ?? [],
       c = this.colors(),
       sel = this.selected()?.key;
     // With a day picked, the other bars fade back so the pick reads at a glance.
-    const fill = (b: AnalyticsBucket) =>
-      sel && b.key !== sel ? c.milkFaint : this.partial(b) ? c.milkSoft : c.milk;
+    const bar = (label: string, key: 'sold' | 'nonSale', fill: string, faded: string) => ({
+      type: 'bar',
+      label,
+      stack: 'out',
+      data: bs.map((b) => b[key]),
+      backgroundColor: bs.map((b) => (sel && b.key !== sel ? faded : fill)),
+      borderColor: bs.map((b) => (b.key === sel ? c.ink : c.milk)),
+      borderWidth: bs.map((b) => (b.key === sel ? 2 : 0)),
+      maxBarThickness: 44,
+      order: 2,
+    });
     return {
       labels: bs.map((b) =>
         b.session === 'all'
@@ -442,29 +568,22 @@ export class AnalyticsPage {
           : feedLabel(b.session),
       ),
       datasets: [
-        {
-          type: 'bar',
-          label: 'Measured milk (L)',
-          data: bs.map((b) => b.produced),
-          backgroundColor: bs.map(fill),
-          borderColor: bs.map((b) => (b.key === sel ? c.ink : c.milk)),
-          borderWidth: bs.map((b) => (b.key === sel ? 3 : sel ? 0 : this.partial(b) ? 1.5 : 0)),
-          borderRadius: 3,
-          maxBarThickness: 44,
-          order: 2,
-        },
-        {
-          type: 'line',
-          label: 'Recorded dispatch (L)',
-          data: bs.map((b) => b.dispatched),
-          borderColor: c.dispatch,
-          backgroundColor: c.dispatch,
-          borderDash: [5, 4],
-          borderWidth: 2,
-          pointRadius: 3,
-          spanGaps: false,
-          order: 1,
-        },
+        bar('Sold (L)', 'sold', c.milk, c.milkSoft),
+        bar('Not sold (L)', 'nonSale', c.milkSoft, c.milkFaint),
+        ...(this.hasProduction()
+          ? [{
+              type: 'line',
+              label: 'Measured (L)',
+              data: bs.map((b) => b.produced),
+              borderColor: c.dispatch,
+              backgroundColor: c.dispatch,
+              borderDash: [5, 4],
+              borderWidth: 2,
+              pointRadius: 3,
+              spanGaps: false,
+              order: 1,
+            }]
+          : []),
       ],
     } as ChartConfiguration<'bar' | 'line'>['data'];
   });
@@ -473,6 +592,8 @@ export class AnalyticsPage {
     maintainAspectRatio: false,
     // The legend is drawn in HTML beside the heading; Chart.js drew the dashed
     // series as a scribbled block.
+    // Both halves of a day answer one hover: the parts, then the total.
+    interaction: { mode: 'index', intersect: false },
     plugins: {
       legend: { display: false },
       tooltip: {
@@ -482,6 +603,10 @@ export class AnalyticsPage {
             return b ? this.bucketName(b) : '';
           },
           label: (item) => `${item.dataset.label?.replace(' (L)', '')}: ${item.raw === null ? 'no record' : this.litres(item.raw as number)}`,
+          footer: (items) => {
+            const b = this.report()?.buckets[items[0]?.dataIndex ?? -1];
+            return b ? `Milk out: ${this.dispatch(b)}` : '';
+          },
         },
       },
     },
@@ -490,8 +615,9 @@ export class AnalyticsPage {
       if (t) t.style.cursor = els.length ? 'pointer' : 'default';
     },
     scales: {
-      x: { grid: { display: false }, ticks: { color: this.colors().text } },
+      x: { stacked: true, grid: { display: false }, ticks: { color: this.colors().text } },
       y: {
+        stacked: true,
         beginAtZero: true,
         grid: { color: this.colors().grid },
         title: { display: true, text: 'Litres', color: this.colors().text },

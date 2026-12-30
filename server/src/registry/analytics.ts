@@ -15,6 +15,8 @@ import type {
 } from "./types";
 import { lactationCovering } from "./milking";
 import { activeOn, expectedIn } from "./destinations";
+import { dispatchAmountMinor } from "./dispatch";
+import { compare, dayNotes, milkOut, months, takers, unpriced } from "./analytics-milk-out";
 import { farmToday, FARM_TZ } from "./time";
 import { invalid, pageRows, scalar } from "./pagination";
 
@@ -211,13 +213,18 @@ export function calculate(
         answered.has(d.id),
       ).length;
       let sold = 0,
-        nonSale = 0;
+        nonSale = 0,
+        sales = 0,
+        unpricedLitres = 0;
       const nonSaleByKind: Record<string, number> = {};
       for (const d of out)
         if (d.status === "taken") {
           const dest = destBy.get(d.destination_id);
-          if (dest?.billable) sold += d.litres ?? 0;
-          else {
+          if (dest?.billable) {
+            sold += d.litres ?? 0;
+            if (unpriced(d)) unpricedLitres += d.litres ?? 0;
+            else sales += dispatchAmountMinor(d);
+          } else {
             nonSale += d.litres ?? 0;
             const kind = dest?.kind ?? "unknown";
             nonSaleByKind[kind] = (nonSaleByKind[kind] ?? 0) + (d.litres ?? 0);
@@ -260,6 +267,8 @@ export function calculate(
         dispatchPending: on === today ? missing : 0,
         dispatchRows: out.length,
         nonSaleByKind,
+        salesMinor: out.length && !unpricedLitres ? sales : null,
+        unpricedLitres,
         milkedAnimals: new Set(
           milk.filter((m) => m.status !== "not_milked").map((m) => m.animal_id),
         ).size,
@@ -320,6 +329,7 @@ export function aggregate(buckets: AnalyticsBucket[]): MilkMetrics {
   if (produced === 0) reasons.push("zero_production");
   const difference =
     produced !== null && dispatched !== null ? produced - dispatched : null;
+  const unpricedLitres = buckets.reduce((n, b) => n + b.unpricedLitres, 0);
   const nonSaleByKind: Record<string, number> = {};
   for (const b of buckets)
     for (const [k, v] of Object.entries(b.nonSaleByKind))
@@ -342,6 +352,12 @@ export function aggregate(buckets: AnalyticsBucket[]): MilkMetrics {
     dispatchPending: sum("dispatchPending"),
     dispatchRows: sum("dispatchRows"),
     nonSaleByKind,
+    salesMinor: unpricedLitres
+      ? null
+      : buckets.some((b) => b.dispatched !== null)
+        ? buckets.reduce((n, b) => n + (b.salesMinor ?? 0), 0)
+        : null,
+    unpricedLitres,
     milkedAnimals: 0,
     meanDailyYield: null,
     eligibleAnimalDays: 0,
@@ -396,12 +412,14 @@ export function analytics(
       ).map((d) => ({ ...d, billable: !!d.billable, standing: !!d.standing })),
     };
     const result = calculate(data, range.from, range.to, session, today);
-    const c = comparisonTo
-      ? calculate(data, range.from, comparisonTo, session, today).metrics
+    const current = comparisonTo
+      ? calculate(data, range.from, comparisonTo, session, today)
       : null;
-    const p = previousTo
-      ? calculate(data, previous.from, previousTo, session, today).metrics
+    const earlier = previousTo
+      ? calculate(data, previous.from, previousTo, session, today)
       : null;
+    const c = current?.metrics ?? null,
+      p = earlier?.metrics ?? null;
     const incomplete = (m: MilkMetrics) =>
       !m.coverage.expected ||
       m.coverage.missing +
@@ -490,8 +508,29 @@ export function analytics(
                 },
               };
             });
+    const rowsIn = (a: string, b: string, s: string) =>
+      data.dispatch.filter(
+        (d) => d.occurred_on >= a && d.occurred_on <= b && (s === "all" || d.session === s),
+      );
+    const outNow = current && milkOut(current.buckets),
+      outBefore = earlier && milkOut(earlier.buckets);
+    const change = compare(outNow, outBefore);
+    // The months end with today's and do not move with the chosen period.
+    const firstMonth = new Date(today.slice(0, 7) + "-01");
+    firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 11);
+    const monthsFrom = firstMonth.toISOString().slice(0, 10);
+    const yearRows = db
+      .prepare("SELECT * FROM registry_dispatches WHERE occurred_on BETWEEN ? AND ?")
+      .all(monthsFrom, today) as DispatchRow[];
+    const year = calculate(
+      { ...data, animals: [], lactations: [], milk: [], dispatch: yearRows },
+      monthsFrom,
+      today,
+      session,
+      today,
+    );
     return {
-      metricVersion: 1,
+      metricVersion: 2,
       generatedAt: now.toISOString(),
       timezone: FARM_TZ,
       scope: { view, on, ...range, session, inProgress: range.to >= today },
@@ -499,6 +538,33 @@ export function analytics(
       buckets,
       production,
       reconciliation,
+      milkOut: {
+        period: milkOut(result.buckets),
+        detail: detailOn ? milkOut(detail.buckets) : null,
+        takers: takers(
+          detailOn
+            ? rowsIn(detailOn, detailOn, detailSession)
+            : rowsIn(range.from, range.to, session),
+          data.destinations,
+          detailOn || change.reason
+            ? null
+            : {
+                current: rowsIn(range.from, comparisonTo!, session),
+                previous: rowsIn(previous.from, previousTo!, session),
+                days: outNow!.days,
+                previousDays: outBefore!.days,
+              },
+        ),
+        notes: dayNotes(rowsIn(range.from, range.to, session), data.destinations),
+        months: months(year.buckets, today),
+        comparison: {
+          from: c ? range.from : null,
+          to: comparisonTo,
+          previousFrom: p ? previous.from : null,
+          previousTo,
+          ...change,
+        },
+      },
       comparison: {
         from: c ? range.from : null,
         to: comparisonTo,

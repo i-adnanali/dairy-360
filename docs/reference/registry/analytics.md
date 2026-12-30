@@ -30,6 +30,25 @@ Current reference for owner production and dispatch analytics. Metric definition
   this scope difference and keep animal controls outside reconciliation.
 - Save view, period, date, session, search, sort and page in URL query parameters.
 
+## Milk out and sales
+
+These come from dispatch alone. They need no animal and no measured milking, so they lead the page.
+
+| Metric | Definition | Presentation and limits |
+|---|---|---|
+| Milk out | Sold + non-sale litres | Not production: milk nobody recorded taking is not in it. |
+| Sales | Sum of each sold row at the price saved with it | Missing, never a smaller sum, when any sold litres have no price. Recorded value, not money received. |
+| Average price | Sales / sold litres | Per litre, for reading only; statements keep the agreed 40 L rate. |
+| Share sold | Sold / milk out | Changes are in percentage points. |
+| Litres a day | Milk out on finished days / those days | Days with a record; today is left out until every regular buyer has an answer. |
+
+- A comparison uses daily averages of the finished days against the same number of days in the period before.
+  It is withheld, with the reason in words, when either range has no records or a regular buyer's answer is missing.
+- **Who took the milk** lists every destination, buyers by sales and then unsold milk. A picked day narrows it and drops the comparison.
+- **Month by month** covers up to twelve calendar months ending with the current one. It follows the session filter, not the chosen period.
+- **Unusual days** repeats what was recorded: reasons for taking none, and milk to occasional destinations with its note. Nothing is inferred.
+- Measured production, difference, coverage and the animal table show only when a milking was expected or recorded in the period.
+
 ## Metric dictionary
 
 Let E be expected animal-session slots from effective lactation history, M measured
@@ -70,7 +89,7 @@ Unknown historical date bounds must remain qualified, not presented as exact.
 
 `/api/registry/analytics/overview`, `/production` and `/reconciliation` use `view=day|week|month`, `on=YYYY-MM-DD` and `session=all|morning|evening`, plus applicable filters/paging. Responses include resolved scope, generation time, metric version, qualifications and unavailable reasons.
 
-[analytics.ts](../../../server/src/registry/analytics.ts) separates database selection from calculation; [shared analytics types](../../../shared/src/analytics.ts) own the response contract. The routes return a complete calculated snapshot with the requested detail orientation. Full-period metrics do not change when a detail date/filter/page changes. Related totals and details use consistent transaction-backed reads.
+[analytics.ts](../../../server/src/registry/analytics.ts) separates database selection from calculation; [analytics-milk-out.ts](../../../server/src/registry/analytics-milk-out.ts) derives milk out, sales, buyers and months from the same buckets, so they cannot disagree; [shared analytics types](../../../shared/src/analytics.ts) own the response contract. The routes return a complete calculated snapshot with the requested detail orientation. Full-period metrics do not change when a detail date/filter/page changes. Related totals and details use consistent transaction-backed reads.
 
 ## Pagination
 

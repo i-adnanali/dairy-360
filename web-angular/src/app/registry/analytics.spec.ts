@@ -33,13 +33,45 @@ function report(): AnalyticsReport {
     dispatchPending: 0,
     dispatchRows: 2,
     nonSaleByKind: {},
+    salesMinor: 350000,
+    unpricedLitres: 0,
     milkedAnimals: 2,
     meanDailyYield: 20,
     eligibleAnimalDays: 1,
     excludedAnimalDays: 1,
   };
+  const out = {
+    dispatched: 20,
+    sold: 20,
+    nonSale: 0,
+    salesMinor: 350000,
+    unpricedLitres: 0,
+    averagePriceMinor: 17500,
+    soldPct: 100,
+    days: 1,
+    litresPerDay: 20,
+    salesPerDayMinor: 350000,
+    missing: 0,
+  };
   return {
-    metricVersion: 1,
+    metricVersion: 2,
+    milkOut: {
+      period: out,
+      detail: null,
+      takers: [
+        { id: 'b', name: 'Buyer', kind: 'dodhi', billable: true, litres: 20, sharePct: 100, salesMinor: 350000, salesPct: 100, averagePriceMinor: 17500, litresPerDay: 20, previousLitresPerDay: 10 },
+        { id: 'h', name: 'House', kind: 'home', billable: false, litres: 0, sharePct: 0, salesMinor: null, salesPct: null, averagePriceMinor: null, litresPerDay: 0, previousLitresPerDay: 0 },
+      ],
+      notes: [{ on: '2026-09-14', names: ['Buyer', 'House', 'Staff'], litres: null, text: 'Free milk day' }],
+      months: [
+        { ...out, month: '2026-08', inProgress: false, litresPerDay: 10 },
+        { ...out, month: '2026-09', inProgress: true },
+      ],
+      comparison: {
+        from: '2026-09-14', to: '2026-09-14', previousFrom: '2026-09-13', previousTo: '2026-09-13',
+        litresPct: 100, salesPct: 100, pricePct: 0, soldPoints: -1, reason: null,
+      },
+    },
     generatedAt: '2026-09-15T00:00:00Z',
     timezone: 'Asia/Karachi',
     scope: {
@@ -117,7 +149,8 @@ describe('Owner analytics', () => {
     expect(el.textContent).toContain('30 L');
     expect(el.textContent).toContain('1 missing');
     expect(el.textContent).toContain('incomplete production');
-    expect(f.componentInstance.chartData().datasets[0].data[1]).toBeNull();
+    const measured = f.componentInstance.chartData().datasets.find((d) => d.label === 'Measured (L)');
+    expect(measured?.data[1]).toBeNull();
     expect(el.querySelector('app-pagination')?.textContent).toContain('1–25 of 63');
   });
   it('moves the page-wide selection without losing the period and search context', async () => {
@@ -209,10 +242,10 @@ describe('B4 analytics semantics and filter matrix', () => {
           f.nativeElement.querySelectorAll('section[aria-label="Period totals"] dt'),
         ).map((h: any) => h.textContent.trim());
         expect(headings).toEqual([
-          'Measured production',
-          'Recorded dispatch',
-          'Difference',
-          'Coverage',
+          'Milk out',
+          'Sales',
+          'Average price',
+          'Share sold',
         ]);
         f.componentInstance.showData.set(true);
         f.detectChanges();
@@ -320,8 +353,9 @@ describe('analytics arrangement', () => {
 describe('analytics restructure', () => {
   it('shows sold and not sold as missing, never 0 L, when no dispatch was recorded', async () => {
     const r = report();
-    r.metrics = { ...r.metrics, sold: null, nonSale: null, dispatched: null, dispatchRows: 0, difference: null };
-    r.buckets = r.buckets.map((b) => ({ ...b, sold: null, nonSale: null, dispatched: null, dispatchRows: 0, difference: null }));
+    r.metrics = { ...r.metrics, sold: null, nonSale: null, salesMinor: null, dispatched: null, dispatchRows: 0, difference: null };
+    r.milkOut.period = { ...r.milkOut.period, dispatched: null, sold: null, nonSale: null, salesMinor: null, averagePriceMinor: null, soldPct: null, days: 0, litresPerDay: null, salesPerDayMinor: null };
+    r.buckets = r.buckets.map((b) => ({ ...b, sold: null, nonSale: null, salesMinor: null, dispatched: null, dispatchRows: 0, difference: null }));
     const f = await mount(async () => r);
     f.componentInstance.showData.set(true);
     f.detectChanges();
@@ -329,7 +363,7 @@ describe('analytics restructure', () => {
     expect(el.querySelector('section[aria-label="Period totals"]')?.textContent).toContain('No dispatch recorded');
     const cells = Array.from(el.querySelectorAll('#analytics-chart-data tbody td')).map((td) => td.textContent!.trim());
     expect(cells).not.toContain('0 L');
-    expect(el.querySelectorAll('#analytics-chart-data span[aria-label="No dispatch recorded"]').length).toBe(4);
+    expect(el.querySelectorAll('#analytics-chart-data span[aria-label="No dispatch recorded"]').length).toBe(8);
   });
   it('marks a total built from incomplete milkings as partial, not known', async () => {
     const f = await mount(async () => report());
@@ -378,6 +412,84 @@ describe('analytics restructure', () => {
     await f.whenStable();
     expect(f.componentInstance.q().on).toBe('2026-09-07');
     expect(router.url).not.toMatch(/=(&|$)/);
+  });
+});
+
+describe('milk out and sales', () => {
+  /** This farm today: milk is dispatched, no animal is entered, no milking is measured. */
+  function noAnimals(): AnalyticsReport {
+    const r = report();
+    const coverage = { ...r.metrics.coverage, expected: 0, measured: 0, missing: 0, recordingPct: null, measurementPct: null };
+    const bare = { coverage, produced: null, difference: null };
+    r.metrics = { ...r.metrics, ...bare };
+    r.buckets = r.buckets.map((b) => ({ ...b, ...bare }));
+    return r;
+  }
+  const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+  it('shows sales, price, share and their change without any animal', async () => {
+    const f = await mount(async () => noAnimals());
+    const totals = text(f.nativeElement.querySelector('section[aria-label="Period totals"]'));
+    expect(totals).toContain('Rs 3,500.00');
+    expect(totals).toContain('Rs 175.00');
+    expect(totals).toContain('up 100%');
+    expect(totals).toContain('about the same');
+    expect(totals).toContain('down 1 point');
+    expect(totals).toContain('14 Sep with 13 Sep');
+  });
+  it('hides the production figures and says nothing about milkings that never happened', async () => {
+    const f = await mount(async () => noAnimals());
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-role="production"]')).toBeNull();
+    expect(el.querySelector('[data-role="by-animal"]')).toBeNull();
+    expect(text(el.querySelector('[data-role="no-production"]'))).toContain('No milkings are recorded');
+    expect(text(el.querySelector('[data-role="to-review"]'))).toContain('every regular buyer');
+    expect(el.textContent).not.toContain('expected milking');
+    expect(el.textContent).not.toContain('Nothing missing');
+    expect(f.componentInstance.chartData().datasets.map((d) => d.label)).toEqual(['Sold (L)', 'Not sold (L)']);
+  });
+  it('keeps production, coverage and the animal table once milkings exist', async () => {
+    const el = (await mount(async () => report())).nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="production"]'))).toContain('3 of 4 milkings measured');
+    expect(el.querySelector('[data-role="by-animal"]')).not.toBeNull();
+    expect(el.querySelector('[data-role="no-production"]')).toBeNull();
+  });
+  it('gives the reason, not a percentage, when periods cannot be compared', async () => {
+    const r = noAnimals();
+    r.milkOut.comparison = { ...r.milkOut.comparison, litresPct: null, salesPct: null, pricePct: null, soldPoints: null, reason: 'no milk was recorded in the period before' };
+    const el = (await mount(async () => r)).nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="comparison"]'))).toContain('no milk was recorded in the period before');
+    expect(text(el.querySelector('section[aria-label="Period totals"]'))).not.toMatch(/ up | down /);
+    expect(text(el.querySelector('[data-role="takers"]'))).not.toContain('before');
+  });
+  it('says a price is missing instead of showing smaller sales', async () => {
+    const r = noAnimals();
+    r.milkOut.period = { ...r.milkOut.period, salesMinor: null, averagePriceMinor: null, unpricedLitres: 5 };
+    const totals = text((await mount(async () => r)).nativeElement.querySelector('section[aria-label="Period totals"]'));
+    expect(totals).toContain('Price missing');
+    expect(totals).toContain('5 L sold without a price');
+  });
+  it('lists buyers, months and the reason for an unusual day', async () => {
+    const el = (await mount(async () => noAnimals())).nativeElement as HTMLElement;
+    const rows = Array.from(el.querySelectorAll('[data-role="takers"] tbody tr')).map(text);
+    expect(rows[0]).toContain('10 → 20 L');
+    expect(rows[1]).toContain('Not sold');
+    expect(rows[1]).not.toContain('Rs');
+    const months = Array.from(el.querySelectorAll('[data-role="months"] tbody a'));
+    expect(months.map(text)).toEqual(['August 2026', 'September 2026']);
+    expect(months[0].getAttribute('href')).toBe('/analytics?view=month&on=2026-08-01');
+    expect(text(el.querySelector('[data-role="day-notes"]'))).toMatch(/3 took none\s*Free milk day/);
+  });
+  it("a picked day shows that day's sales and drops the comparison", async () => {
+    const r = noAnimals();
+    r.milkOut.detail = { ...r.milkOut.period, salesMinor: 70000 };
+    const f = await mount(async () => r);
+    await TestBed.inject(Router).navigate([], { queryParams: { detailOn: '2026-09-14', detailSession: 'morning' } });
+    await f.whenStable();
+    f.detectChanges();
+    const totals = text(f.nativeElement.querySelector('section[aria-label="Period totals"]'));
+    expect(totals).toContain('Rs 700.00');
+    expect(totals).not.toContain('up 100%');
   });
 });
 

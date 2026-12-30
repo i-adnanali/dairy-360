@@ -184,6 +184,6 @@ export type AnthropicMessage = {
   content: string | ContentBlock[];
 };
 
-export type { Coverage, MilkMetrics, AnalyticsBucket, ProductionRow, Page, AnalyticsReport } from './analytics';
+export type { Coverage, MilkMetrics, AnalyticsBucket, ProductionRow, Page, AnalyticsReport, MilkOut, MilkOutReport, TakerRow, MonthRow, DayNote } from './analytics';
 
 export type { LabourReportLine, LabourReportContext } from './labour-report';
