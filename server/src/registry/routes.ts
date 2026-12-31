@@ -1,5 +1,6 @@
 import { registryList } from './lists';
 import { analytics } from './analytics';
+import { workbookCheck } from './workbook-scope';
 import { healthWithdrawals } from './health-reads';
 import { healthRouter } from './health-routes';
 import { checkFeed, feedList, feedGet, feedDaily, feedFirstDay, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, cropDays, cropLedger, object, FEED_ENTITIES } from './feed';
@@ -409,6 +410,8 @@ export function registryRouter(db: Db): express.Router {
       res.json(report);
     }));
   }
+
+  router.get('/workbook/check', handle((req, res) => res.json(workbookCheck(db, req.query))));
 
   // Per-router, not module-level. registryRouter is a FACTORY precisely so the
   // harness can serve an `:memory:` database, and a shared store would let one

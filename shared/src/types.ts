@@ -186,4 +186,6 @@ export type AnthropicMessage = {
 
 export type { Coverage, MilkMetrics, AnalyticsBucket, ProductionRow, Page, AnalyticsReport, MilkOut, MilkOutReport, CostReport, CostRow, CostTotals, TakerRow, MonthRow, DayNote } from './analytics';
 
+export type { WorkbookCheck } from './workbook';
+
 export type { LabourReportLine, LabourReportContext } from './labour-report';
