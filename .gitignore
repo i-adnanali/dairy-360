@@ -60,3 +60,6 @@ double-take/enroll/*
 
 # JetBrains IDE
 .idea/
+
+# Month workbooks hold real names and pay, and this repository is public.
+*.xlsx

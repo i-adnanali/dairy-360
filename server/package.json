@@ -44,7 +44,8 @@
     "better-sqlite3": "^11.5.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "express": "^4.21.1"
+    "express": "^4.21.1",
+    "write-excel-file": "4.1.24"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.11",
@@ -52,6 +53,7 @@
     "@types/express": "^4.17.21",
     "@types/node": "^22.9.0",
     "mqtt": "^5.15.2",
+    "read-excel-file": "9.3.35",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3"
   }

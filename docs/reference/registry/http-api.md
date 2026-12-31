@@ -11,6 +11,7 @@ Mounted at `/api/registry` on the real server ([index.ts](../../../server/src/in
 | GET | `/analytics/overview` | full-period milk metrics, coverage, chart buckets and paginated detail; see [Analytics](analytics.md) |
 | GET | `/analytics/production` | production-oriented analytics response with paginated animals |
 | GET | `/analytics/reconciliation` | reconciliation-oriented analytics response with paginated sessions |
+| GET | `/workbook?month=&range=` | the same month as an Excel file with thirteen fixed tabs, read in one transaction and never stored or cached. Holds names, pay and balances |
 | GET | `/workbook/check?month=&range=` | what a month still needs before it is downloaded: its name, file name, open items and what has no record. `month` is `YYYY-MM` (default: the last finished month), `range` is `month` or `all`; see [Analytics](analytics.md) |
 | GET | `/lists/:kind` | paginated animals, calvings, destinations or people; catalogs retain their original endpoints. `destinations` rows carry `last_paid_on`, and the page carries `owed` (`total_minor`, `buyers`, `credit_minor`) over every buyer |
 | GET | `/animals` | herd table: identity + derived status + effective event count |

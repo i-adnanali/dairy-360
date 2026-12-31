@@ -1,5 +1,7 @@
 import { registryList } from './lists';
 import { analytics } from './analytics';
+import { workbookFile } from './workbook-file';
+import { monthWorkbook } from './workbook-records';
 import { workbookCheck } from './workbook-scope';
 import { healthWithdrawals } from './health-reads';
 import { healthRouter } from './health-routes';
@@ -412,6 +414,22 @@ export function registryRouter(db: Db): express.Router {
   }
 
   router.get('/workbook/check', handle((req, res) => res.json(workbookCheck(db, req.query))));
+  router.get('/workbook', (req, res, next) =>
+    handle(() => {
+      const { scope, sheets } = monthWorkbook(db, req.query);
+      // Making the file is the one asynchronous step here, out of handle()'s reach.
+      workbookFile(sheets)
+        .then((file) =>
+          res
+            .set({
+              'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              'Content-Disposition': `attachment; filename="${scope.filename}"`,
+              'Cache-Control': 'no-store',
+            })
+            .send(file),
+        )
+        .catch(next);
+    })(req, res));
 
   // Per-router, not module-level. registryRouter is a FACTORY precisely so the
   // harness can serve an `:memory:` database, and a shared store would let one
