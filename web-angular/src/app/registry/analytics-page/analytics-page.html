@@ -9,9 +9,12 @@
   <!-- HEADER + PERIOD. The period is one control that names what you are
        looking at ("Week of 2–8 Nov"), with Day / Week / Month beside it. -->
   <header class="space-y-4">
-    <div class="space-y-1">
-      <h2 appPageHeading>Milk analytics</h2>
-      <p appHelp>Milk out, what it earned, who took it and what was spent.</p>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="space-y-1">
+        <h2 appPageHeading>Milk analytics</h2>
+        <p appHelp>Milk out, what it earned, who took it and what was spent.</p>
+      </div>
+      <button appButton variant="secondary" type="button" (click)="downloadMonth()">Download month</button>
     </div>
 
     <div class="period-bar" role="group" aria-label="Review period" data-role="period-bar">

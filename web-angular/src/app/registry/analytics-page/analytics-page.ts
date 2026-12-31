@@ -11,6 +11,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { Dialog } from '@angular/cdk/dialog';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
@@ -21,6 +22,7 @@ import { RegistryApi } from "../api";
 import { WriteLog } from "../after-write";
 import { urlParams } from "../url-state";
 import { farmToday } from "../today";
+import { MonthDownload } from "../month-download/month-download";
 import { ShellActions } from "../navigation";
 import { Pagination } from "../../ui/pagination/pagination";
 import { Button } from "../../ui/button";
@@ -195,6 +197,7 @@ export class AnalyticsPage {
   private readonly writes = inject(WriteLog);
   private readonly theme = inject(Theme);
   private readonly shell = inject(ShellActions);
+  private readonly dialog = inject(Dialog);
   readonly url = urlParams({
     view: 'week',
     on: defaultAnalyticsDay(),
@@ -281,6 +284,12 @@ export class AnalyticsPage {
     if (t?.closest('[role="dialog"]')) return;
     e.preventDefault();
     this.step(e.key === '[' ? -1 : 1);
+  }
+  /** Starts on the month being viewed when that month is finished; otherwise the server picks the last finished one. */
+  protected downloadMonth() {
+    const { view, on } = this.q();
+    const viewed = view === 'month' && this.report()?.milkOut.months.find((m) => m.month === on.slice(0, 7) && !m.inProgress);
+    MonthDownload.open(this.dialog, viewed ? viewed.month : null);
   }
   updated(value: string) {
     return farmMoment(value);

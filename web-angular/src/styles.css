@@ -852,7 +852,8 @@ app-feed-editor { display: block; }
   @page { margin: 15mm; }
 }
 
-app-draft-dialog { display: block; }
+app-draft-dialog,
+app-month-download { display: block; }
 [data-overflow="false"] + .scroll-cue { display: none; }
 
 /* B3: one DOM row and one draft across all viewport sizes. */

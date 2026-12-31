@@ -1,0 +1,56 @@
+<section class="dialog-surface rounded-xl border border-line bg-surface-raised p-6 text-content-primary shadow-xl space-y-5">
+  <h2 id="month-download-title" class="text-lg font-semibold text-content-heading">Download a month</h2>
+
+  <div class="flex items-center justify-between gap-2" role="group" aria-label="Month">
+    <button appButton variant="secondary" size="sm" type="button" aria-label="Previous month" [appButtonDisabled]="atFirst()" (click)="step(-1)"><span aria-hidden="true">‹</span></button>
+    <strong data-role="month" class="text-center text-content-heading" aria-live="polite">{{ title() }}</strong>
+    <button appButton variant="secondary" size="sm" type="button" aria-label="Next month" [appButtonDisabled]="atLast()" (click)="step(1)"><span aria-hidden="true">›</span></button>
+  </div>
+
+  <fieldset class="space-y-2" [disabled]="making()">
+    <legend class="sr-only">What to download</legend>
+    <label class="flex items-center gap-2">
+      <input type="radio" name="month-download-range" value="month" [checked]="range() === 'month'" (change)="choose('month')" />
+      This month
+    </label>
+    <label class="flex items-center gap-2">
+      <input type="radio" name="month-download-range" value="all" [checked]="range() === 'all'" (change)="choose('all')" />
+      <span>Everything@if (known(); as k) {, {{ k.allLabel }}}</span>
+    </label>
+  </fieldset>
+
+  <div role="status" class="space-y-2" [attr.aria-busy]="!check() && !error()">
+    @if (check(); as c) {
+      @if (c.open.length) {
+        <p class="font-medium text-content-heading">Still open</p>
+        <ul data-role="open" class="list-disc space-y-1 pl-5">
+          @for (item of c.open; track $index) {
+            <li>{{ item }}</li>
+          }
+        </ul>
+      } @else {
+        <p>Nothing is missing that the app can see.</p>
+      }
+      @if (c.noRecord.length) {
+        <p class="text-sm text-content-secondary">No record {{ c.range === 'all' ? 'in that time' : 'this month' }} of: {{ c.noRecord.join(', ') }}</p>
+      }
+    } @else if (!error()) {
+      <p class="text-content-secondary">Checking the records…</p>
+    }
+  </div>
+
+  @if (error()) {
+    <div role="alert" class="space-y-2 rounded-lg border border-line p-3">
+      <p>{{ error() }}</p>
+      <button appButton variant="secondary" size="sm" type="button" (click)="retry()">Retry</button>
+    </div>
+  }
+
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="text-sm text-content-secondary">Includes staff wages.</p>
+    <div class="flex flex-wrap gap-3">
+      <button appButton variant="secondary" type="button" (click)="ref.close()">Cancel</button>
+      <button #main appButton type="button" data-role="download" [appButtonDisabled]="!check()" [busy]="making()" (click)="download()">{{ making() ? 'Making the file…' : 'Download Excel' }}</button>
+    </div>
+  </div>
+</section>

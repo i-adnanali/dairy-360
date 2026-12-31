@@ -4,6 +4,7 @@ import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import type { AnalyticsReport } from '@dairy/shared';
 import { AnalyticsPage, defaultAnalyticsDay } from "./analytics-page/analytics-page";
 import { RegistryApi } from './api';
+import { MonthDownload } from './month-download/month-download';
 
 function report(): AnalyticsReport {
   const coverage = {
@@ -181,6 +182,22 @@ describe('Owner analytics', () => {
     (f.componentInstance as any).moveBucket(1);
     await f.whenStable();
     expect(router.url).toContain('detailSession=evening');
+  });
+  it('Download month passes a finished month being viewed, otherwise lets the server choose', async () => {
+    const f = await mount(async () => report());
+    const opened = vi.spyOn(MonthDownload, 'open').mockReturnValue(undefined as never);
+    const press = async (queryParams: Record<string, string>) => {
+      await TestBed.inject(Router).navigate([], { queryParams });
+      await new Promise((r) => setTimeout(r, 0));
+      f.detectChanges();
+      ([...f.nativeElement.querySelectorAll('button')] as HTMLButtonElement[]).find((b) => b.textContent?.trim() === 'Download month')!.click();
+      return opened.mock.calls.at(-1)?.[1];
+    };
+    expect(await press({ view: 'month', on: '2026-08-10' })).toBe('2026-08');
+    expect(await press({ view: 'month', on: '2026-09-10' })).toBeNull(); // in progress
+    expect(await press({ view: 'month', on: '2025-01-10' })).toBeNull(); // no records
+    expect(await press({ view: 'week', on: '2026-08-10' })).toBeNull();
+    opened.mockRestore();
   });
   it('pages through the API and resets page when a filter changes', async () => {
     const api = vi.fn(async (q: Record<string, string>) => {

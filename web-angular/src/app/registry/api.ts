@@ -83,6 +83,15 @@ function toApiError(e: unknown): ApiError {
   return new ApiError({ error: 'unknown', message: String(e) }, false);
 }
 
+/** A request for a file gets its refusal as a file too: read it, so the server's own words reach the owner. */
+async function refusalInBlob(e: unknown): Promise<unknown> {
+  if (!(e instanceof HttpErrorResponse) || !(e.error instanceof Blob)) return e;
+  const text = await e.error.text();
+  let error: unknown = text;
+  try { error = JSON.parse(text); } catch { /* not the server's own refusal; toApiError explains it by status */ }
+  return new HttpErrorResponse({ error, status: e.status, statusText: e.statusText, url: e.url ?? undefined });
+}
+
 async function unwrap<T>(p: Promise<T>): Promise<T> {
   try {
     return await p;
@@ -121,6 +130,17 @@ export class RegistryApi {
 
   analytics(query: Record<string, string>): Promise<import('@dairy/shared').AnalyticsReport> {
     return unwrap(firstValueFrom(this.http.get<import('@dairy/shared').AnalyticsReport>(`${BASE}/analytics/overview`, { params: query })));
+  }
+
+  workbookCheck(query: Record<string, string>): Promise<import('@dairy/shared').WorkbookCheck> {
+    return unwrap(firstValueFrom(this.http.get<import('@dairy/shared').WorkbookCheck>(`${BASE}/workbook/check`, { params: query })));
+  }
+  workbookFile(query: Record<string, string>): Promise<Blob> {
+    return unwrap(
+      firstValueFrom(this.http.get(`${BASE}/workbook`, { params: query, responseType: 'blob' })).catch(async (e: unknown) => {
+        throw await refusalInBlob(e);
+      }),
+    );
   }
 
   feedGet<T>(path: string): Promise<T> {
