@@ -160,7 +160,7 @@ const dates = (list: string[], count = list.length) =>
   list.slice(-SHOWN).join(", ") + (count > SHOWN ? ` and ${count - SHOWN} earlier` : "");
 const people = (list: string[]) =>
   list.slice(0, SHOWN).join(", ") + (list.length > SHOWN ? ` and ${list.length - SHOWN} more` : "");
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function workbookCheck(db: Db, query: Record<string, unknown>, now = new Date()): WorkbookCheck {
   return db.transaction(() => {

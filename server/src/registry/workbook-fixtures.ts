@@ -6,6 +6,7 @@ import { freshDb } from "./fixtures";
 import { recordPayment } from "./ledger";
 import type { Db } from "./schema";
 import type { DestinationKind, MilkingSession } from "./types";
+import type { Cell, CellValue, SheetTable } from "./workbook-milk";
 
 /** Farm time is UTC+5, so this is 15:00 on 3 November 2026. */
 export const NOW = new Date("2026-11-03T10:00:00Z");
@@ -61,3 +62,25 @@ export const feedDay = (db: Db, on: string, complete = true) =>
     on, lines: [], fresh_status: "none",
     additional_status: complete ? "none" : "unknown", assessment: "not_applicable",
   });
+
+/** The plain value of a table's cell, whatever kind it carries. */
+export const plain = (c: Cell): CellValue => (c !== null && typeof c === "object" ? c.value : c);
+/** Read a table the way a person does: by its headings. */
+export function read(t: SheetTable) {
+  const at = (heading: string) => {
+    const i = t.columns.findIndex((c) => c.heading === heading);
+    if (i < 0) throw new Error(`${t.name} has no "${heading}" column`);
+    return i;
+  };
+  const rows = t.rows.map((r) => r.map(plain));
+  return {
+    rows,
+    headings: t.columns.map((c) => c.heading),
+    notes: t.notes.join(" "),
+    col: (heading: string) => rows.map((r) => r[at(heading)]),
+    sum: (heading: string) => rows.reduce((n, r) => n + Number(r[at(heading)] ?? 0), 0),
+    /** The rows holding every given value, as `{ heading: value }`. */
+    where: (...values: CellValue[]) =>
+      rows.filter((r) => values.every((v) => r.includes(v))).map((r) => Object.fromEntries(t.columns.map((c, i) => [c.heading, r[i]]))),
+  };
+}
