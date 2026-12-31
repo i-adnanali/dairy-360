@@ -120,8 +120,21 @@ Two animals measured at 10 L in both sessions yield 40 L, four measured slots an
 
 Entirely absent historical sessions are enumerated from effective lactations. Today's absent rows are pending. Approximate roster dates and unexpected rows limit confident comparisons. Current week/month comparisons exclude today and show exact ranges and eligible day counts.
 
+## Month workbook
+
+**Download month** in the header makes an Excel file of one month, or of everything since the first milk record. It is for the owner to keep, and it reuses the calculations above, so its figures match the screens.
+
+- **Tabs, always these and in this order:** Summary, Months, Milk by day, Milk entries, Buyers, Wages, Payments, Feed and crops, Feeding days, Herd, Herd events, Milking, Health. An empty tab says "Nothing recorded".
+- **Before the download** the dialog lists what is still open: unanswered sessions, missing prices, unrecorded or partial feeding days, missing wages, and buyers or staff with a balance and no payment since the month ended. None of it blocks the download, and Summary repeats it. A part payment counts as a payment here; the Buyers tab still shows what is owed.
+- **Kinds with no record at all** in the month are listed apart from gaps: the app cannot know whether there was anything to record.
+- **An empty cell means not recorded**, never zero. The current month is marked "so far". Herd is as of the day of the download.
+- **Kept apart:** fodder money is never in the milk figures, and health costs are only on the Health tab. There is no profit figure and there are no formulas.
+- **Approximate dates:** a record known only by its month is in that month and prints as "Oct 2026". One known only by its year is left out of a single month, with a note above the table, and is in "Everything".
+
+The file holds names, wages and balances. The server neither stores nor caches it, and `*.xlsx` is ignored by git.
+
 ## Limits and evidence
 
-No tank carryover, automatic loss/clinical alarm, unbounded public export or new materialized-total schema is introduced. Dedicated server paging for composite histories and analytics exports remain future work. Measurement practice and real-farm adoption are not established by synthetic fixtures.
+No tank carryover, automatic loss/clinical alarm, unbounded public export or new materialized-total schema is introduced. Dedicated server paging for composite histories remains future work. The only export is the month workbook above; no view can export just what it shows. Measurement practice and real-farm adoption are not established by synthetic fixtures.
 
 [Testing and analytics harness](../../guides/testing.md) owns commands. [Original analytics record](../../records/ANALYTICS_SPEC.md) retains performance measurements and delivery results. [Current UI evidence](../ui/acceptance-status.md) distinguishes exercised browser workflows from unperformed acceptance.
