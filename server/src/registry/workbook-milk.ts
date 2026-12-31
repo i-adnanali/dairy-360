@@ -134,7 +134,9 @@ function summary(
     line("Estimated entries", "number", estimates, data.rows.length ? `Of ${count(data.rows.length, "milk entry", "milk entries")}` : null),
     ...(check.open.length ? check.open : ["Nothing is missing that the app can see."]).map((o) => line("Still open", "text", o)),
     ...check.noRecord.map((n) => line("No record of", "text", n)),
-    ...dayNotes(data.rows, [...data.by.values()]).sort((a, b) => a.on.localeCompare(b.on)).map((n) => line("Unusual day", "date", n.on, unusual(n))),
+    ...[...dayNotes(data.rows, [...data.by.values()]).map((n) => ({ on: n.on, text: unusual(n) })), ...entryNotes(data.rows, data.by)]
+      .sort((a, b) => a.on.localeCompare(b.on))
+      .map((n) => line("Unusual day", "date", n.on, n.text)),
   );
   return { name: "Summary", notes: [], columns: [column("Item", "text", 26), column("Figure", "text", 30), column("Note", "text", 70)], rows };
 }
@@ -143,6 +145,23 @@ const unusual = (n: DayNote) =>
   n.litres === null
     ? `${n.names.join(", ")} took none${n.text ? `: ${n.text}` : ""}`
     : `${n.names.join(", ")} took ${n.litres} L${n.text ? `: ${n.text}` : ""}`;
+
+/**
+ * Notes `dayNotes` leaves out, such as a regular buyer's share still to be
+ * added. A note repeated from day to day only says where the figure came from,
+ * so only one that belongs to a single day is unusual.
+ */
+function entryNotes(rows: DispatchRow[], by: Map<string, DestinationRow>): { on: string; text: string }[] {
+  const days = new Map<string, Set<string>>();
+  for (const d of rows) if (d.note) days.set(d.note, (days.get(d.note) ?? new Set()).add(d.occurred_on));
+  const found = new Map<string, { on: string; text: string }>();
+  for (const d of rows) {
+    const taker = by.get(d.destination_id);
+    if (!d.note || !taker || days.get(d.note)!.size > 1 || (d.status === "taken" && !taker.standing)) continue;
+    found.set(d.destination_id + d.note, { on: d.occurred_on, text: `${taker.name}: ${d.note}` });
+  }
+  return [...found.values()];
+}
 
 function months(buckets: AnalyticsBucket[], scope: WorkbookScope, costsOf: (month: string) => CostTotals): SheetTable {
   return {

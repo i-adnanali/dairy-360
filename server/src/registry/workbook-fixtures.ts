@@ -30,14 +30,14 @@ export function milk(
   db: Db,
   on: string,
   session: MilkingSession,
-  entries: Record<string, number | null | { litres: number; note: string } | { reason: string }>,
+  entries: Record<string, number | null | { litres: number; note: string } | { reason: string; note?: string }>,
 ) {
   saveDispatchSession(db, {
     occurred_on: on, session, provenance: BY,
     entries: Object.entries(entries).map(([destination_id, v]) => {
       if (v === null) return { destination_id, status: "none" as const, reason: "did not come" };
       if (typeof v === "number") return { destination_id, status: "taken" as const, litres: v };
-      if ("reason" in v) return { destination_id, status: "none" as const, reason: v.reason };
+      if ("reason" in v) return { destination_id, status: "none" as const, reason: v.reason, note: v.note };
       return { destination_id, status: "taken" as const, litres: v.litres, note: v.note };
     }),
   });

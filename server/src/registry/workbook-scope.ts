@@ -122,7 +122,16 @@ export function healthDate(r: HealthRecord): { on: string; precision: DatePrecis
   return { on: farmToday(new Date(r.recorded_at)), precision: "day" };
 }
 /** Everything about an animal's health; the product list is a catalogue, not a record. */
-export const healthRecords = (db: Db) => healthList(db).filter((r) => r.entity !== "products");
+export function healthRecords(db: Db): HealthRecord[] {
+  // Every change stamps the record again; only its first revision knows the day it was entered.
+  const entered = new Map(
+    (db.prepare("SELECT record_id, recorded_at FROM registry_health_revisions WHERE revision = 1").all() as { record_id: string; recorded_at: string }[])
+      .map((r) => [r.record_id, r.recorded_at]),
+  );
+  return healthList(db)
+    .filter((r) => r.entity !== "products")
+    .map((r) => ({ ...r, recorded_at: entered.get(r.id) ?? r.recorded_at }));
+}
 
 export function costData(db: Db): CostData {
   return {

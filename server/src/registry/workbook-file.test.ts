@@ -50,6 +50,12 @@ test("text starting with = stays text, and a stray control character cannot brea
   assert.equal(rows[2][5], "abc <&> \"d\"\nnext");
   assert.ok(!part(await workbookFile([t]), "xl/worksheets/sheet1.xml").includes("<f>"));
 });
+test("a text too long for one Excel cell is cut, and says so, instead of stopping the download", async () => {
+  const [rows] = await back(table([[null, null, null, null, null, "x".repeat(40_000)], [null, null, null, null, null, "y".repeat(32_767)]]));
+  assert.equal(String(rows[1][5]).length, 32_767);
+  assert.match(String(rows[1][5]), /x… \(cut: too long for Excel\)$/);
+  assert.equal(rows[2][5], "y".repeat(32_767));
+});
 test("an empty table says Nothing recorded under its headings", async () => {
   const [rows] = await back(table([]));
   assert.equal(rows[0][5], "text");

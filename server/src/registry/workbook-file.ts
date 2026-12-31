@@ -6,7 +6,13 @@ const TWO_DECIMALS = "#,##0.00";
 /** XML cannot hold these, so one of them pasted into a note would make Excel "repair" the file. */
 const UNPRINTABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g;
 
-const words = (value: string): ExcelCell => ({ value: value.replace(UNPRINTABLE, ""), type: String });
+/** Excel's own limit for one cell. The library refuses the whole file over it. */
+const LONGEST = 32_767, CUT = "… (cut: too long for Excel)";
+
+function words(value: string): ExcelCell {
+  const clean = value.replace(UNPRINTABLE, "");
+  return { value: clean.length > LONGEST ? clean.slice(0, LONGEST - CUT.length) + CUT : clean, type: String };
+}
 /** Midnight UTC, which is what Excel stores: a farm date never moves with the laptop's time zone. */
 const day = (on: string, format: string): ExcelCell => ({ value: new Date(`${on}T00:00:00.000Z`), type: Date, format });
 

@@ -10,7 +10,7 @@ import { rebuild } from "./projectStore";
 import type { Db } from "./schema";
 import { BY, NOW, farm, feed, feedDay, milk, read, taker } from "./workbook-fixtures";
 import { monthWorkbook } from "./workbook-records";
-import { costData } from "./workbook-scope";
+import { costData, workbookCheck } from "./workbook-scope";
 
 const TABS = ["Summary", "Months", "Milk by day", "Milk entries", "Buyers", "Wages", "Payments", "Feed and crops", "Feeding days", "Herd", "Herd events", "Milking", "Health"];
 const sheet = (db: Db, name: string, q: Record<string, unknown> = {}, now = NOW) =>
@@ -179,5 +179,18 @@ test("health: no voided records or medicine list; tasks by due date; a rupee cos
   assert.match(h.notes, /A plan is dated by the day it was entered\./);
   // Nothing from Health reaches the costs.
   assert.match(String(sheet(db, "Summary").where("Total costs")[0].Note), /Health tab only/);
+  db.close();
+});
+test("a plan stays in the month it was entered, also when it is finished later", (t) => {
+  const db = cleanHerd(), animal_id = (db.prepare("SELECT id FROM registry_animals LIMIT 1").get() as { id: string }).id;
+  milk(db, "2026-10-01", "morning", { [taker(db, "House", "home")]: 1 });
+  const by = { recorded_by: "test", source_form: "direct_entry" };
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-10T08:00:00Z") });
+  const plan = healthSave(db, "plans", { ...by, animal_id, kind: "treatment", instructions: "Five days of mineral mix", prescriber: "Dr Test", status: "active" });
+  t.mock.timers.setTime(Date.parse("2026-11-02T08:00:00Z"));
+  healthSave(db, "plans", { ...by, status: "completed", expected_revision: plan.revision, correction_reason: "done" }, plan.id);
+  assert.deepEqual(sheet(db, "Health", { month: "2026-10" }).where("Plan").map((r) => [r.Date, r.Status]), [["2026-10-10", "completed"]]);
+  assert.deepEqual(sheet(db, "Health", { month: "2026-11" }).where("Plan"), []);
+  assert.ok(!workbookCheck(db, { month: "2026-10" }, NOW).noRecord.includes("health"));
   db.close();
 });

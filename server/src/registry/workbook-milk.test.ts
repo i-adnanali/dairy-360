@@ -100,6 +100,19 @@ test("Milk by day tells none from not entered", () => {
   assert.match(String(b.note("Milk out")), /4 answers missing/);
   f.db.close();
 });
+test("a note on a regular buyer's milk is on Summary, unless it repeats from day to day", () => {
+  const f = farm();
+  for (const s of ["morning", "evening"] as const) {
+    milk(f.db, "2026-10-10", s, { [f.a]: { litres: 3, note: "Share of the free day still to be added" }, [f.house]: { litres: 2, note: "Fixed daily amount" } });
+    milk(f.db, "2026-10-11", s, { [f.a]: 6, [f.house]: { litres: 2, note: "Fixed daily amount" } });
+  }
+  milk(f.db, "2026-10-12", "morning", { [f.a]: { reason: "free milk day", note: "60 L to be added when he tells us" }, [f.house]: 2 });
+  assert.deepEqual(book(f.db).sheet("Summary").where("Unusual day").map((r) => [r.Figure, r.Note]), [
+    ["2026-10-10", "Buyer A: Share of the free day still to be added"],
+    ["2026-10-12", "Buyer A took none: free milk day"],
+    ["2026-10-12", "Buyer A: 60 L to be added when he tells us"]]);
+  f.db.close();
+});
 test("two takers with the same name keep their own columns", () => {
   const f = farm(), one = taker(f.db, "Ali", "household", false), two = taker(f.db, "Ali", "household", false);
   milk(f.db, "2026-10-10", "morning", { [f.a]: 6, [f.house]: 2, [one]: 1, [two]: 3 });

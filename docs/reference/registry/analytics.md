@@ -122,7 +122,7 @@ Entirely absent historical sessions are enumerated from effective lactations. To
 
 ## Month workbook
 
-**Download month** in the header makes an Excel file of one month, or of everything since the first milk record. It is for the owner to keep, and it reuses the calculations above, so its figures match the screens.
+**Download month** in the header makes an Excel file of one month, or of everything since the first record. It is for the owner to keep, and it reuses the calculations above, so its figures match the screens.
 
 - **Tabs, always these and in this order:** Summary, Months, Milk by day, Milk entries, Buyers, Wages, Payments, Feed and crops, Feeding days, Herd, Herd events, Milking, Health. An empty tab says "Nothing recorded".
 - **Before the download** the dialog lists what is still open: unanswered sessions, missing prices, unrecorded or partial feeding days, missing wages, and buyers or staff with a balance and no payment since the month ended. None of it blocks the download, and Summary repeats it. A part payment counts as a payment here; the Buyers tab still shows what is owed.
