@@ -33,7 +33,13 @@ Current reference for owner production and dispatch analytics. Metric definition
   this scope difference and keep animal controls outside reconciliation.
 - A session filter also holds for a picked day: the day's figures are that
   session's, and the page names it.
+- Day, Week and Month open around the day picked on the chart, and Week and Month
+  keep it picked. Choosing a session keeps it too. In the day view the pick is a
+  session, so either choice clears it.
 - Save view, period, date, session, search, sort and page in URL query parameters.
+- Links carry what was being looked at: a feed opens its own purchases between the
+  dates its cost covers, wages their payroll month, and a buyer's page starts at the
+  month on view. Back returns to the same place, with the days table as it was.
 
 ## Milk out and sales
 

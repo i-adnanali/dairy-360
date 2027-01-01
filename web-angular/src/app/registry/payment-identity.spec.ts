@@ -85,6 +85,45 @@ for (const component of [DestinationDetail, PersonDetail]) {
   });
 }
 
+describe('a buyer opened at one month', () => {
+  const month = (m: string) => ({ month: m, litres: 1, billed_minor: 0, paid_minor: 0, closing_minor: 0, dispatches: [], payments: [] });
+  const original = HTMLElement.prototype.scrollIntoView;
+  let reads = 0;
+  afterEach(() => { HTMLElement.prototype.scrollIntoView = original; });
+  const open = async (asked?: string) => {
+    const seen: (string | null)[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { seen.push(this.getAttribute('data-month')); };
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
+      { provide: RegistryApi, useValue: { statement: async (id: string) => (++reads, { ...statement(id), months: [month('2026-10'), month('2026-11'), month('2026-12')] }),
+        recordPayment: async () => ({ id: 'payment', amount_minor: 1000 }) } }] });
+    TestBed.inject(Session).set('direct_entry', 'tester');
+    const fixture = TestBed.createComponent(DestinationDetail);
+    fixture.componentRef.setInput('id', 'A');
+    if (asked) fixture.componentRef.setInput('month', asked);
+    fixture.detectChanges();
+    // The record loads first; wait for its months, or "stayed at the top" proves nothing.
+    await vi.waitFor(() => expect(fixture.nativeElement.querySelectorAll('[data-month]').length).toBe(3));
+    await fixture.whenStable();
+    return { seen, fixture };
+  };
+  it('goes to that month once, not again after a payment', async () => {
+    reads = 0;
+    const { seen, fixture } = await open('2026-12');
+    expect(seen).toEqual(['2026-12']);
+    const view = fixture.componentInstance as any;
+    view.amount.set('10');
+    await view.submitPayment(new Event('submit'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(reads).toBe(2);
+    expect(seen).toEqual(['2026-12']);
+  });
+  it('stays at the top without a month, or with one that has no record', async () => {
+    expect((await open()).seen).toEqual([]);
+    TestBed.resetTestingModule();
+    expect((await open('2026-08')).seen).toEqual([]);
+  });
+});
+
 it('parses signed adjustments without changing unsigned money entry', () => {
   expect(signedRupeesToMinor('-10.25')).toBe(-1025);
   expect(signedRupeesToMinor('+10')).toBe(1000);

@@ -26,7 +26,7 @@ import { LocalPagination } from "../../ui/local-pagination/local-pagination";
 // with an occasional household, so a stored period would have to be
 // per-destination and per-run rather than a calendar month.
 
-import { ChangeDetectionStrategy, ChangeDetectorRef, HostListener, Component, computed, inject, input, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, ChangeDetectorRef, Injector, HostListener, Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ChipGroup } from "../chip-group/chip-group";
@@ -143,6 +143,10 @@ export class DestinationDetail {
 
   /** Bound from the route by withComponentInputBinding(). */
   readonly id = input.required<string>();
+  /** `?month=2026-12`: the month a link was about. The page starts at the first one. */
+  readonly month = input<string>();
+  private readonly injector = inject(Injector);
+  private opened = false;
 
   protected readonly statement = signal<Statement | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -202,6 +206,7 @@ export class DestinationDetail {
       if (sequence !== this.loadSequence || id !== this.id()) return;
       this.loadedId = id;
       this.statement.set(statement);
+      this.openMonth();
     } catch (e) {
       if (sequence !== this.loadSequence || id !== this.id()) return;
       this.statement.set(null);
@@ -209,6 +214,16 @@ export class DestinationDetail {
     }
   }
 
+  /** Once: a payment reloads the statement, and must not move the page. */
+  private openMonth(): void {
+    const month = this.month();
+    if (this.opened || !month) return;
+    this.opened = true;
+    afterNextRender(() => {
+      const sections: HTMLElement[] = [...this.element.nativeElement.querySelectorAll('[data-month]')];
+      sections.find((s) => s.dataset['month'] === month)?.scrollIntoView({ block: 'start' });
+    }, { injector: this.injector });
+  }
 
   protected unpriced(s: Statement): number {
     return s.months.reduce(

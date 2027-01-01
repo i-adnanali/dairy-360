@@ -182,6 +182,7 @@ export class FeedPage {
       this.period.set('');
       this.mode = this.route.snapshot.data['feedMode'] ?? 'overview';
       this.id = this.route.snapshot.paramMap.get('id') ?? '';
+      this.itemFilter = this.route.snapshot.queryParamMap.get('item') ?? '';
       this.from = this.route.snapshot.queryParamMap.get('from') ?? '';
       this.to = this.route.snapshot.queryParamMap.get('to') ?? this.today;
       void this.load();

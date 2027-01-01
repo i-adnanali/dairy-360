@@ -20,14 +20,14 @@
     <div class="period-bar" role="group" aria-label="Review period" data-role="period-bar">
       <div appSegmented role="group" aria-label="Period length">
         @for (v of views; track v.value) {
-          <button type="button" [attr.aria-pressed]="q().view === v.value" (click)="change({ view: v.value })">{{ v.label }}</button>
+          <button type="button" [attr.aria-pressed]="q().view === v.value" (click)="setView(v.value)">{{ v.label }}</button>
         }
       </div>
       <div class="stepper">
         <button type="button" class="step" [attr.aria-label]="'Previous ' + periodNoun()" [title]="'Previous ' + periodNoun() + ' ( [ )'" aria-keyshortcuts="[" (click)="step(-1)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
         </button>
-        <label class="period-name">
+        <label class="period-name" [attr.data-view]="q().view">
           <span class="sr-only">Go to date</span>
           <strong data-role="period-label">{{ periodLabel() }}</strong>
           <input #date type="date" [class.is-typing]="typing()" [value]="q().on" [min]="firstDate" [max]="lastDate()"
@@ -39,7 +39,7 @@
       </div>
       <div appSegmented role="group" aria-label="Session">
         @for (s of sessions; track s.value) {
-          <button type="button" [attr.aria-pressed]="q().session === s.value" (click)="change({ session: s.value })">{{ s.label }}</button>
+          <button type="button" [attr.aria-pressed]="q().session === s.value" (click)="setSession(s.value)">{{ s.label }}</button>
         }
       </div>
       <p class="period-meta" role="status">
@@ -308,7 +308,7 @@
               @for (t of r.milkOut.takers; track t.id) {
                 <tr>
                   <th appCell scope="row" class="font-normal">
-                    <a appTextLink tone="strong" [routerLink]="['/milk/buyers', t.id]">{{ t.name }}</a>
+                    <a appTextLink tone="strong" [routerLink]="['/milk/buyers', t.id]" [queryParams]="buyerMonth()">{{ t.name }}</a>
                     <span class="text-content-muted"> · {{ kindLabel(t) }}</span>
                   </th>
                   <td appCell numeric data-label="Milk">{{ litres(t.litres) }}</td>

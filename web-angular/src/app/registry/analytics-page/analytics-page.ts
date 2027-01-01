@@ -21,6 +21,7 @@ import { Theme } from "../../core/theme";
 import { RegistryApi } from "../api";
 import { WriteLog } from "../after-write";
 import { urlParams } from "../url-state";
+import { returnPlace } from "../return-place";
 import { farmToday } from "../today";
 import { MonthDownload } from "../month-download/month-download";
 import { ShellActions } from "../navigation";
@@ -32,6 +33,9 @@ import { HelpText, TextLink } from "../../ui/text";
 import { farmMoment } from "../today";
 import { feedDay, feedLabel, feedWeekday } from "../feed-format";
 import { formatMinor } from "../money";
+
+/** Where the reader was, for Back from a linked record: how far down, and the days table. */
+const place = { top: 0, table: false };
 
 /** One figure at one certainty, with the qualifier §6.1 puts after it. */
 export interface Amount {
@@ -235,7 +239,8 @@ export class AnalyticsPage {
     const q = this.url.value();
     return { ...q, sort: q.sort || 'identifier', direction: q.direction || 'asc' };
   });
-  readonly showData = signal(false);
+  private readonly place = returnPlace(place);
+  readonly showData = signal(this.place.back && place.table);
   readonly report = signal<AnalyticsReport | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
@@ -245,6 +250,7 @@ export class AnalyticsPage {
   private reportKey = '';
   readonly visiblePage = computed(() => this.report()!.production);
   constructor() {
+    effect(() => void (place.table = this.showData()));
     effect(() => {
       this.revision();
       this.shell.recheck();
@@ -272,6 +278,7 @@ export class AnalyticsPage {
       if (request !== this.request) return;
       this.report.set(r);
       this.reportKey = key;
+      this.place.restore();
       if (r.production.page !== Number(q['page'])) this.url.set({ page: r.production.page === 1 ? '' : '' + r.production.page });
     } catch (e) {
       if (request === this.request) {
@@ -288,6 +295,16 @@ export class AnalyticsPage {
       page: '',
       ...(clearDetail ? { detailOn: '', detailSession: '' } : {}),
     });
+  }
+  /** Another length of period, around the day picked on the chart. In the day view the day IS the pick. */
+  protected setView(view: string) {
+    const { view: was, detailOn } = this.q();
+    const day = was === 'day' ? '' : detailOn;
+    this.change({ view, ...(day ? { on: day } : {}) }, !day || view === 'day');
+  }
+  /** A picked day stays picked for one session of it. In the day view the pick is a session, which this replaces. */
+  protected setSession(session: string) {
+    this.change({ session }, this.q().view === 'day');
   }
   /** The period on show holds today or comes after it: there is no later one to read. */
   protected atLatest(): boolean {
@@ -516,14 +533,26 @@ export class AnalyticsPage {
   protected costKind(c: CostRow): string {
     return { feed: 'Feed', wages: 'Payroll', crop: 'Crop' }[c.kind];
   }
-  /** Payroll opens on the current month, so the link names the month the wages are for. */
-  protected costParams(c: CostRow): { from: string; to: string } | null {
+  /**
+   * What the record's page should open on. Payroll opens on the current month, so
+   * the link names the month the wages are for; purchases open on every feed, so
+   * it names this one and the dates its cost is counted over.
+   */
+  protected costParams(c: CostRow): { item?: string; from: string; to: string } | null {
+    if (c.kind === 'feed') {
+      const day = this.selected()?.on, scope = this.report()!.scope;
+      return { item: c.id, from: day ?? scope.from, to: day ?? scope.to };
+    }
     if (!c.month) return null;
     const [y, m] = c.month.split('-').map(Number);
     return { from: `${c.month}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
   }
   protected costLink(c: CostRow): string[] {
     return c.kind === 'wages' ? ['/labour/payroll'] : c.kind === 'crop' ? ['/feed/crops', c.id] : ['/feed/purchases'];
+  }
+  /** A buyer's page lists every month from the first: this is the one being looked at. */
+  protected buyerMonth(): { month: string } {
+    return { month: (this.selected()?.on ?? this.q().on).slice(0, 7) };
   }
   protected costCount(c: CostRow): string {
     const [one, many] = { feed: ['purchase', 'purchases'], wages: ['person', 'people'], crop: ['expense', 'expenses'] }[c.kind];

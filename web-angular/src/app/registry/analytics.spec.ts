@@ -715,7 +715,6 @@ describe('analytics page: only true statements', () => {
     const href = (name: string) =>
       [...el.querySelectorAll<HTMLAnchorElement>('[data-role="costs"] a')].find((a) => text(a) === name)?.getAttribute('href');
     expect(href('Wages')).toBe('/labour/payroll?from=2026-02-01&to=2026-02-28');
-    expect(href('Khal')).toBe('/feed/purchases');
   });
   it('names the session of a picked day when only one is shown', async () => {
     const r = report();
@@ -839,3 +838,131 @@ describe('analytics page: only true statements', () => {
 function jasmineLike(o: Record<string, unknown>) {
   return expect.objectContaining(o);
 }
+
+describe('analytics page: finding your way', () => {
+  const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const settle = async (f: Awaited<ReturnType<typeof mount>>) => {
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    f.detectChanges();
+  };
+  const go = async (f: Awaited<ReturnType<typeof mount>>, queryParams: Record<string, string>) => {
+    await TestBed.inject(Router).navigate([], { queryParams });
+    await settle(f);
+  };
+  const press = async (f: Awaited<ReturnType<typeof mount>>, label: string) => {
+    ([...f.nativeElement.querySelectorAll('.period-bar button')] as HTMLButtonElement[]).find((b) => text(b) === label)!.click();
+    await settle(f);
+  };
+  const place = (f: Awaited<ReturnType<typeof mount>>) => {
+    const { view, on, session, detailOn, detailSession } = f.componentInstance.q();
+    return { view, on, session, detailOn, detailSession };
+  };
+  /** December, with the 10th picked on the chart. */
+  const picked = { view: 'month', on: '2026-12-01', detailOn: '2026-12-10', detailSession: 'all' };
+
+  it('Day opens the day picked on the chart', async () => {
+    const f = await mount(async () => report());
+    await go(f, picked);
+    await press(f, 'Day');
+    expect(place(f)).toEqual({ view: 'day', on: '2026-12-10', session: 'all', detailOn: '', detailSession: '' });
+  });
+  it('Week opens the week of the picked day, with the day still picked', async () => {
+    const f = await mount(async () => report());
+    await go(f, picked);
+    await press(f, 'Week');
+    expect(place(f)).toEqual({ view: 'week', on: '2026-12-10', session: 'all', detailOn: '2026-12-10', detailSession: 'all' });
+  });
+  it('Month opens the month of the picked day when a week holds two', async () => {
+    const f = await mount(async () => report());
+    await go(f, { view: 'week', on: '2026-12-01', detailOn: '2026-11-30', detailSession: 'all' });
+    await press(f, 'Month');
+    expect(place(f)).toEqual({ view: 'month', on: '2026-11-30', session: 'all', detailOn: '2026-11-30', detailSession: 'all' });
+  });
+  it('Week from a day keeps the day and lets go of the session picked in it', async () => {
+    const f = await mount(async () => report());
+    await go(f, { view: 'day', on: '2026-12-10', detailOn: '2026-12-10', detailSession: 'morning' });
+    await press(f, 'Week');
+    expect(place(f)).toEqual({ view: 'week', on: '2026-12-10', session: 'all', detailOn: '', detailSession: '' });
+  });
+  it('Morning keeps the picked day, except in a day, where the pick is a session', async () => {
+    const f = await mount(async () => report());
+    await go(f, picked);
+    await press(f, 'Morning');
+    expect(place(f)).toEqual({ ...picked, session: 'morning' });
+    await go(f, { view: 'day', on: '2026-12-10', detailOn: '2026-12-10', detailSession: 'evening' });
+    await press(f, 'Morning');
+    expect(place(f)).toEqual({ view: 'day', on: '2026-12-10', session: 'morning', detailOn: '', detailSession: '' });
+  });
+
+  const hrefs = (f: Awaited<ReturnType<typeof mount>>, role: string) =>
+    Object.fromEntries([...(f.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(`[data-role="${role}"] a`)].map((a) => [text(a), a.getAttribute('href')]));
+  it('a feed opens its own purchases, of the period or the picked day', async () => {
+    const r = report();
+    r.scope = { ...r.scope, view: 'month', on: '2026-09-01', from: '2026-09-01', to: '2026-09-30' };
+    r.buckets = [{ ...r.buckets[0], key: '2026-09-14', session: 'all' }];
+    const f = await mount(async () => r);
+    await go(f, { view: 'month', on: '2026-09-01' });
+    expect(hrefs(f, 'costs')['Khal']).toBe('/feed/purchases?item=k&from=2026-09-01&to=2026-09-30');
+    await go(f, { view: 'month', on: '2026-09-01', detailOn: '2026-09-14', detailSession: 'all' });
+    expect(hrefs(f, 'costs')['Chokar']).toBe('/feed/purchases?item=c&from=2026-09-14&to=2026-09-14');
+  });
+  it('a buyer opens at the month being looked at', async () => {
+    const r = report();
+    r.buckets = [{ ...r.buckets[0], key: '2026-08-31', on: '2026-08-31', session: 'all' }];
+    const f = await mount(async () => r);
+    await go(f, { view: 'week', on: '2026-09-02' });
+    expect(hrefs(f, 'takers')['Buyer']).toBe('/milk/buyers/b?month=2026-09');
+    await go(f, { view: 'week', on: '2026-09-02', detailOn: '2026-08-31', detailSession: 'all' });
+    expect(hrefs(f, 'takers')['Buyer']).toBe('/milk/buyers/b?month=2026-08');
+  });
+
+  describe('coming back', () => {
+    let main: HTMLElement;
+    const scrolledTo = vi.fn();
+    beforeEach(() => {
+      main = document.createElement('main');
+      main.scrollTo = scrolledTo as never;
+      document.body.append(main);
+      scrolledTo.mockClear();
+    });
+    afterEach(() => main.remove());
+    /** A first visit, scrolled down with the days table open, then left. */
+    const visit = async () => {
+      const f = await mount(async () => report());
+      f.componentInstance.showData.set(true);
+      await settle(f);
+      main.scrollTop = 640;
+      main.dispatchEvent(new Event('scroll'));
+      f.destroy();
+      TestBed.resetTestingModule();
+    };
+    const arrive = async (trigger: 'popstate' | 'imperative') => {
+      const spy = vi.spyOn(Router.prototype, 'getCurrentNavigation').mockReturnValue({ trigger } as never);
+      const f = await mount(async () => report());
+      await settle(f);
+      spy.mockRestore();
+      return f;
+    };
+    it('Back returns to the same place, with the days table still open', async () => {
+      await visit();
+      const f = await arrive('popstate');
+      expect(f.componentInstance.showData()).toBe(true);
+      expect(scrolledTo).toHaveBeenCalledWith({ top: 640 });
+      // Once: a later load must not pull the page back.
+      scrolledTo.mockClear();
+      f.componentInstance.refresh();
+      await settle(f);
+      expect(scrolledTo).not.toHaveBeenCalled();
+    });
+    it('a link opens it at the top with the table closed, and forgets the old place', async () => {
+      await visit();
+      const f = await arrive('imperative');
+      expect(f.componentInstance.showData()).toBe(false);
+      f.destroy();
+      TestBed.resetTestingModule();
+      await arrive('popstate');
+      expect(scrolledTo).not.toHaveBeenCalled();
+    });
+  });
+});

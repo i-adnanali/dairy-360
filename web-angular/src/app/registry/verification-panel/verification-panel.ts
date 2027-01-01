@@ -6,7 +6,6 @@ import { errorText, labourPresentation, precisionWords, sentence, violationHeadi
 import { readableParts } from "../precision-display";
 import { farmMoment } from "../today";
 import { Button } from "../../ui/button";
-import { Router } from '@angular/router';
 import type { DatePrecision, Violation } from "../types";
 import { ScrollRegion } from "../../ui/scroll-region";
 import { LocalPagination } from "../../ui/local-pagination/local-pagination";
@@ -36,9 +35,6 @@ import { ShellActions } from "../navigation";
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
-  Injector,
-  afterNextRender,
   effect,
   computed,
   inject,
@@ -46,6 +42,7 @@ import {
 } from '@angular/core';
 import { RegistryApi } from "../api";
 import { urlParams } from "../url-state";
+import { returnPlace } from "../return-place";
 import { formatMinor, formatRate } from "../money";
 import { farmToday } from "../today";
 import type { Reconciliation, Verification } from "../types";
@@ -123,12 +120,6 @@ export class VerificationPanel {
       this.actions.recheck();
       void this.load();
     });
-    // Recorded as the reader scrolls: by the time a destroy hook runs, this
-    // page's content is already gone and <main> has collapsed to the top.
-    const main = document.querySelector('main');
-    const onScroll = () => (savedScroll = main?.scrollTop ?? 0);
-    main?.addEventListener('scroll', onScroll, { passive: true });
-    inject(DestroyRef).onDestroy(() => main?.removeEventListener('scroll', onScroll));
   }
 
   /**
@@ -169,23 +160,14 @@ export class VerificationPanel {
       this.reconcileError.set(errorText(reconciliation.reason));
     }
     this.loading.set(false);
-    this.restoreScroll();
+    this.place.restore();
   }
 
   // ---- Coming back keeps your place ------------------------------------
   // The natural loop is: open the sheet a gap links to, answer it, press Back,
   // Recheck. Back used to land at the top every time (the scroller is <main>,
   // which the router's scroll restoration does not cover).
-  private readonly injector = inject(Injector);
-  private readonly back = inject(Router).getCurrentNavigation()?.trigger === 'popstate';
-  private restored = false;
-  private restoreScroll(): void {
-    if (this.restored) return;
-    this.restored = true;
-    if (!this.back || !savedScroll) return;
-    const top = savedScroll;
-    afterNextRender(() => document.querySelector('main')?.scrollTo({ top }), { injector: this.injector });
-  }
+  private readonly place = returnPlace(place);
 
   // ---- Needs an answer ----------------------------------------------------
   /**
@@ -337,4 +319,4 @@ function dayBefore(on: string): string {
 const RECONCILE_DAYS = 30;
 
 /** Where /check was scrolled when the reader left it, for Back. */
-let savedScroll = 0;
+const place = { top: 0 };

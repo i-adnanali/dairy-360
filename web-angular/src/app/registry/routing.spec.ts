@@ -320,6 +320,7 @@ describe('TodayBoard', () => {
       const el = await render(api);
       await new Promise((r) => setTimeout(r, 20));
       const text = el.querySelector('[data-role="milk-week"]')!.textContent!;
+      expect(el.querySelector('[data-role="milk-week"] a')?.getAttribute('href')).toBe('/analytics');
       TestBed.resetTestingModule();
       vi.useRealTimers();
       return text;

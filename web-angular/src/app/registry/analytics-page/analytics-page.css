@@ -32,10 +32,13 @@
 /* The label IS the date picker: the native input sits invisibly over it, and
    shows itself while a date is typed. */
 .period-name {
-  position: relative; display: inline-flex; align-items: center; min-width: 11rem; justify-content: center;
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 11rem; white-space: nowrap;
   padding: 0.375rem 0.75rem; border-radius: 0.5rem; cursor: pointer;
   font-size: 1rem; color: rgb(var(--text-heading));
 }
+/* Wide enough for the longest week, so Next stays under the pointer while stepping. */
+.period-name[data-view='week'] { width: 18rem; }
 .period-name:hover { background: rgb(var(--surface-raised)); }
 .period-name:focus-within { outline: 2px solid rgb(var(--focus-ring)); outline-offset: 1px; }
 .period-name input {
@@ -161,8 +164,9 @@ canvas { max-width: 100%; }
   .figure { padding: 0.75rem 0.875rem; }
   .figure-value, .figures-5 .figure-value { font-size: 1.1875rem; line-height: 1.75rem; }
   .period-bar { padding: 0.5rem; }
-  .stepper { flex: 1 1 100%; justify-content: space-between; }
-  .period-name { flex: 1; min-width: 0; }
+  .stepper { flex: 1 1 100%; min-width: 0; justify-content: space-between; }
+  /* The longest week fits beside the arrows at 375px; on a narrower phone it wraps between them. */
+  .period-name, .period-name[data-view='week'] { flex: 1; width: auto; min-width: 0; padding-inline: 0.25rem; font-size: 0.9375rem; white-space: normal; text-align: center; }
   /* Thumb-sized links to the sheets. */
   .review-links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   .is-picked { background: rgb(var(--surface-sunken)); }

@@ -89,12 +89,12 @@ describe('feed page revision history ownership', () => {
 });
 
 describe('feed lists', () => {
-  const setup = (mode: string, rows: unknown[]) => {
+  const setup = (mode: string, rows: unknown[], query: Record<string, string> = {}) => {
     TestBed.configureTestingModule({ providers: [provideRouter([]),
       { provide: RegistryApi, useValue: { feedGet: vi.fn().mockResolvedValue(rows) } },
       { provide: ActivatedRoute, useValue: {
         paramMap: of(convertToParamMap({})),
-        snapshot: { data: { feedMode: mode }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) },
+        snapshot: { data: { feedMode: mode }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap(query) },
       } },
     ] });
     return TestBed.createComponent(FeedPage);
@@ -113,6 +113,16 @@ describe('feed lists', () => {
     await f.whenStable(); f.detectChanges();
     const cells = [...f.nativeElement.querySelectorAll('[data-role="feed-table-purchases"] tbody td')].map((c) => (c as HTMLElement).textContent!.trim());
     expect(cells.slice(3)).toEqual(['2 sacks (80 kg)', 'Rs 4,900.00 / sack', 'Rs 10,000.00']);
+  });
+
+  it('a link can open the purchases of one item between two dates', async () => {
+    const f = setup('purchases', [
+      { ...row('1'), item_id: 'khal', on: '2026-10-05' },
+      { ...row('2'), item_id: 'khal', on: '2026-09-30' },
+      { ...row('3'), item_id: 'chokar', on: '2026-10-05' },
+    ], { item: 'khal', from: '2026-10-01', to: '2026-10-31' });
+    await f.whenStable(); f.detectChanges();
+    expect(f.componentInstance.filtered().map((r) => r.id)).toEqual(['1']);
   });
 
   it('the catalogue shows what a sack of an item weighs', async () => {
