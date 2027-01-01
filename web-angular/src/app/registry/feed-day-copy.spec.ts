@@ -39,14 +39,23 @@ describe('copyDay', () => {
     'fresh fodder %s leaves the supply answer as "%s"', (fresh_status, assessment) => {
       expect(copyDay(day('2026-12-09', { fresh_status }), target()).draft.assessment).toBe(assessment);
     });
-  it('looks a group up again for the new day, and asks for it to be confirmed', () => {
-    const { draft } = copyDay(day('2026-12-09', { lines: [
+  it('looks a group up again for the new day, and never carries a confirmation over', () => {
+    const { draft, regrouped } = copyDay(day('2026-12-09', { lines: [
       line({ recipients: 'milking', animal_ids: ['BD-0009'], recipients_confirmed: true }),
       line({ recipients: 'herd', animal_ids: ['BD-0009'], recipients_confirmed: true }),
       line({ recipients: 'selected', animal_ids: ['BD-0001', 'BD-0009'], recipients_confirmed: true }),
     ] }), target());
     expect(draft.lines.map((l) => l.animal_ids)).toEqual([['BD-0002'], ['BD-0001', 'BD-0002'], ['BD-0001']]);
     expect(draft.lines.some((l) => l.recipients_confirmed)).toBe(false);
+    expect(regrouped).toEqual([
+      { index: 0, joined: ['BD-0002'], left: ['BD-0009'] },
+      { index: 1, joined: ['BD-0001', 'BD-0002'], left: ['BD-0009'] },
+      { index: 2, joined: [], left: ['BD-0009'] },
+    ]);
+  });
+  it('a group that is the same animals has not changed, whatever their order', () => {
+    const { regrouped } = copyDay(day('2026-12-09', { lines: [line({ recipients: 'herd', animal_ids: ['BD-0002', 'BD-0001'] }), line()] }), target());
+    expect(regrouped).toEqual([]);
   });
   it('drops a source the new day cannot have had, and counts the lines it was dropped from', () => {
     const { draft, dropped } = copyDay(day('2026-12-21', { lines: [

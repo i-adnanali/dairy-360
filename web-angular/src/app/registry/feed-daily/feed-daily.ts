@@ -32,7 +32,8 @@ import { blankFeed, type FeedRecord, type FeedLine } from "../feed-model";
 import { farmToday } from "../today";
 import { errorText } from "../check-presentation";
 import { dayProblem } from "../feed-day-check";
-import { copyDay, copyableDays } from "../feed-day-copy";
+import { copyDay, copyableDays, type DayCopy } from "../feed-day-copy";
+import { RECIPIENTS, recipientLabel } from "../feed-recipients";
 import { setAsideLabel, sourceChoices, type SourceChoices } from "../feed-sources";
 import { feedChanges, type FeedChange, type FeedNames, type FeedRevision } from "../feed-changes";
 import { FeedChangeList } from "../feed-change-list/feed-change-list";
@@ -134,6 +135,8 @@ export class FeedDailyScreen {
     this.writer.check();
   }
   beginEdit() {
+    // A refusal over who was in a group needs the group as the records have it now.
+    void this.refreshSuggestions();
     this.savedView = false;
     this.review = false;
     setTimeout(() => this.host.nativeElement.querySelector('form select, form input')?.focus());
@@ -233,7 +236,7 @@ export class FeedDailyScreen {
     if (!from) return;
     this.clearRefusal();
     this.localError = '';
-    const { draft, dropped } = copyDay(from, {
+    const { draft, dropped, regrouped } = copyDay(from, {
       on: this.draft.on,
       crops: this.suggestedCrops().map((c) => c.id),
       purchases: this.purchases(),
@@ -250,10 +253,21 @@ export class FeedDailyScreen {
     const again = [...new Set(dropped.map((i) => this.itemName(draft.lines[i].item_id)))].join(', ');
     this.copyNote.set(
       `Copied from ${feedDay(from.on)}: ${draft.lines.length} feed ${draft.lines.length === 1 ? 'line' : 'lines'}. Nothing is saved yet. ` +
-      `Now ${[todo.join(', '), 'change anything that was different'].filter(Boolean).join(' and ')}.` + (again ? ` Choose the source again for ${again}: the one on that day does not fit this date.` : ''),
+      `Now ${[todo.join(', '), 'change anything that was different'].filter(Boolean).join(' and ')}.` + (again ? ` Choose the source again for ${again}: the one on that day does not fit this date.` : '') +
+      this.regroupedNote(draft.lines, regrouped),
     );
     setTimeout(() =>
       this.host.nativeElement.querySelector(`select[name="${draft.assessment ? 'fresh_status' : 'assessment'}"]`)?.focus());
+  }
+  /** One sentence for each different change, naming the feeds it is true of. */
+  private regroupedNote(lines: readonly FeedLine[], regrouped: DayCopy['regrouped']): string {
+    const feeds = new Map<string, string[]>();
+    for (const r of regrouped) {
+      const names = (ids: string[], verb: string) => (ids.length ? `${ids.map((id) => this.animalName(id)).join(', ')} ${verb}` : '');
+      const change = [names(r.joined, 'joined'), names(r.left, 'left')].filter(Boolean).join(', ');
+      feeds.set(change, [...new Set([...(feeds.get(change) ?? []), this.itemName(lines[r.index].item_id)])]);
+    }
+    return [...feeds].map(([change, items]) => ` Who was fed is different on this day for ${items.join(' and ')}: ${change}.`).join('');
   }
   async catalogues() {
     const generation = this.loadGeneration;
@@ -329,7 +343,7 @@ export class FeedDailyScreen {
       quantity: null,
       unit: null,
       preparation: 'unknown',
-      recipients: 'unspecified',
+      recipients: '',
       animal_ids: [],
       recipients_confirmed: false,
       sources: [],
@@ -348,28 +362,47 @@ export class FeedDailyScreen {
       if ([...rest.moreCrops, ...rest.morePurchases].some((r) => r.id === id)) this.allSources.add(l);
     } else l.sources.push({ kind: k, ref_id: id });
   }
+  protected readonly recipients = RECIPIENTS;
+  protected readonly recipientLabel = recipientLabel;
+  /** Who is in a group on this day; null for an answer that is not a group. */
+  protected groupOn(recipients: string): string[] | null {
+    const s = this.suggestions();
+    return recipients === 'herd' ? s.herd.map((a) => a.id) : recipients === 'milking' ? s.milking.map((a) => a.id) : null;
+  }
+  protected giveTo(l: FeedLine, recipients: string): void {
+    this.clearRefusal();
+    l.recipients = recipients;
+    this.refreshLine(l);
+  }
   refreshLine(l: FeedLine) {
-    l.animal_ids =
-      l.recipients === 'herd'
-        ? this.suggestions().herd.map((a) => a.id)
-        : l.recipients === 'milking'
-          ? this.suggestions().milking.map((a) => a.id)
-          : [];
-    l.recipients_confirmed = false;
+    l.animal_ids = this.groupOn(l.recipients) ?? [];
+  }
+  /** A saved day keeps its animals; this says the herd records now give others. */
+  protected groupDiffers(l: FeedLine): boolean {
+    const now = this.groupOn(l.recipients);
+    return !!now && (now.length !== l.animal_ids.length || now.some((id) => !l.animal_ids.includes(id)));
+  }
+  /** The animals being milked first, and last any chosen one that is no longer in the herd list. */
+  protected choosable(l: FeedLine): string[] {
+    const { herd, milking } = this.suggestions();
+    return [...new Set([...milking.map((a) => a.id), ...herd.map((a) => a.id), ...l.animal_ids])];
+  }
+  /** Names repeat in this herd, so the number always comes first. */
+  protected animalName(id: string): string {
+    const name = this.suggestions().herd.find((a) => a.id === id)?.name;
+    return name ? id + ' ' + name : id;
+  }
+  /** Somebody is named, so saving says these animals were fed. */
+  protected namesAnimals(): boolean {
+    return this.draft.lines.some((l) => l.animal_ids.length > 0);
   }
   toggleAnimal(l: FeedLine, id: string) {
     l.animal_ids = l.animal_ids.includes(id)
       ? l.animal_ids.filter((x) => x !== id)
       : [...l.animal_ids, id];
-    l.recipients_confirmed = false;
   }
   recipientNames(l: FeedLine) {
-    return l.animal_ids
-      .map((id) => {
-        const a = this.suggestions().herd.find((a) => a.id === id);
-        return a?.name ? id + ' ' + a.name : id;
-      })
-      .join(', ');
+    return l.animal_ids.map((id) => this.animalName(id)).join(', ');
   }
   private purchaseName(id: string | null): string {
     const p = this.purchases().find((x) => x.id === id);
@@ -403,6 +436,8 @@ export class FeedDailyScreen {
       return;
     }
     this.clearRefusal();
+    // Left unanswered is not known, and the check says so before it is saved.
+    for (const l of this.draft.lines) l.recipients ||= 'unspecified';
     this.review = true;
     setTimeout(() => {
       const heading = this.host.nativeElement.querySelector('form h3') as HTMLElement | null;
@@ -426,7 +461,8 @@ export class FeedDailyScreen {
       () =>
         [
           'daily' + (this.originalId ? '/' + this.originalId : ''),
-          { ...this.draft, ...this.session.provenance() },
+          // The check names every animal beside the button that saves, so saving confirms them.
+          { ...this.draft, lines: this.draft.lines.map((l) => ({ ...l, recipients_confirmed: true })), ...this.session.provenance() },
         ] as const,
       (request, key) => this.api.feedWrite<FeedRecord>(request[0], request[1], key),
     );

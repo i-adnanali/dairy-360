@@ -7,6 +7,7 @@
 import { feedApproxDate, feedDelivery, feedLabel, feedProvenance } from './feed-format';
 import { type FeedLine } from './feed-model';
 import { formatMinor } from './money';
+import { recipientLabel } from './feed-recipients';
 
 export interface FeedRevision {
   id: string;
@@ -106,7 +107,7 @@ function line(l: FeedLine, name: FeedNames): string {
   return [
     quantity(l),
     l.sources.length ? 'from ' + l.sources.map((s) => source(s, name)).join(' and ') : '',
-    l.recipients === 'unspecified' ? '' : `for ${feedLabel(l.recipients === 'milking' ? 'milking_group' : l.recipients === 'herd' ? 'whole_herd' : 'selected_animals')} (${l.animal_ids.join(', ')})`,
+    l.recipients === 'unspecified' ? '' : `given to ${recipientLabel(l.recipients).toLowerCase()} (${l.animal_ids.join(', ')})`,
     l.preparation === 'unknown' ? '' : feedLabel(l.preparation).toLowerCase(),
     l.purpose ?? '',
     l.notes ?? '',

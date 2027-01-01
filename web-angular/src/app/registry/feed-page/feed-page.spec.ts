@@ -248,6 +248,11 @@ describe('the overview', () => {
     for (const part of ['Khal banola', 'Bought in', '400 kg', 'Rs 43,500.00', '40 kg']) expect(cells[0]).toContain(part);
     expect(text('feed-total')).toContain('Rs 43,500.00');
   });
+  it('says under a feed who it was given to', async () => {
+    const lines = [{ item_id: 'khal', recipients: 'milking', sources: [{ kind: 'purchased', ref_id: null }] }];
+    const { text } = await show({ days: [fed('2026-10-01', { lines }), fed('2026-10-02', { lines })] });
+    expect(text('feeds')).toContain('Given to milking animals on all 2 days');
+  });
   it('never shows an unknown or missing cost as Rs 0.00', async () => {
     const { f, text } = await show({ unknown_costs: 1, quantities: [{ ...khal, cost_minor: 0, unknown_costs: 1 }], crops: [{ ...row('a'), label: 'Berseem', expense_minor: 0 }] });
     expect(text('feed-total')).toContain('Cost unknown');

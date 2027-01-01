@@ -251,32 +251,6 @@ describe('daily feeding', () => {
     expect(f.componentInstance.review).toBe(true);
     expect(write).not.toHaveBeenCalled();
   });
-  it('group shortcut shows a snapshot and requires confirmation', async () => {
-    const f = TestBed.createComponent(FeedDailyScreen);
-    await settle(f);
-    const c = f.componentInstance;
-    c.addLine();
-    const l = c.draft.lines[0];
-    l.recipients = 'milking';
-    c.refreshLine(l);
-    expect(l.animal_ids).toEqual(['BD-0001']);
-    expect(l.recipients_confirmed).toBe(false);
-    Object.assign(c.draft, {
-      fresh_status: 'none',
-      additional_status: 'given',
-      assessment: 'not_applicable',
-    });
-    c.reviewDraft();
-    expect(c.review).toBe(false);
-    l.recipients_confirmed = true;
-    c.reviewDraft();
-    // Still no item and no source: the day cannot be checked with an empty line in it.
-    expect(c.review).toBe(false);
-    l.item_id = 'item';
-    l.sources = [{ kind: 'unknown', ref_id: null }];
-    c.reviewDraft();
-    expect(c.review).toBe(true);
-  });
   it('nested purchase save preserves daily draft and does not implicitly add feeding', async () => {
     const f = TestBed.createComponent(FeedDailyScreen);
     await settle(f);
@@ -294,17 +268,15 @@ describe('daily feeding', () => {
     expect(c.purchaseSaved()).toBe('purchase');
     expect(write).not.toHaveBeenCalled();
   });
-  it('changing selected animals retracts confirmation without inferring quantity', async () => {
+  it('choosing an animal never infers a quantity', async () => {
     const f = TestBed.createComponent(FeedDailyScreen);
     await settle(f);
     const c = f.componentInstance;
     c.addLine();
     const l = c.draft.lines[0];
     l.recipients = 'selected';
-    l.recipients_confirmed = true;
     c.toggleAnimal(l, 'BD-0001');
     expect(l.animal_ids).toEqual(['BD-0001']);
-    expect(l.recipients_confirmed).toBe(false);
     expect(l.quantity).toBeNull();
   });
 });
@@ -652,8 +624,8 @@ describe('checking a feeding day before it is saved', () => {
     ['no source', { ...answered, lines: [line({ sources: [] })] }, 'source0', 'Choose where it came from'],
     ['no unit', { ...answered, lines: [line({ quantity: 5 })] }, 'unit0', 'Enter the unit'],
     ['a quantity below zero', { ...answered, lines: [line({ quantity: -5, unit: 'kg' })] }, 'quantity0', 'above zero'],
-    ['no animal selected', { ...answered, lines: [line({ recipients: 'selected' })] }, 'recipients0', 'Select at least one animal'],
-    ['group not confirmed', { ...answered, lines: [line({ recipients: 'herd', animal_ids: ['BD-0001'] })] }, 'confirmed0', 'Confirm'],
+    ['no animal chosen', { ...answered, lines: [line({ recipients: 'selected' })] }, 'recipients0', 'Choose at least one animal'],
+    ['nobody in the group', { ...answered, lines: [line({ recipients: 'milking' })] }, 'recipients0', 'No animal was in this group'],
   ])('%s: goes to the field and says what it needs', async (_name, draft, field, words) => {
     const s = await review(draft);
     expect(s.c.review).toBe(false);
@@ -687,6 +659,82 @@ describe('checking a feeding day before it is saved', () => {
     expect(shown).toContain('Purchase 8 Sep');
     expect(shown).not.toContain('20 Sep');
     expect(shown).not.toContain('2026-09-08');
+  });
+  describe('who was fed', () => {
+    const herd = [{ id: 'BD-0001', name: 'Kali' }, { id: 'BD-0002', name: 'Moti' }, { id: 'BD-0003', name: null }];
+    const open = async (lines: object[], saved: Record<string, unknown> = {}) => {
+      const s = await dayScreen(on, saved);
+      s.c.suggestions.set({ herd, milking: [herd[1]] });
+      Object.assign(s.c.draft, { ...answered, lines });
+      s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck(); await s.rest();
+      const el = s.f.nativeElement as HTMLElement;
+      const group = () => el.querySelector('[data-role="given-to"]') as HTMLElement;
+      const words = (x: Element | null) => (x?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const choice = (label: string) => [...group().querySelectorAll('label')].find((l) => words(l).startsWith(label))!;
+      const pick = async (label: string) => { choice(label).querySelector('input')!.click(); await s.rest(); };
+      const submit = async () => { (el.querySelector('button[type=submit]') as HTMLButtonElement).click(); await s.rest(); };
+      return { ...s, el, group, words, choice, pick, submit };
+    };
+    it('is asked right after the feed, with how many animals each group has', async () => {
+      const s = await open([line()]);
+      expect([...s.group().querySelectorAll('label')].slice(0, 4).map(s.words)).toEqual(['Milking animals · 1', 'Whole herd · 3', 'Chosen animals', 'Not known']);
+      const order = [...s.el.querySelectorAll('[data-role="feeding-line"] :is(select, fieldset)')];
+      expect(order.indexOf(s.group())).toBe(1);
+    });
+    it('a new line has no answer chosen, and leaving it is saved as not known', async () => {
+      const s = await open([]);
+      s.c.addLine(); s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck(); await s.rest();
+      expect(s.group().querySelectorAll('input:checked').length).toBe(0);
+      Object.assign(s.c.draft.lines[0], { item_id: 'berseem', sources: [{ kind: 'unknown', ref_id: null }] });
+      await s.submit();
+      expect(s.c.review).toBe(true);
+      expect(s.c.draft.lines[0].recipients).toBe('unspecified');
+      expect(s.words(s.el.querySelector('[data-role="review-given-to"]'))).toBe('Given to: not known');
+      expect(s.words(s.el.querySelector('button[type=submit]'))).toBe('Save feeding summary');
+    });
+    it('names the group, and confirms every line at once by saving', async () => {
+      const s = await open([line(), line({ item_id: 'khal', sources: [{ kind: 'purchased', ref_id: null }] })]);
+      s.c.draft.additional_status = 'given';
+      await s.pick('Milking animals');
+      expect(s.c.draft.lines[0].animal_ids).toEqual(['BD-0002']);
+      expect(s.words(s.group())).toContain('BD-0002 Moti');
+      expect(s.el.querySelector('input[name="confirmed0"]')).toBeNull();
+      await s.submit();
+      expect([...s.el.querySelectorAll('[data-role="review-given-to"]')].map(s.words)).toEqual(['Given to: milking animals (1): BD-0002 Moti', 'Given to: not known']);
+      expect(s.words(s.el.querySelector('button[type=submit]'))).toBe('Save: these animals were fed');
+      s.write.mockResolvedValue({ ...s.c.draft, id: 'd', revision: 1 });
+      await s.submit();
+      expect(s.write.mock.calls[0][1].lines.map((l: any) => [l.recipients, l.animal_ids, l.recipients_confirmed]))
+        .toEqual([['milking', ['BD-0002'], true], ['unspecified', [], true]]);
+    });
+    it('lists the milking animals first when animals are chosen one by one', async () => {
+      const s = await open([line()]);
+      await s.pick('Chosen animals');
+      const boxes = () => [...s.group().querySelectorAll('input[type=checkbox]')] as HTMLInputElement[];
+      expect(boxes().map((b) => s.words(b.closest('label')))).toEqual(['BD-0002 Moti', 'BD-0001 Kali', 'BD-0003']);
+      boxes()[1].click(); await s.rest();
+      expect(s.c.draft.lines[0].animal_ids).toEqual(['BD-0001']);
+      // Under the answer they belong to, not after the last one.
+      expect(s.choice('Chosen animals').nextElementSibling!.contains(boxes()[0])).toBe(true);
+      await s.pick('Whole herd');
+      expect(s.words(s.choice('Whole herd').nextElementSibling)).toBe('BD-0001 Kali, BD-0002 Moti, BD-0003');
+    });
+    it('keeps the animals saved that day, and offers the new list only when the records differ', async () => {
+      const same = await open([line({ id: 'l', recipients: 'milking', animal_ids: ['BD-0002'] })]);
+      expect(same.group().querySelector('[data-role="use-group"]')).toBeNull();
+      TestBed.resetTestingModule(); document.body.replaceChildren();
+      const s = await open([line({ id: 'l', recipients: 'milking', animal_ids: ['BD-0001', 'BD-0002'] })]);
+      expect(s.c.draft.lines[0].animal_ids).toEqual(['BD-0001', 'BD-0002']);
+      (s.group().querySelector('[data-role="use-group"]') as HTMLButtonElement).click(); await s.rest();
+      expect(s.c.draft.lines[0].animal_ids).toEqual(['BD-0002']);
+    });
+    it('an animal chosen then that is no longer in the herd list can still be taken off', async () => {
+      const s = await open([line({ id: 'l', recipients: 'selected', animal_ids: ['BD-0009', 'BD-0001'] })]);
+      const gone = [...s.group().querySelectorAll('label')].find((l) => s.words(l) === 'BD-0009')!.querySelector('input')!;
+      expect(gone.checked).toBe(true);
+      gone.click(); await s.rest();
+      expect(s.c.draft.lines[0].animal_ids).toEqual(['BD-0001']);
+    });
   });
   describe('sources set aside on a line', () => {
     const many = ['2026-09-02', '2026-09-04', '2026-09-06'].map((day) => ({ ...blankFeed(), id: day, item_id: 'khal', on: day }));
@@ -737,8 +785,8 @@ describe('checking a feeding day before it is saved', () => {
       s.c.items.update((i) => [...i, { ...blankFeed(), id: 'cane', label: 'Sugarcane', category: 'fresh_fodder' }]);
       s.c.crops.update((c) => [...c, { ...blankFeed(), id: 'cane-crop', label: 'Sugarcane 2026-27', status: 'cutting' }]);
       await s.rest();
-      expect(row().querySelector('fieldset')!.textContent).toContain('Berseem 2026-27');
-      expect(row().querySelector('fieldset')!.textContent).not.toContain('Sugarcane 2026-27');
+      expect(row().querySelector('fieldset:not([data-role="given-to"])')!.textContent).toContain('Berseem 2026-27');
+      expect(row().querySelector('fieldset:not([data-role="given-to"])')!.textContent).not.toContain('Sugarcane 2026-27');
       expect(row().querySelector('[data-role="more-sources"]')!.textContent!.trim()).toBe('Show 1 other crop');
     });
   });
@@ -906,6 +954,12 @@ describe('starting a day from another one', () => {
     await s.copy();
     expect(s.c.draft.lines[1].sources).toEqual([]);
     expect(s.el.textContent).toContain('Choose the source again for Khal');
+  });
+  it('says which animals joined or left a copied group', async () => {
+    const s = await screen([saved('2026-09-09', { lines: [fed('berseem', { recipients: 'herd', animal_ids: ['BD-0009'] }), khal({ recipients: 'herd', animal_ids: ['BD-0009'] })] })]);
+    await s.copy();
+    expect(s.c.draft.lines[0].animal_ids).toEqual(['BD-0001']);
+    expect(s.el.textContent).toContain('Who was fed is different on this day for Berseem and Khal: BD-0001 Kali joined, BD-0009 left.');
   });
   it('a day that cannot list the others still opens', async () => {
     const s = await screen([]);

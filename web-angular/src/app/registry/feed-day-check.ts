@@ -17,15 +17,15 @@ type Item = Pick<FeedRecord, 'id' | 'label' | 'category'>;
 function lineProblem(l: FeedLine, i: number): DayProblem | null {
   const at = (field: string, message: string) => ({ field: field + i, message });
   if (!l.item_id) return at('item', 'Choose the feed item for this line, or remove the line.');
+  if (l.recipients === 'selected' && !l.animal_ids.length)
+    return at('recipients', 'Choose at least one animal, or choose Not known.');
+  if ((l.recipients === 'milking' || l.recipients === 'herd') && !l.animal_ids.length)
+    return at('recipients', 'No animal was in this group on this day. Choose another answer.');
   if (!l.sources.length) return at('source', 'Choose where it came from. If you do not know, choose Unknown source.');
   if (l.quantity !== null && !(l.quantity > 0))
     return at('quantity', 'Enter a quantity above zero, or leave it blank if it was not weighed.');
   if (l.quantity !== null && !l.unit?.trim())
     return at('unit', 'Enter the unit for this quantity, or leave the quantity blank.');
-  if (l.recipients === 'selected' && !l.animal_ids.length)
-    return at('recipients', 'Select at least one animal, or choose Unspecified.');
-  if (l.recipients !== 'unspecified' && !l.recipients_confirmed)
-    return at('confirmed', 'Confirm that these are the animals it was given to.');
   return null;
 }
 

@@ -9,7 +9,8 @@
 // only its purchases.
 
 import { feedApproxDate, feedDay, feedLabel, kanals } from './feed-format';
-import { type FeedDay, type FeedOverview, type FeedRecord, type SalesSummary } from './feed-model';
+import { type FeedDay, type FeedLine, type FeedOverview, type FeedRecord, type SalesSummary } from './feed-model';
+import { givenToLine } from './feed-recipients';
 import { formatMinor } from './money';
 
 export interface FeedRow {
@@ -19,6 +20,8 @@ export interface FeedRow {
   cropId: string | null;
   source: string;
   daysFed: number;
+  /** Who it was given to on those days; empty when it was not fed. */
+  givenTo: string;
   bought: string;
   boughtNote: string;
   cost: string;
@@ -38,6 +41,15 @@ export function soldLine(s: SalesSummary): string {
   return s.unrated ? `${line} · ${s.unrated} without a rate` : line;
 }
 
+/** Each day these lines were fed, with the groups they name. */
+function givenTo(days: readonly FeedDay[], counts: (l: FeedLine) => boolean): string {
+  const fed = new Map<string, Set<string>>();
+  for (const d of days)
+    for (const l of d.summary?.lines ?? [])
+      if (counts(l)) fed.set(d.on, (fed.get(d.on) ?? new Set<string>()).add(l.recipients));
+  return givenToLine(fed);
+}
+
 function cropRow(c: FeedRecord, o: FeedOverview): FeedRow {
   const here = c.expense_in_range_minor ?? 0, ever = c.expense_minor ?? 0;
   return {
@@ -45,6 +57,7 @@ function cropRow(c: FeedRecord, o: FeedOverview): FeedRow {
     label: c.label,
     cropId: c.id,
     source: `Own crop, ${c.acreage === null || c.acreage === undefined ? 'acres unknown' : count(c.acreage, 'acre')}`,
+    givenTo: givenTo(o.days, (l) => l.sources.some((s) => s.kind === 'crop' && s.ref_id === c.id)),
     daysFed: (c.supply_days ?? []).filter((on) => on >= o.from && on <= o.to).length,
     bought: '–',
     boughtNote: '',
@@ -107,6 +120,7 @@ export function feedRows(o: FeedOverview, itemName: (id: string) => string): Fee
       label: itemName(id),
       cropId: null,
       source: groups.length || fed?.bought ? 'Bought in' : 'Source not known',
+      givenTo: givenTo(o.days, (l) => l.item_id === id && l.sources.some((s) => s.kind !== 'crop')),
       daysFed: fed?.days.size ?? 0,
       bought: !groups.length
         ? 'None in these dates'

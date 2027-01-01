@@ -85,6 +85,7 @@
                   {{ r.label }}
                 }
                 <span class="note">{{ r.source }}</span>
+                @if (r.givenTo) { <span class="note">{{ r.givenTo }}</span> }
               </th>
               <td appCell numeric data-label="Days fed">{{ r.daysFed }}</td>
               <td appCell numeric data-label="Bought">

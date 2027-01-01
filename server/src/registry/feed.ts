@@ -496,9 +496,9 @@ function normalize(
     if (new Set(animal_ids).size !== animal_ids.length)
       fail("animal_ids", "The same animal is listed twice. Remove one.");
     if (recipients === "unspecified" && animal_ids.length)
-      fail("animal_ids", "Animals are listed although the recipients are unspecified. Choose Selected animals, or remove them.");
+      fail("animal_ids", "Animals are listed although who was fed is not known. Choose Chosen animals, or remove them.");
     if (recipients === "selected" && !animal_ids.length)
-      fail("animal_ids", "Select at least one animal, or choose unspecified.");
+      fail("animal_ids", "Choose at least one animal, or choose Not known.");
     const previous = oldLines.find((x) => x.id === l.id);
     const preserved =
       previous &&
@@ -512,12 +512,12 @@ function normalize(
       if (animal_ids.some((id) => !eligible.some((a) => a.id === id)))
         fail(
           "animal_ids",
-          "One of these animals was not in that group on this date. Refresh the list and confirm it again.",
+          "One of these animals was not in that group on this date. Go back to editing, use the animals on record now, and save again.",
         );
       if (recipients !== "selected" && eligible.length !== animal_ids.length)
         fail(
           "animal_ids",
-          "The list is not the whole group on this date. Refresh it, or choose Selected animals.",
+          "The list is not the whole group on this date. Go back to editing and use the animals on record now, or choose Chosen animals.",
         );
       if (l.recipients_confirmed !== true)
         fail("animal_ids", "Confirm the displayed recipients before saving.");

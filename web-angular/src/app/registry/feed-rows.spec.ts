@@ -51,6 +51,22 @@ describe('one row for each feed', () => {
     expect(found.map((r) => [r.label, r.source, r.daysFed])).toEqual([['Berseem 2026-27', 'Own crop, 3 acres', 2], ['Berseem', 'Bought in', 1]]);
     expect([found[1].bought, found[1].cost]).toEqual(['None in these dates', '–']);
   });
+  it('says who each supply was given to, from its own lines only', () => {
+    const to = (l: FeedLine, recipients: string): FeedLine => ({ ...l, recipients });
+    const found = rows({
+      days: [
+        day('2026-12-30', 'enough', [to(line('berseem', 'crop'), 'herd'), to(line('khal', 'purchased'), 'milking')]),
+        day('2026-12-31', 'enough', [line('berseem', 'crop'), to(line('khal', 'purchased'), 'milking')]),
+      ],
+      crops: [crop({ supply_days: ['2026-12-30', '2026-12-31'] })],
+      quantities: [bought({}), bought({ item_id: 'chokar' })],
+    });
+    expect(found.map((r) => [r.label, r.givenTo])).toEqual([
+      ['Berseem 2026-27', 'Given to the whole herd on 1 of 2 days, not known on 1'],
+      ['Khal banola', 'Given to milking animals on all 2 days'],
+      ['chokar', ''],
+    ]);
+  });
   it('says what was not weighed or priced, and never adds different units', () => {
     const [khal] = rows({ quantities: [bought({ unmeasured: 1, unknown_costs: 1 }), bought({ unit: 'trolley', quantity: 2, cost_minor: 0, unknown_costs: 1, latest: { on: '2026-12-01', on_precision: 'month', quantity: 2 } })] });
     expect(khal).toMatchObject({ bought: '280 kg + 2 trolley', boughtNote: '1 purchase not measured', costNote: '2 purchases without a price' });

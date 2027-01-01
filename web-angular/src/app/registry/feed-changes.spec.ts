@@ -56,7 +56,7 @@ describe('feedChanges', () => {
     const khal = line('b', 'khal', { sources: [{ kind: 'purchased', ref_id: null }] });
     expect(say({ lines: [line('a', 'berseem'), khal] }, { lines: [{ ...khal, quantity: 5, unit: 'kg', recipients: 'milking', animal_ids: ['BD-0001', 'BD-0002'] }] })).toEqual([
       'Berseem: not measured · from own crop Berseem 2026-27 → removed',
-      'Khal: not measured · from purchased stock → 5 kg · from purchased stock · for Milking group (BD-0001, BD-0002)',
+      'Khal: not measured · from purchased stock → 5 kg · from purchased stock · given to milking animals (BD-0001, BD-0002)',
     ]);
     expect(say(null, { lines: [line('a', 'berseem', { sources: [{ kind: 'purchase', ref_id: 'bought' }, { kind: 'unknown', ref_id: null }], preparation: 'chopped', purpose: 'fat', notes: 'wet' })] })).toEqual([
       'Berseem: not measured · from purchase of 8 Sep and an unknown source · chopped · fat · wet',

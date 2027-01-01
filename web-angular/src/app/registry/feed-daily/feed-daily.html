@@ -12,7 +12,7 @@
                 <span appBadge [tone]="standing().tone" data-role="feed-day-standing">{{ standing().label }}</span>
               }
             </div>
-            <p appHelp>One account for the day. Unknown quantities and unspecified recipients are valid.</p>
+            <p appHelp>One account for the day. It is fine not to know a quantity or who was fed.</p>
           </div>
           <label class="block"
             ><span appFieldLabel>Day</span
@@ -183,7 +183,7 @@
                 <summary class="cursor-pointer font-medium">
                   {{ itemName(l.item_id) || 'New feed line' }} ·
                   {{ l.quantity === null ? 'unmeasured' : l.quantity + ' ' + l.unit }} ·
-                  {{ words(l.recipients) }}
+                  {{ recipientLabel(l.recipients) }}
                 </summary>
                 <label class="block"
                   ><span appFieldLabel>Item</span
@@ -201,11 +201,50 @@
                     }
                   </select></label
                 >
+                <fieldset class="space-y-2" data-role="given-to">
+                  <legend appFieldLabel>Given to</legend>
+                  @for (r of recipients; track r[0]) {
+                    <label class="flex items-center gap-2 text-sm"
+                      ><input
+                        type="radio"
+                        [name]="'recipients' + i" [attr.name]="'recipients' + i"
+                        [value]="r[0]"
+                        [checked]="l.recipients === r[0]"
+                        (change)="giveTo(l, r[0])"
+                      />{{ r[1] }}@if (groupOn(r[0]); as g) { · {{ g.length || 'none on this day' }}}</label
+                    >
+                    @if (l.recipients === r[0]) {
+                      @if (r[0] === 'selected') {
+                        <div class="grid gap-2 pl-6 sm:grid-cols-2" role="group" aria-label="Chosen animals">
+                          @for (id of choosable(l); track id) {
+                            <label class="flex items-center gap-2 text-sm"
+                              ><input
+                                type="checkbox"
+                                [checked]="l.animal_ids.includes(id)"
+                                (change)="toggleAnimal(l, id)"
+                              />{{ animalName(id) }}</label
+                            >
+                          }
+                        </div>
+                      } @else if (l.animal_ids.length) {
+                        <p appHelp class="pl-6">{{ recipientNames(l) }}</p>
+                      }
+                      @if (groupDiffers(l)) {
+                        <div class="space-y-2 pl-6">
+                          <p appHelp>The herd records now give {{ groupOn(l.recipients)?.length }} for this day, not these {{ l.animal_ids.length }}.</p>
+                          <button appButton variant="secondary" size="sm" type="button" data-role="use-group" (click)="refreshLine(l)">
+                            Use the animals on record now
+                          </button>
+                        </div>
+                      }
+                    }
+                  }
+                </fieldset>
                 <fieldset class="space-y-2">
                   <legend appFieldLabel>Sources — select all that apply</legend>
                   @let choice = choices(l);
                   @for (c of choice.crops; track c.id) {
-                    <label class="flex gap-2 text-sm"
+                    <label class="flex items-center gap-2 text-sm"
                       ><input
                         type="checkbox"
                         [name]="'source' + i"
@@ -215,7 +254,7 @@
                     >
                   }
                   @for (p of choice.purchases; track p.id) {
-                    <label class="flex gap-2 text-sm"
+                    <label class="flex items-center gap-2 text-sm"
                       ><input
                         type="checkbox"
                         [name]="'source' + i"
@@ -225,7 +264,7 @@
                     >
                   }
                   @for (k of ['purchased', 'other', 'unknown']; track k) {
-                    <label class="flex gap-2 text-sm"
+                    <label class="flex items-center gap-2 text-sm"
                       ><input
                         type="checkbox"
                         [name]="'source' + i"
@@ -276,47 +315,6 @@
                       : 'Quantity of feed only; preparation water is excluded.'
                   }}
                 </p>
-                <label class="block"
-                  ><span appFieldLabel>Recipients</span
-                  ><select
-                    appInput
-                    [name]="'recipients' + i" [attr.name]="'recipients' + i"
-                    [(ngModel)]="l.recipients"
-                    (ngModelChange)="refreshLine(l)"
-                  >
-                    <option value="unspecified">Unspecified</option>
-                    <option value="milking">Milking group</option>
-                    <option value="herd">Whole herd</option>
-                    <option value="selected">Selected animals</option>
-                  </select></label
-                >
-                @if (l.recipients === 'selected') {
-                  @for (a of suggestions().herd; track a.id) {
-                    <label class="flex gap-2 text-sm"
-                      ><input
-                        type="checkbox"
-                        [checked]="l.animal_ids.includes(a.id)"
-                        (change)="toggleAnimal(l, a.id)"
-                      />{{ a.id }} {{ a.name }}</label
-                    >
-                  }
-                }
-                @if (l.recipients !== 'unspecified') {
-                  <p appHelp>
-                    Recipients: {{ recipientNames(l) || 'Empty set' }}. Saved snapshots are not
-                    updated automatically.
-                  </p>
-                  <button appButton variant="secondary" type="button" (click)="refreshLine(l)">
-                    Refresh from this date
-                  </button>
-                  <label class="flex gap-2 text-sm"
-                    ><input
-                      type="checkbox"
-                      [name]="'confirmed' + i" [attr.name]="'confirmed' + i"
-                      [(ngModel)]="l.recipients_confirmed"
-                    />I confirm these recipients</label
-                  >
-                }
                 <label class="block"
                   ><span appFieldLabel>Preparation</span
                   ><select appInput [name]="'preparation' + i" [attr.name]="'preparation' + i" [(ngModel)]="l.preparation">
@@ -382,19 +380,13 @@
               @for (l of draft.lines; track l) {
                 <div class="border-t border-line-subtle pt-3">
                   <strong>{{ itemName(l.item_id) }}</strong>
+                  <p data-role="review-given-to">
+                    Given to: {{ recipientLabel(l.recipients).toLowerCase() }}@if (l.animal_ids.length) { ({{ l.animal_ids.length }}): {{ recipientNames(l) }}}
+                  </p>
                   <p>{{ sourceNames(l) }}</p>
                   <p>
                     {{ l.quantity === null ? 'Unmeasured' : l.quantity + ' ' + l.unit }} ·
                     {{ words(l.preparation).toLowerCase() }}
-                  </p>
-                  <p>
-                    {{
-                      l.recipients === 'unspecified'
-                        ? 'Recipients not specified'
-                        : words(l.recipients) +
-                          ': ' +
-                          (recipientNames(l) || 'No recipients selected')
-                    }}
                   </p>
                   <p>{{ l.purpose }} {{ l.notes }}</p>
                 </div>
@@ -462,7 +454,9 @@
                     state.submitting()
                       ? 'Saving…'
                       : review
-                        ? 'Save feeding summary'
+                        ? namesAnimals()
+                          ? 'Save: these animals were fed'
+                          : 'Save feeding summary'
                         : 'Review feeding summary'
                   }}
                 </button>

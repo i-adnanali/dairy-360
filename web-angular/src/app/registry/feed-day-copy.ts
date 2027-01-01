@@ -20,6 +20,8 @@ export interface DayCopy {
   draft: Pick<FeedRecord, 'fresh_status' | 'additional_status' | 'assessment' | 'lines'>;
   /** The lines, by position, that lost a source the new day cannot have had. */
   dropped: number[];
+  /** The lines whose animals are not the ones of the day copied from. */
+  regrouped: { index: number; joined: string[]; left: string[] }[];
 }
 
 const OFFERED = 14;
@@ -65,6 +67,12 @@ export function copyDay(from: FeedRecord, to: CopyTarget): DayCopy {
         from.fresh_status === 'none' ? 'not_applicable' : from.fresh_status === 'unknown' ? 'unknown' : '',
       lines,
     },
+    regrouped: from.lines.flatMap((l, index) => {
+      const now = lines[index].animal_ids;
+      const joined = now.filter((id) => !l.animal_ids.includes(id));
+      const left = l.animal_ids.filter((id) => !now.includes(id));
+      return joined.length || left.length ? [{ index, joined, left }] : [];
+    }),
     dropped: from.lines.flatMap((l, i) => (l.sources.every(possible) ? [] : [i])),
   };
 }
