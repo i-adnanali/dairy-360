@@ -25,10 +25,12 @@
   border: 1px solid rgb(var(--border-subtle)); border-radius: 0.5rem;
   background: rgb(var(--surface-raised)); color: rgb(var(--text-primary));
 }
-.step:hover { background: rgb(var(--surface-sunken)); }
+.step:hover:not(:disabled) { background: rgb(var(--surface-sunken)); }
+.step:disabled { opacity: 0.45; cursor: not-allowed; }
 .step svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The label IS the date picker: the native input sits invisibly over it. */
+/* The label IS the date picker: the native input sits invisibly over it, and
+   shows itself while a date is typed. */
 .period-name {
   position: relative; display: inline-flex; align-items: center; min-width: 11rem; justify-content: center;
   padding: 0.375rem 0.75rem; border-radius: 0.5rem; cursor: pointer;
@@ -39,7 +41,11 @@
 .period-name input {
   position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%;
 }
-.period-name input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.period-name input.is-typing {
+  opacity: 1; border-radius: inherit; padding-inline: 0.75rem; text-align: center;
+  background: rgb(var(--surface-raised)); color: rgb(var(--text-heading));
+}
+.period-name input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; }
 
 /* The last results stay while the next load (never collapse to "Loading…"). */
 .analytics-body { transition: opacity 120ms ease-out; }

@@ -105,13 +105,23 @@ export interface AnalyticsData {
   destinations: DestinationRow[];
 }
 
-/** Pure domain calculation; a full selected population, never a visible table page. */
+/** The first session with a milking ever recorded; null when there is none yet. */
+type MilkingStart = Pick<RegistryMilkingRow, "occurred_on" | "session"> | null;
+
+/**
+ * Pure domain calculation; a full selected population, never a visible table page.
+ *
+ * `milkingStart` is where the farm began to record milkings. Before it none is
+ * expected, as in milkingReport(): a gap there is not a missing answer. Left out,
+ * every session of an animal in milk is expected.
+ */
 export function calculate(
   data: AnalyticsData,
   from: string,
   to: string,
   session: string,
   today: string,
+  milkingStart?: MilkingStart,
 ): {
   metrics: MilkMetrics;
   buckets: AnalyticsBucket[];
@@ -154,15 +164,21 @@ export function calculate(
     }
     return r;
   }
+  const begun = (on: string, s: string) =>
+    milkingStart === undefined ||
+    (milkingStart !== null &&
+      (on > milkingStart.occurred_on ||
+        (on === milkingStart.occurred_on && (s === "evening" || milkingStart.session === "morning"))));
   const buckets: AnalyticsBucket[] = [];
   for (const on of days(from, to)) {
     if (on > today) continue;
-    const expected = new Map<string, LactationRow>();
+    const inMilk = new Map<string, LactationRow>();
     for (const [id, ls] of lactBy) {
       const l = lactationCovering(ls, on);
-      if (l) expected.set(id, l);
+      if (l) inMilk.set(id, l);
     }
     for (const s of selected) {
+      const expected = begun(on, s) ? inMilk : new Map<string, LactationRow>();
       const key = on + "/" + s,
         milk = milkBy.get(key) ?? [],
         out = dispatchBy.get(key) ?? [];
@@ -282,7 +298,7 @@ export function calculate(
       });
     }
     if (session === "all")
-      for (const id of expected.keys()) {
+      for (const id of inMilk.keys()) {
         const ms = sessions.map((s) =>
           (milkBy.get(on + "/" + s) ?? []).find((m) => m.animal_id === id),
         );
@@ -386,9 +402,13 @@ export function analytics(
     range.to >= today && view !== "day" ? shift(today, -1) : range.to;
   const comparisonTo = currentEnd < range.from ? null : currentEnd;
   const length = comparisonTo ? days(range.from, comparisonTo).length : 0;
-  const previousTo = length
-    ? [previous.to, shift(previous.from, length - 1)].sort()[0]
-    : null;
+  // A finished period against the whole one before it, however long each is; an
+  // unfinished one against as many of its days. Every change is a daily average.
+  const previousTo = !length
+    ? null
+    : comparisonTo === range.to
+      ? previous.to
+      : [previous.to, shift(previous.from, length - 1)].sort()[0];
   return db.transaction(() => {
     const from = previous.from,
       to = range.to;
@@ -415,12 +435,17 @@ export function analytics(
         db.prepare("SELECT * FROM registry_destinations").all() as any[]
       ).map((d) => ({ ...d, billable: !!d.billable, standing: !!d.standing })),
     };
-    const result = calculate(data, range.from, range.to, session, today);
+    const milkingStart = (db
+      .prepare(
+        "SELECT occurred_on, session FROM registry_milkings ORDER BY occurred_on, CASE session WHEN 'morning' THEN 0 ELSE 1 END LIMIT 1",
+      )
+      .get() ?? null) as MilkingStart;
+    const result = calculate(data, range.from, range.to, session, today, milkingStart);
     const current = comparisonTo
-      ? calculate(data, range.from, comparisonTo, session, today)
+      ? calculate(data, range.from, comparisonTo, session, today, milkingStart)
       : null;
     const earlier = previousTo
-      ? calculate(data, previous.from, previousTo, session, today)
+      ? calculate(data, previous.from, previousTo, session, today, milkingStart)
       : null;
     const c = current?.metrics ?? null,
       p = earlier?.metrics ?? null;
@@ -444,11 +469,14 @@ export function analytics(
     if (search.length > 100) invalid("Search is limited to 100 characters.");
     const detailOn = scalar(query.detailOn, "");
     if (detailOn) date(detailOn);
-    const detailSession = scalar(query.detailSession, session) || session;
-    if (!["all", ...sessions].includes(detailSession))
+    const picked = scalar(query.detailSession, session) || session;
+    if (!["all", ...sessions].includes(picked))
       invalid("Invalid detail session.");
+    // A picked day is "all" on the chart even when the chart holds one session.
+    // The filter wins: its bar and its figures are the same milk.
+    const detailSession = session === "all" ? picked : session;
     const detail = detailOn
-      ? calculate(data, detailOn, detailOn, detailSession, today)
+      ? calculate(data, detailOn, detailOn, detailSession, today, milkingStart)
       : result;
     if (detailOn && (detailOn < range.from || detailOn > range.to))
       invalid("Detail date must be within the selected period.");
@@ -545,11 +573,14 @@ export function analytics(
       const m = bounds("month", month + "-01");
       return costs(spent, m.from, m.to, today).totals;
     };
+    const previousDays = previousTo ? days(previous.from, previousTo).length : 0;
+    const currentDaily = !c || c.produced === null || !length ? null : c.produced / length,
+      previousDaily = !p || p.produced === null || !previousDays ? null : p.produced / previousDays;
     return {
-      metricVersion: 3,
+      metricVersion: 4,
       generatedAt: now.toISOString(),
       timezone: FARM_TZ,
-      scope: { view, on, ...range, session, inProgress: range.to >= today },
+      scope: { view, on, ...range, session, inProgress: range.from <= today && range.to >= today, notStarted: range.from > today },
       metrics: result.metrics,
       buckets,
       production,
@@ -590,16 +621,12 @@ export function analytics(
         current: c?.produced ?? null,
         previous: p?.produced ?? null,
         currentDays: length,
-        previousDays: previousTo ? days(previous.from, previousTo).length : 0,
-        currentDailyAverage:
-          c?.produced === null || !c || !length ? null : c.produced / length,
-        previousDailyAverage:
-          p?.produced === null || !p || !previousTo
-            ? null
-            : p.produced / days(previous.from, previousTo).length,
+        previousDays,
+        currentDailyAverage: currentDaily,
+        previousDailyAverage: previousDaily,
         percent: reason
           ? null
-          : (100 * (c!.produced! - p!.produced!)) / p!.produced!,
+          : (100 * (currentDaily! - previousDaily!)) / previousDaily!,
         reason,
       },
     };

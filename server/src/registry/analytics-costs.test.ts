@@ -63,6 +63,21 @@ test("wages count in their month, and a month without them says how many are mis
   f.db.close();
 });
 
+test("a month that has not started owes no wages", () => {
+  const f = farm();
+  assert.equal(f.read({ on: "2026-11-10" }).costs.totals.wagesMissing, 0);
+  f.db.close();
+});
+
+test("the wages row names its month, so its link can open that month's payroll", () => {
+  const f = farm();
+  f.pay("2026-09-01", "2026-09-30");
+  f.buy(f.khal, "2026-09-02", 40, 450000);
+  const rows = f.read({ on: "2026-09-10" }).costs.rows;
+  assert.deepEqual(rows.map((r) => [r.kind, r.month]), [["feed", null], ["wages", "2026-09"]]);
+  f.db.close();
+});
+
 test("a week or a day leaves a monthly wage out and says so", () => {
   const f = farm();
   f.pay("2026-09-01", "2026-09-30");

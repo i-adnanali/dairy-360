@@ -31,6 +31,15 @@ test('analytics harness covers comparisons, pagination, missing, pending, zero a
   } finally { db.close(); }
 });
 
+test('measured production is compared per day, so a longer month before does not read as a fall', () => {
+  const { db } = analyticsHerd('2026-10-16');
+  try {
+    const c = analytics(db, { on: '2026-09-10', view: 'month' }, new Date('2026-10-16T06:00:00Z')).comparison;
+    assert.deepEqual([c.currentDays, c.previousDays, c.previousTo], [30, 31, '2026-08-31']);
+    assert.equal(c.percent, (100 * (c.currentDailyAverage! - c.previousDailyAverage!)) / c.previousDailyAverage!);
+  } finally { db.close(); }
+});
+
 test('analytics harness flag is explicit and incompatible with empty mode', () => {
   assert.equal(parseArgs(['--analytics']).analytics, true);
   assert.equal(parseArgs([]).analytics, false);

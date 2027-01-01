@@ -291,7 +291,8 @@ test("database report refreshes corrections; pagination never changes totals", (
       for (const session of ['all', 'morning', 'evening']) {
         const report = analytics(db, {on, view, session}, now);
         const sessions = session === 'all' ? 2 : 1;
-        const days = view === 'day' ? 1 : view === 'week' ? 7 : 30;
+        // The first milking ever recorded is on 14 September: none is owed before it.
+        const days = view === 'day' ? 1 : view === 'week' ? 7 : 17;
         assert.equal(report.metrics.produced, sessions * 10, `${view}/${session} measured total`);
         assert.equal(report.metrics.coverage.expected, sessions * days);
         assert.equal(report.metrics.coverage.measured, sessions);
@@ -303,7 +304,7 @@ test("database report refreshes corrections; pagination never changes totals", (
     }
     const before = analytics(db, query, now);
     assert.equal(before.metrics.produced, 20);
-    assert.equal(before.metrics.coverage.expected, 60);
+    assert.equal(before.metrics.coverage.expected, 34);
     assert.equal(before.reconciliation.totalItems, 60);
     const page = analytics(
       db,
@@ -324,6 +325,49 @@ test("database report refreshes corrections; pagination never changes totals", (
   } finally {
     db.close();
   }
+});
+/** One buffalo in milk since 1 September 2026, with no milking recorded yet. */
+function inMilk() {
+  const db = freshDb();
+  const p = { source_form: "direct_entry" as const, recorded_by: "test" };
+  const { animal_id } = addAcquiredAnimal(db, { sex: "female", acquired_on: "2020-01-01", date_precision: "day", provenance: p, asOf: today });
+  recordCalving(db, { dam_id: animal_id, occurred_on: "2026-09-01", date_precision: "day", calf: { sex: "female", outcome: "live" }, provenance: p, asOf: today });
+  const milk = (on: string, session: "morning" | "evening") =>
+    saveMilkingSession(db, { occurred_on: on, session, entries: [{ animal_id, status: "milked_not_measured" }], provenance: p });
+  return { db, milk };
+}
+test("no milking is missing before the first one ever recorded", () => {
+  const { db, milk } = inMilk();
+  const now = new Date("2026-10-02T10:00:00Z");
+  const read = (q: Record<string, string>) => analytics(db, { view: "month", on: "2026-09-10", ...q }, now);
+  // Never recorded: nothing is owed, not even today.
+  assert.equal(read({}).metrics.coverage.expected, 0);
+  assert.equal(read({ view: "day", on: "2026-10-02" }).metrics.coverage.pending, 0);
+  assert.equal(read({}).production.totalItems, 0);
+  // It begins with an evening: that morning is not missing, every later session is.
+  milk("2026-09-20", "evening");
+  const c = read({}).metrics.coverage;
+  assert.deepEqual([c.expected, c.unmeasured, c.missing], [21, 1, 20]);
+  assert.equal(read({ session: "morning" }).metrics.coverage.missing, 10);
+  const days = read({}).buckets;
+  assert.deepEqual(days.filter((b) => b.coverage.missing).map((b) => b.on)[0], "2026-09-21");
+  // The start is the whole record's, not the period's.
+  const october = read({ on: "2026-10-01" }).metrics.coverage;
+  assert.deepEqual([october.missing, october.pending], [2, 2]);
+  db.close();
+});
+test("a period after today has not started; one that holds today is in progress", () => {
+  const db = freshDb(), now = new Date("2026-10-02T10:00:00Z");
+  const scope = (view: string, on: string) => {
+    const s = analytics(db, { view, on }, now).scope;
+    return [s.inProgress, s.notStarted];
+  };
+  assert.deepEqual(scope("month", "2026-09-10"), [false, false]);
+  assert.deepEqual(scope("month", "2026-10-31"), [true, false]);
+  assert.deepEqual(scope("day", "2026-10-02"), [true, false]);
+  assert.deepEqual(scope("day", "2026-10-03"), [false, true]);
+  assert.deepEqual(scope("month", "2026-11-01"), [false, true]);
+  db.close();
 });
 test("HTTP exposes reports and validates query errors without opening live database", async () => {
   const db = freshDb(),

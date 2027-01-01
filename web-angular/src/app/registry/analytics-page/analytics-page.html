@@ -30,9 +30,10 @@
         <label class="period-name">
           <span class="sr-only">Go to date</span>
           <strong data-role="period-label">{{ periodLabel() }}</strong>
-          <input type="date" [value]="q().on" (change)="change({ on: $any($event.target).value })" />
+          <input #date type="date" [class.is-typing]="typing()" [value]="q().on" [min]="firstDate" [max]="lastDate()"
+            (keydown)="onDateKey($event, date)" (change)="onDateChange(date)" (blur)="typing() && takeDate(date)" (pointerdown)="typing() && takeDate(date)" />
         </label>
-        <button type="button" class="step" [attr.aria-label]="'Next ' + periodNoun()" [title]="'Next ' + periodNoun() + ' ( ] )'" aria-keyshortcuts="]" (click)="step(1)">
+        <button type="button" class="step" [attr.aria-label]="'Next ' + periodNoun()" [title]="'Next ' + periodNoun() + ' ( ] )'" aria-keyshortcuts="]" [disabled]="atLatest()" (click)="step(1)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
         </button>
       </div>
@@ -66,13 +67,19 @@
   }
 
   @if (report(); as r) {
+    @if (r.scope.notStarted) {
+    <div class="space-y-3" data-role="not-started">
+      <p>{{ periodLabel() }} has not started yet, so there is nothing to show for it.</p>
+      <button appButton variant="secondary" type="button" (click)="goToToday()">Go to {{ q().view === 'day' ? 'today' : 'this ' + periodNoun() }}</button>
+    </div>
+    } @else {
     <!-- The last results stay while the next load: dimmed and busy, never
          collapsed, so a sort or a page click keeps your place. -->
     <div class="analytics-body space-y-6" [class.is-stale]="loading()" [attr.aria-busy]="loading()">
     <!-- A day picked on the chart applies to the whole page, and says so here. -->
     @if (selected(); as b) {
       <div class="selection-bar" data-role="selection-bar">
-        <p>Showing <strong>{{ bucketName(b) }}</strong> only</p>
+        <p>Showing <strong>{{ pickName(b) }}</strong> only</p>
         <div class="flex flex-wrap gap-2">
           <button appButton variant="secondary" size="sm" type="button" [disabled]="bucketIndex() <= 0" (click)="moveBucket(-1)">Previous</button>
           <button appButton variant="secondary" size="sm" type="button" [disabled]="bucketIndex() >= r.buckets.length - 1" (click)="moveBucket(1)">Next</button>
@@ -348,7 +355,7 @@
               @for (c of r.costs.rows; track c.kind + c.id) {
                 <tr>
                   <th appCell scope="row" class="font-normal">
-                    <a appTextLink tone="strong" [routerLink]="costLink(c)">{{ c.label }}</a>
+                    <a appTextLink tone="strong" [routerLink]="costLink(c)" [queryParams]="costParams(c)">{{ c.label }}</a>
                     <span class="text-content-muted"> · {{ costKind(c) }}</span>
                   </th>
                   <td appCell data-label="Recorded">{{ costCount(c) }}</td>
@@ -425,8 +432,8 @@
       </section>
     }
 
-    <!-- MEASURED PRODUCTION needs animals and measured milkings. Without them
-         it is one line, not four empty figures and an empty table. -->
+    <!-- MEASURED PRODUCTION needs a milking with litres. Without one it is one
+         line, not four empty figures and an empty table. -->
     @if (hasProduction()) {
     @if (shown(); as m) {
       <section class="space-y-3" aria-labelledby="production-heading" data-role="production">
@@ -496,7 +503,7 @@
             </p>
           }
           <p appHelp>
-            Before the farm started recording here there are no records, and recording obligations are unknown.
+            Milkings are expected from the first one ever recorded; before it, none is counted as missing.
             Occasional dispatches and retained milk may not be fully recorded.
           </p>
         </div>
@@ -545,7 +552,7 @@
                 </td>
               </tr>
             } @empty {
-              <tr><td appCell colspan="4" tone="muted">No animal was expected in milk in {{ selected() ? bucketName(selected()!) : 'this ' + periodNoun() }}.</td></tr>
+              <tr><td appCell colspan="4" tone="muted">No animal was expected in milk in {{ selected() ? pickName(selected()!) : 'this ' + periodNoun() }}.</td></tr>
             }
           </tbody>
         </table>
@@ -564,10 +571,15 @@
     </section>
     } @else {
       <p appHelp data-role="no-production">
-        No milkings are recorded for this {{ periodNoun() }}. Milk per animal shows here once
-        <a appTextLink routerLink="/animals">animals</a> are entered and their milkings recorded.
+        @if (unmeasuredMilkings(); as answers) {
+          Milkings recorded for {{ selected() ? pickName(selected()!) : 'this ' + periodNoun() }}: {{ answers }}.
+        } @else {
+          No milkings are recorded for {{ selected() ? pickName(selected()!) : 'this ' + periodNoun() }}.
+        }
+        Milk per animal shows here once a milking is recorded with its litres.
       </p>
     }
     </div>
+    }
   }
 </div>

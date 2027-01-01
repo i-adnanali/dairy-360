@@ -56,12 +56,12 @@ function report(): AnalyticsReport {
     missing: 0,
   };
   return {
-    metricVersion: 3,
+    metricVersion: 4,
     costs: {
       totals: spent,
       rows: [
-        { kind: 'feed', id: 'k', label: 'Khal', amountMinor: 450000, count: 2, unpriced: 0, quantity: 40, unit: 'kg', unitCostMinor: 11250 },
-        { kind: 'feed', id: 'c', label: 'Chokar', amountMinor: 110000, count: 1, unpriced: 0, quantity: null, unit: null, unitCostMinor: null },
+        { kind: 'feed', id: 'k', label: 'Khal', amountMinor: 450000, count: 2, unpriced: 0, quantity: 40, unit: 'kg', unitCostMinor: 11250, month: null },
+        { kind: 'feed', id: 'c', label: 'Chokar', amountMinor: 110000, count: 1, unpriced: 0, quantity: null, unit: null, unitCostMinor: null, month: null },
       ],
       wagesLeftOut: 0,
       monthOnlyLeftOut: 0,
@@ -92,6 +92,7 @@ function report(): AnalyticsReport {
       to: '2026-09-14',
       session: 'all',
       inProgress: false,
+      notStarted: false,
     },
     metrics,
     buckets: [
@@ -560,6 +561,213 @@ describe('analytics page: costs', () => {
     await f.whenStable();
     f.detectChanges();
     expect(heads()).not.toContain('Feed bought');
+  });
+});
+
+describe('analytics page: only true statements', () => {
+  const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const settle = async (f: Awaited<ReturnType<typeof mount>>) => {
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    f.detectChanges();
+  };
+  const go = async (f: Awaited<ReturnType<typeof mount>>, queryParams: Record<string, string>) => {
+    await TestBed.inject(Router).navigate([], { queryParams });
+    await settle(f);
+  };
+  /** Every milking answered as milked or not milked, and none with litres. */
+  function notMeasured(): AnalyticsReport {
+    const r = report();
+    const coverage = { ...r.metrics.coverage, expected: 12, measured: 0, unmeasured: 10, notMilked: 2, missing: 0, recordingPct: 100, measurementPct: 0 };
+    const bare = { coverage, produced: null, difference: null };
+    r.metrics = { ...r.metrics, ...bare };
+    r.buckets = r.buckets.map((b) => ({ ...b, ...bare }));
+    return r;
+  }
+
+  it('calls a day complete when every answer is there, measured or not', async () => {
+    const a = (await mount(async () => notMeasured())).componentInstance;
+    const m = notMeasured().metrics;
+    expect(a.standing(m).label).toBe('Complete');
+    expect(a.standing({ ...m, coverage: { ...m.coverage, missing: 1 } }).label).toBe('Partial');
+    expect(a.standing({ ...m, dispatchMissing: 1 }).label).toBe('Partial');
+    // Milkings alone are a record too.
+    expect(a.standing({ ...m, dispatched: null }).label).toBe('Complete');
+    expect(a.standing({ ...m, dispatched: null, coverage: { ...m.coverage, unmeasured: 0, notMilked: 0, missing: 12 } }).label).toBe('No records');
+  });
+  it('shows nothing about measured milk until a milking has litres', async () => {
+    const f = await mount(async () => notMeasured());
+    f.componentInstance.showData.set(true);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-role="production"]')).toBeNull();
+    expect(el.querySelector('[data-role="by-animal"]')).toBeNull();
+    expect(text(el.querySelector('.legend'))).not.toContain('Measured');
+    expect(text(el.querySelector('#analytics-chart-data thead'))).not.toMatch(/Measured|Difference/);
+    expect(f.componentInstance.chartData().datasets.length).toBe(2);
+    // Recorded is not the same as measured, so it is not called unrecorded.
+    const note = text(el.querySelector('[data-role="no-production"]'));
+    expect(note).toContain('10 milked, not measured');
+    expect(note).toContain('2 not milked');
+    expect(note).not.toContain('No milkings are recorded');
+    expect(text(el.querySelector('[data-role="to-review"]'))).toContain('every expected milking and every regular buyer');
+  });
+  it('claims nothing about milkings on a picked day that expected none', async () => {
+    const r = notMeasured();
+    r.buckets[0] = { ...r.buckets[0], coverage: { ...r.metrics.coverage, expected: 0, unmeasured: 0, notMilked: 0, recordingPct: null, measurementPct: null } };
+    const f = await mount(async () => r);
+    await go(f, { view: 'day', on: '2026-09-14', detailOn: '2026-09-14', detailSession: 'morning' });
+    const el = f.nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="to-review"]'))).toContain('Nothing: every regular buyer has an answer');
+    expect(text(el.querySelector('[data-role="no-production"]'))).toContain('No milkings are recorded for Mon 14 Sep · Morning');
+  });
+  it('keeps measured milk when a milking was measured, even at 0 L', async () => {
+    const r = report();
+    r.metrics = { ...r.metrics, produced: 0 };
+    const el = (await mount(async () => r)).nativeElement as HTMLElement;
+    expect(el.querySelector('[data-role="production"]')).not.toBeNull();
+  });
+  it("does not set the whole day's costs beside one session's sales", async () => {
+    const f = await mount(async () => report());
+    const el = f.nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="cost-total"]'))).toContain('Rs 5,600.00');
+    await go(f, { session: 'morning' });
+    expect(text(el.querySelector('[data-role="cost-total"]'))).not.toContain('Rs');
+    expect(text(el.querySelector('[data-role="cost-total"]'))).toContain('Not split');
+    // The costs themselves stay listed, and say what they cover.
+    expect(text(el.querySelector('[data-role="costs"]'))).toContain('both sessions');
+    expect(text(el.querySelector('[data-role="costs"]'))).toContain('Rs 4,500.00');
+    // A session picked on the day's chart is one session too.
+    await go(f, { view: 'day', on: '2026-09-14', detailOn: '2026-09-14', detailSession: 'morning' });
+    expect(text(el.querySelector('[data-role="cost-total"]'))).not.toContain('Rs');
+    await go(f, { view: 'day', on: '2026-09-14' });
+    expect(text(el.querySelector('[data-role="costs"]'))).not.toContain('both sessions');
+  });
+  it('opens the payroll of the month the wages are for', async () => {
+    const r = report();
+    r.costs.rows.push({ kind: 'wages', id: 'wages', label: 'Wages', amountMinor: 3000000, count: 2, unpriced: 0, quantity: null, unit: null, unitCostMinor: null, month: '2026-02' });
+    const el = (await mount(async () => r)).nativeElement as HTMLElement;
+    const href = (name: string) =>
+      [...el.querySelectorAll<HTMLAnchorElement>('[data-role="costs"] a')].find((a) => text(a) === name)?.getAttribute('href');
+    expect(href('Wages')).toBe('/labour/payroll?from=2026-02-01&to=2026-02-28');
+    expect(href('Khal')).toBe('/feed/purchases');
+  });
+  it('names the session of a picked day when only one is shown', async () => {
+    const r = report();
+    r.buckets = [{ ...r.buckets[0], key: '2026-09-14', session: 'all' }];
+    const f = await mount(async () => r);
+    await go(f, { view: 'month', on: '2026-09-01', detailOn: '2026-09-14', detailSession: 'all', session: 'morning' });
+    const el = f.nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="selection-bar"]'))).toContain('Mon 14 Sep · Morning only');
+    expect(text(el.querySelector('[data-role="takers"]'))).toContain('Mon 14 Sep · Morning only');
+    await go(f, { view: 'month', on: '2026-09-01', detailOn: '2026-09-14', detailSession: 'all' });
+    expect(text(el.querySelector('[data-role="selection-bar"]'))).toContain('Mon 14 Sep only');
+  });
+
+  // Today is Thursday 24 December 2026 in this file.
+  it('stops at the period that holds today', async () => {
+    const f = await mount(async () => report());
+    const next = () => (f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.step')[1];
+    const press = async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ']' }));
+      await settle(f);
+    };
+    for (const [view, on] of [['day', '2026-12-24'], ['week', '2026-12-21'], ['month', '2026-12-01']]) {
+      await go(f, { view, on });
+      expect(next().disabled, view).toBe(true);
+      await press();
+      expect(f.componentInstance.q().on, view).toBe(on);
+    }
+    // One step back from it, Next lands inside the current week and never after today.
+    await go(f, { view: 'week', on: '2026-12-19' });
+    expect(next().disabled).toBe(false);
+    await press();
+    expect(f.componentInstance.q().on).toBe('2026-12-24');
+  });
+  it('says a later period has not started, and shows no figures for it', async () => {
+    const f = await mount(async () => {
+      const r = report();
+      r.scope = { ...r.scope, view: 'month', from: '2027-02-01', to: '2027-02-28', notStarted: true };
+      return r;
+    });
+    await go(f, { view: 'month', on: '2027-02-01' });
+    const el = f.nativeElement as HTMLElement;
+    expect(text(el.querySelector('[data-role="not-started"]'))).toContain('February 2027 has not started yet');
+    expect(el.textContent).not.toContain('In progress');
+    for (const gone of ['section[aria-label="Period totals"]', '[data-role="to-review"]', '[data-role="costs"]']) expect(el.querySelector(gone), gone).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-role="not-started"] button')!.click();
+    await settle(f);
+    expect(f.componentInstance.q().on).toBe('2026-12-24');
+    expect(f.componentInstance.q().view).toBe('month');
+  });
+
+  describe('typing a date', () => {
+    const open = async () => {
+      const f = await mount(async () => report());
+      await go(f, { view: 'day', on: '2026-11-20' });
+      const input = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('.period-name input')!;
+      /** What the browser does for one key: the key, then a change with the date so far ('' when incomplete). */
+      const type = async (key: string, value: string) => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        input.value = value;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle(f);
+      };
+      const on = () => f.componentInstance.q().on;
+      return { f, input, type, on };
+    };
+    it('waits for Enter, so a half-typed date never opens another month', async () => {
+      const { f, input, type, on } = await open();
+      await type('0', '');
+      expect(on()).toBe('2026-11-20');
+      // What is being typed can be seen.
+      expect(input.classList.contains('is-typing')).toBe(true);
+      await type('5', '2026-11-05');
+      expect(on()).toBe('2026-11-20');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await settle(f);
+      expect(on()).toBe('2026-11-05');
+      expect(input.classList.contains('is-typing')).toBe(false);
+    });
+    it('takes the date on leaving the field, and puts the old one back when it is no date', async () => {
+      const { f, input, type, on } = await open();
+      await type('2', '0002-11-20');
+      input.dispatchEvent(new Event('blur'));
+      await settle(f);
+      expect(on()).toBe('2026-11-20');
+      expect(input.value).toBe('2026-11-20');
+      await type('1', '2026-10-20');
+      input.dispatchEvent(new Event('blur'));
+      await settle(f);
+      expect(on()).toBe('2026-10-20');
+    });
+    it('Escape keeps the date that was there', async () => {
+      const { f, input, type, on } = await open();
+      await type('3', '2026-11-03');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      input.dispatchEvent(new Event('blur'));
+      await settle(f);
+      expect([on(), input.value]).toEqual(['2026-11-20', '2026-11-20']);
+    });
+    it('ends the typing when the field is pressed, so the calendar it opens applies at once', async () => {
+      const { f, input, type, on } = await open();
+      await type('3', '2026-11-03');
+      input.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await settle(f);
+      expect(on()).toBe('2026-11-03');
+      input.value = '2026-11-09';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(f);
+      expect(on()).toBe('2026-11-09');
+    });
+    it('takes a day picked from the calendar at once', async () => {
+      const { f, input, on } = await open();
+      input.value = '2026-11-09';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(f);
+      expect(on()).toBe('2026-11-09');
+      expect(input.max).toBe('2026-12-24');
+    });
   });
 });
 

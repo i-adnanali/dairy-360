@@ -130,6 +130,8 @@ export interface CostRow {
   quantity: number | null;
   unit: string | null;
   unitCostMinor: number | null;
+  /** YYYY-MM the wages are for, the latest when there are several; null for other costs. */
+  month: string | null;
 }
 export interface CostReport {
   totals: CostTotals;
@@ -191,7 +193,10 @@ export interface AnalyticsReport {
     from: string;
     to: string;
     session: string;
+    /** The period holds today. */
     inProgress: boolean;
+    /** The whole period is after today, so nothing in it is missing. */
+    notStarted: boolean;
   };
   metrics: MilkMetrics;
   buckets: AnalyticsBucket[];

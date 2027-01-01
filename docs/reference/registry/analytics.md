@@ -6,19 +6,22 @@ Current reference for owner production and dispatch analytics. Metric definition
 
 - Day: selected date; default today. Week: Monday–Sunday containing the selected
   date. Month: calendar month containing the selected date. Previous/next controls
-  and a date picker are available. Monday is the implemented default; farm confirmation remains open.
+  and a date picker are available; Next stops at the period that holds today. A
+  typed date is taken on Enter or on leaving the field, a picked one at once. Monday is the implemented default; farm confirmation remains open.
 - All occurrence-date bounds are inclusive farm-local dates. Never use entry
   timestamps to assign production or dispatch to a review period.
 - Session filter: all, morning, evening. Do not compare morning to evening as a
   performance change; intervals between milkings may differ.
-- Current periods display “in progress.” Future dates/sessions are not missing.
+- The period that holds today displays “in progress.” A later period says it has
+  not started and shows no figures. Future dates/sessions are not missing.
   Without configured milking deadlines, today's absent sessions are “not yet
-  recorded,” not overdue. Historical absent expected sessions are missing.
+  recorded,” not overdue. Historical absent expected sessions are missing, from
+  the first milking ever recorded; before it, none is expected.
 - Daily chart: AM/PM breakdown. Weekly/monthly charts: daily buckets, preserving
   gaps. Totals may sum both sessions; changes compare like sessions.
-- Completed periods compare to the immediately preceding equivalent calendar
-  period. Monthly totals show day counts and daily averages because month lengths
-  differ. Current week/month headline comparisons use completed days only against
+- Completed periods compare to the whole of the immediately preceding equivalent
+  calendar period. Every change is between daily averages because month lengths
+  differ; totals are never compared. Current week/month headline comparisons use completed days only against
   the same elapsed number of days in the preceding period (capped by its length,
   with actual ranges displayed). Today has no automatic daily percentage until
   both sessions are accounted for; individual completed sessions may compare to
@@ -28,6 +31,8 @@ Current reference for owner production and dispatch analytics. Metric definition
 - Animal search/filter applies to production detail only. Reconciliation remains
   whole-farm: pooled dispatch cannot be attributed to individual animals. Label
   this scope difference and keep animal controls outside reconciliation.
+- A session filter also holds for a picked day: the day's figures are that
+  session's, and the page names it.
 - Save view, period, date, session, search, sort and page in URL query parameters.
 
 ## Milk out and sales
@@ -42,12 +47,13 @@ These come from dispatch alone. They need no animal and no measured milking, so 
 | Share sold | Sold / milk out | Changes are in percentage points. |
 | Litres a day | Milk out on finished days / those days | Days with a record; today is left out until every regular buyer has an answer. |
 
-- A comparison uses daily averages of the finished days against the same number of days in the period before.
+- A comparison uses daily averages: a finished period against the whole one before, an unfinished one against the same number of its days.
   It is withheld, with the reason in words, when either range has no records or a regular buyer's answer is missing.
 - **Who took the milk** lists every destination, buyers by sales and then unsold milk. A picked day narrows it and drops the comparison.
 - **Month by month** covers up to twelve calendar months, from the first with milk or a cost recorded to the current one. It follows the session filter, not the chosen period.
 - **Unusual days** repeats what was recorded: reasons for taking none, and milk to occasional destinations with its note. Nothing is inferred.
-- Measured production, difference, coverage and the animal table show only when a milking was expected or recorded in the period.
+- Measured production, difference and the animal table show only when a milking in the period was measured. Otherwise one line says what was recorded.
+- A day is complete when every expected milking and regular buyer has an answer. “Milked, not measured” is an answer.
 
 ## Costs
 
@@ -59,9 +65,9 @@ Recorded costs only; nothing is estimated and no profit is shown.
 | Wages | Payroll periods, by the month they start in | Earned, not paid out. A day or week leaves out a period that reaches beyond it, and says so. |
 | Crop costs | Crop expenses by day, one row per crop | Not set against fodder sales here. |
 
-- A whole month says how many salaried people have no wage entered. Their absence is never a zero.
+- A whole month says how many salaried people have no wage entered. Their absence is never a zero. None is owed for a month that has not started.
 - A purchase known only by its month counts in that month, not in a day or week of it.
-- Costs follow a picked day. They have no session, so the month table drops its cost columns beside one session's milk.
+- Costs follow a picked day. They have no session, so beside one session's milk the month table drops its cost columns and the strip shows no cost figure. The cost list stays and says it covers both sessions.
 - [analytics-costs.ts](../../../server/src/registry/analytics-costs.ts) owns the calculation for both the period and the month table.
 
 ## Metric dictionary
@@ -118,7 +124,7 @@ The trend precedes comparison. Date/session inspection supports previous/next an
 
 Two animals measured at 10 L in both sessions yield 40 L, four measured slots and two complete animal-days. Replacing one measurement with an explicit unmeasured answer yields 30 measured litres, complete answer coverage but incomplete measurement coverage. It must not become a fabricated zero or confident loss percentage.
 
-Entirely absent historical sessions are enumerated from effective lactations. Today's absent rows are pending. Approximate roster dates and unexpected rows limit confident comparisons. Current week/month comparisons exclude today and show exact ranges and eligible day counts.
+Entirely absent historical sessions are enumerated from effective lactations, from the first milking recorded. Today's absent rows are pending. Approximate roster dates and unexpected rows limit confident comparisons. Current week/month comparisons exclude today and show exact ranges and eligible day counts.
 
 ## Month workbook
 

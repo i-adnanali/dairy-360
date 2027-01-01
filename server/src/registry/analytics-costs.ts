@@ -62,6 +62,7 @@ export function costs(data: CostData, from: string, to: string, today: string): 
         quantity && amountMinor !== null && priced.length === own.length
           ? Math.round(amountMinor / quantity)
           : null,
+      month: null,
     });
   }
   const spent = data.expenses.filter((e) => String(e.on) >= from && String(e.on) <= to);
@@ -70,7 +71,7 @@ export function costs(data: CostData, from: string, to: string, today: string): 
     rows.push({
       kind: "crop", id, label: String(data.crops.find((c) => c.id === id)?.label ?? "Crop"),
       amountMinor: total(own.map((e) => Number(e.amount_minor))),
-      count: own.length, unpriced: 0, quantity: null, unit: null, unitCostMinor: null,
+      count: own.length, unpriced: 0, quantity: null, unit: null, unitCostMinor: null, month: null,
     });
   }
   // A month's wage cannot be split over its days without inventing a figure, so
@@ -84,10 +85,12 @@ export function costs(data: CostData, from: string, to: string, today: string): 
       amountMinor: total(earned.map((w) => w.amount_minor)),
       count: new Set(earned.map((w) => w.engagement_id)).size,
       unpriced: 0, quantity: null, unit: null, unitCostMinor: null,
+      month: earned.map((w) => w.from_on.slice(0, 7)).sort().at(-1)!,
     });
   const until = to < today ? to : today;
   const answered = new Set(earned.filter((w) => w.kind === "wage").map((w) => w.engagement_id));
-  const wagesMissing = month
+  // Nobody is owed a wage for a month that has not started.
+  const wagesMissing = month && from <= today
     ? data.engagements.filter((e) => e.kind === "permanent" && engagedDuring(e, from, until) && !answered.has(e.id)).length
     : 0;
   rows.sort((a, b) => (b.amountMinor ?? -1) - (a.amountMinor ?? -1) || a.label.localeCompare(b.label));

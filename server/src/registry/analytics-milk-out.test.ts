@@ -137,6 +137,33 @@ test("a picked day narrows the takers to that day, without a comparison", () => 
   f.db.close();
 });
 
+test("with one session chosen, a picked day shows that session only", () => {
+  const f = farm();
+  day(f, "2026-10-04", 6, 2, ["morning"]);
+  day(f, "2026-10-04", 5, 2, ["evening"]);
+  // The page sends "all" for a picked day: the day, not both of its sessions.
+  const r = month(f.db, { session: "morning", detailOn: "2026-10-04", detailSession: "all" });
+  assert.equal(r.milkOut.detail!.dispatched, 8);
+  assert.equal(r.milkOut.detail!.salesMinor, 6 * 17500);
+  assert.equal(r.milkOut.takers[0].litres, 6);
+  assert.equal(r.buckets.find((b) => b.on === "2026-10-04")!.dispatched, 8);
+  // Without a session chosen, a session can still be picked.
+  assert.equal(month(f.db, { detailOn: "2026-10-04", detailSession: "evening" }).milkOut.detail!.dispatched, 7);
+  f.db.close();
+});
+
+test("a finished month is compared with the whole month before, whatever its length", () => {
+  const f = farm();
+  for (const on of range("10", 1, 30)) day(f, on, 4);
+  day(f, "2026-10-31", 35);
+  for (const on of range("11", 1, 30)) day(f, on, 6);
+  const c = analytics(f.db, { view: "month", on: "2026-11-10" }, new Date("2026-12-05T10:00:00Z")).milkOut.comparison;
+  assert.deepEqual([c.from, c.to, c.previousFrom, c.previousTo], ["2026-11-01", "2026-11-30", "2026-10-01", "2026-10-31"]);
+  const before = (30 * 12 + 74) / 31;
+  assert.ok(Math.abs(c.litresPct! - (100 * (16 - before)) / before) < 1e-9);
+  f.db.close();
+});
+
 test("a free milk day is one note, and occasional milk keeps its own", () => {
   const f = farm();
   for (const session of ["morning", "evening"] as const)

@@ -99,11 +99,29 @@ export class AnalyticsPage {
     const m = this.report()?.milkOut;
     return m ? ((this.selected() && m.detail) || m.period) : null;
   });
-  /** Whether any milking was expected or recorded. Without one, nothing about production is shown. */
+  /**
+   * Whether any milking in the period was measured. Without one, the figures, the
+   * legend and the columns about measured milk would all be empty, so none shows.
+   */
   readonly hasProduction = computed(() => {
     const m = this.report()?.metrics;
-    return !!m && (m.produced !== null || m.coverage.expected + m.coverage.unexpected > 0);
+    return !!m && ((m.produced ?? 0) > 0 || m.coverage.measured > 0);
   });
+  /** The milkings that were answered without litres, in words; '' when none was answered. */
+  protected unmeasuredMilkings(): string {
+    const c = this.shown()?.coverage;
+    if (!c) return '';
+    return [
+      c.unmeasured ? `${c.unmeasured} milked, not measured` : '',
+      c.notMilked ? `${c.notMilked} not milked` : '',
+      c.unexpected ? `${c.unexpected} outside the roster` : '',
+    ].filter(Boolean).join(' · ');
+  }
+  private answered(c: Coverage): number {
+    return c.measured + c.unmeasured + c.notMilked + c.unexpected;
+  }
+  /** One session's milk is on show, by the filter or by a pick. Costs have no session. */
+  readonly oneSession = computed(() => this.q().session !== 'all' || (this.selected()?.session ?? 'all') !== 'all');
   protected selectBucket(b: AnalyticsBucket) {
     const same = this.selected()?.key === b.key;
     this.change(same ? { detailOn: '', detailSession: '' } : { detailOn: b.on, detailSession: b.session }, false);
@@ -138,10 +156,14 @@ export class AnalyticsPage {
   protected periodNoun(): string {
     return this.q().view === 'day' ? 'day' : this.q().view;
   }
-  /** What the By animal table covers, said where the table is. */
+  /** The picked day by name, with the session when the filter leaves only one of it. */
+  protected pickName(b: { on: string; session: string }): string {
+    return this.bucketName(b.session === 'all' ? { on: b.on, session: this.q().session } : b);
+  }
+  /** What the tables below the chart cover, said where each table is. */
   protected detailScope(): string {
     const sel = this.selected();
-    if (sel) return `${this.bucketName(sel)} only`;
+    if (sel) return `${this.pickName(sel)} only`;
     const session = this.q().session;
     return this.periodLabel() + (session === 'all' ? '' : ` · ${feedLabel(session)} only`);
   }
@@ -267,14 +289,55 @@ export class AnalyticsPage {
       ...(clearDetail ? { detailOn: '', detailSession: '' } : {}),
     });
   }
+  /** The period on show holds today or comes after it: there is no later one to read. */
+  protected atLatest(): boolean {
+    const { view, on } = this.q(), today = farmToday();
+    if (view === 'month') return on.slice(0, 7) >= today.slice(0, 7);
+    return (view === 'week' ? monday(on) : on) >= (view === 'week' ? monday(today) : today);
+  }
+  /** Back to the period that holds today, from one that has not started. */
+  protected goToToday() {
+    this.change({ on: farmToday() });
+  }
   step(n: number) {
     const d = new Date(this.q().on);
-    if (!Number.isFinite(d.getTime())) return;
+    if (!Number.isFinite(d.getTime()) || (n > 0 && this.atLatest())) return;
     if (this.q().view === 'month') {
       d.setUTCDate(1);
       d.setUTCMonth(d.getUTCMonth() + n);
     } else d.setUTCDate(d.getUTCDate() + n * (this.q().view === 'week' ? 7 : 1));
-    this.change({ on: d.toISOString().slice(0, 10) });
+    const on = d.toISOString().slice(0, 10), today = farmToday();
+    // Seven days on can pass today and still be this week.
+    this.change({ on: n > 0 && on > today ? today : on });
+  }
+
+  // ---- The date field ----------------------------------------------------
+  // The browser reports a typed date after every key: 0002 on the way to 2026,
+  // and nothing at all while it is incomplete. So a typed date is shown while it
+  // is typed and taken on Enter or on leaving the field; one picked from the
+  // calendar is taken at once.
+  readonly typing = signal(false);
+  protected readonly firstDate = '2000-01-01';
+  protected lastDate(): string {
+    return farmToday();
+  }
+  protected onDateKey(e: KeyboardEvent, input: HTMLInputElement) {
+    if (e.key === 'Enter') this.takeDate(input);
+    else if (e.key === 'Escape') this.resetDate(input);
+    else if (!e.altKey && !e.ctrlKey && !e.metaKey && /^(\d|Backspace|Delete|ArrowUp|ArrowDown)$/.test(e.key)) this.typing.set(true);
+  }
+  protected onDateChange(input: HTMLInputElement) {
+    if (!this.typing()) this.takeDate(input);
+  }
+  protected takeDate(input: HTMLInputElement) {
+    const on = input.value;
+    if (on < this.firstDate || on === this.q().on) return this.resetDate(input);
+    this.typing.set(false);
+    this.change({ on });
+  }
+  private resetDate(input: HTMLInputElement) {
+    this.typing.set(false);
+    input.value = this.q().on;
   }
   /** `[` and `]` step the period, as the buttons' titles say. Never while typing. */
   protected onKey(e: KeyboardEvent) {
@@ -430,12 +493,17 @@ export class AnalyticsPage {
     const partial = !!gaps.unpriced || !!gaps.wagesMissing;
     return { text: formatMinor(n), state: partial ? 'approximate' : 'known', label: null, qualifier: partial ? 'partial' : '' };
   }
-  /** The strip's figure: its note says what is missing, so "partial" is not repeated beside it. */
+  /**
+   * The strip's figure: its note says what is missing, so "partial" is not repeated
+   * beside it. Beside one session's sales the whole day's costs would read as a loss.
+   */
   protected costHeadline(c: CostTotals): Amount {
+    if (this.oneSession()) return AnalyticsPage.ABSENT('Not split');
     return { ...this.costAmount(c.totalMinor, c), qualifier: '' };
   }
   /** What the total is made of, so feed alone is not read as every cost. */
   protected costsNote(c: CostTotals): string {
+    if (this.oneSession()) return 'see Costs below, for both sessions';
     const parts = [c.feedMinor !== null && 'feed', c.wagesMinor !== null && 'wages', c.cropsMinor !== null && 'crops'].filter(Boolean);
     const made = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.length ? `${parts[0]} only` : 'nothing recorded';
     return made + (c.wagesMissing ? ' · wages not entered' : '') + (c.unpriced ? ' · a price is missing' : '');
@@ -443,10 +511,16 @@ export class AnalyticsPage {
   /** The period in words. A cost belongs to a day, so a picked session is its day. */
   protected costScope(): string {
     const sel = this.selected();
-    return sel ? this.dayName(sel.on) : this.periodLabel();
+    return (sel ? this.dayName(sel.on) : this.periodLabel()) + (this.oneSession() ? ' · both sessions' : '');
   }
   protected costKind(c: CostRow): string {
     return { feed: 'Feed', wages: 'Payroll', crop: 'Crop' }[c.kind];
+  }
+  /** Payroll opens on the current month, so the link names the month the wages are for. */
+  protected costParams(c: CostRow): { from: string; to: string } | null {
+    if (!c.month) return null;
+    const [y, m] = c.month.split('-').map(Number);
+    return { from: `${c.month}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
   }
   protected costLink(c: CostRow): string[] {
     return c.kind === 'wages' ? ['/labour/payroll'] : c.kind === 'crop' ? ['/feed/crops', c.id] : ['/feed/purchases'];
@@ -502,9 +576,9 @@ export class AnalyticsPage {
   /** Only claims about milkings when there are milkings to claim about. */
   protected nothingToRecord(): string {
     const sel = this.selected();
-    const scope = sel ? this.bucketName(sel) : `this ${this.periodNoun()}`;
+    const scope = sel ? this.pickName(sel) : `this ${this.periodNoun()}`;
     if (!this.shownOut() || this.shownOut()!.dispatched === null) return `Nothing is recorded for ${scope}, and no regular buyer was expected.`;
-    return this.hasProduction()
+    return this.shown()?.coverage.expected
       ? `Nothing: every expected milking and every regular buyer has an answer for ${scope}.`
       : `Nothing: every regular buyer has an answer for ${scope}.`;
   }
@@ -573,11 +647,14 @@ export class AnalyticsPage {
     const buyers = n ? `${n} buyer ${n === 1 ? 'answer' : 'answers'} missing` : '';
     return [milk === 'Nothing missing' ? '' : milk, buyers].filter(Boolean).join(' · ');
   }
-  /** Short standing for a row: what a badge can say in one word. */
+  /**
+   * Short standing for a row: what a badge can say in one word. It is about answers.
+   * "Milked, not measured" is an answer, so it does not keep a day from being complete.
+   */
   standing(m: MilkMetrics): { label: string; tone: 'success' | 'warning' | 'ended' } {
-    if (m.produced === null && m.dispatched === null) return { label: 'No records', tone: 'ended' };
     const c = m.coverage;
-    return c.missing + c.pending + c.unmeasured + c.unexpected + m.dispatchMissing + m.dispatchPending
+    if (m.dispatched === null && !this.answered(c)) return { label: 'No records', tone: 'ended' };
+    return c.missing + c.pending + c.unexpected + m.dispatchMissing + m.dispatchPending
       ? { label: 'Partial', tone: 'warning' }
       : { label: 'Complete', tone: 'success' };
   }
@@ -703,6 +780,14 @@ export class AnalyticsPage {
       if (b) this.selectBucket(b);
     }
   }
+}
+
+/** The Monday of the week a date is in. */
+function monday(on: string): string {
+  const d = new Date(on);
+  if (!Number.isFinite(d.getTime())) return on;
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
