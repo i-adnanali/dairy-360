@@ -87,9 +87,10 @@ for (const component of [DestinationDetail, PersonDetail]) {
 
 describe('a buyer opened at one month', () => {
   const month = (m: string) => ({ month: m, litres: 1, billed_minor: 0, paid_minor: 0, closing_minor: 0, dispatches: [], payments: [] });
-  const original = HTMLElement.prototype.scrollIntoView;
   let reads = 0;
-  afterEach(() => { HTMLElement.prototype.scrollIntoView = original; });
+  // Removed, not put back: jsdom has none, and an `undefined` left on HTMLElement hides
+  // the stub that another spec file in the same window puts on Element.
+  afterEach(() => { delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView; });
   const open = async (asked?: string) => {
     const seen: (string | null)[] = [];
     HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { seen.push(this.getAttribute('data-month')); };
