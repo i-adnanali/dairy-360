@@ -266,8 +266,10 @@ export class FeedPage {
     const o = d as unknown as Record<string, string | null>;
     return feedApproxDate(o[k + '_on'], o[k + '_precision']);
   }
-  expenseTotal(d: FeedRecord) {
-    return (d.expenses ?? []).reduce((n, e) => n + (e.amount_minor ?? 0), 0);
+  /** No expense is not a cost of zero: nothing was entered. */
+  expenseTotal(d: FeedRecord): string {
+    const expenses = d.expenses ?? [];
+    return expenses.length ? formatMinor(expenses.reduce((n, e) => n + (e.amount_minor ?? 0), 0)) : 'None entered';
   }
   filtered() {
     // The catalogue has no filters: items carry no date, and the date filter

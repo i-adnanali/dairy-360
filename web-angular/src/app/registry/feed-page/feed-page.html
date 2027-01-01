@@ -307,7 +307,7 @@
         <section class="space-y-3" aria-labelledby="expenses-heading">
           <div class="flex flex-wrap items-baseline justify-between gap-3">
             <h3 appSectionHeading id="expenses-heading">
-              Expenses <span class="tabular-nums text-content-secondary">· {{ money(expenseTotal(d)) }}</span>
+              Expenses <span class="tabular-nums text-content-secondary">· {{ expenseTotal(d) }}</span>
             </h3>
             @if (!(expenseOpen && !expenseEdit)) {
               <button appButton variant="secondary" type="button" data-role="add-expense" (click)="openEditor('expense', null)">Add expense</button>

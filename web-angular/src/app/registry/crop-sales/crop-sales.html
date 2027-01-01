@@ -111,10 +111,12 @@
     </div>
     @if (summary(); as s) {
       <p class="text-sm tabular-nums" data-role="sales-money">
-        @if (s.net_minor !== null) {
+        @if (s.net_minor !== null && !crop().expenses?.length) {
+          Sales {{ money(s.due_minor) }} · Crop costs: none entered ·
+        } @else if (s.net_minor !== null) {
           Sales {{ money(s.due_minor) }} − crop costs {{ money(s.expense_minor) }} = <strong class="font-semibold">{{ money(s.net_minor) }}</strong> ·
         }
-        Received so far {{ money(s.paid_minor) }}
+        {{ s.paid_minor ? 'Received so far ' + money(s.paid_minor) : 'Received so far: none yet' }}
       </p>
       @if (s.unrated) {
         <p appHelp data-role="sales-unrated">{{ s.unrated === 1 ? '1 sale has no rate yet, so nothing is counted as due for it. Its payments are' : s.unrated + ' sales have no rate yet, so nothing is counted as due for them. Their payments are' }} in the amount received.</p>

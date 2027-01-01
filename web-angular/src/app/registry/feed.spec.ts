@@ -688,6 +688,60 @@ describe('checking a feeding day before it is saved', () => {
     expect(shown).not.toContain('20 Sep');
     expect(shown).not.toContain('2026-09-08');
   });
+  describe('sources set aside on a line', () => {
+    const many = ['2026-09-02', '2026-09-04', '2026-09-06'].map((day) => ({ ...blankFeed(), id: day, item_id: 'khal', on: day }));
+    const khal = async (sources: object[] = []) => {
+      const s = await dayScreen(on);
+      s.c.purchases.update((p) => [...p, ...many]);
+      s.c.draft.lines.push(line({ item_id: 'khal', sources }) as never);
+      s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck(); await s.rest();
+      const row = () => s.f.nativeElement.querySelector('[data-role="feeding-line"]') as HTMLElement;
+      const more = () => row().querySelector('[data-role="more-sources"]') as HTMLButtonElement | null;
+      const box = (words: string) => [...row().querySelectorAll('label')].find((l) => l.textContent!.includes(words))?.querySelector('input') as HTMLInputElement | undefined;
+      return { ...s, row, more, box };
+    };
+    it('shows the newest deliveries, and the earlier ones when asked', async () => {
+      const s = await khal();
+      expect([!!s.box('Purchase 8 Sep'), !!s.box('Purchase 6 Sep'), !!s.box('Purchase 4 Sep')]).toEqual([true, true, false]);
+      expect(s.more()!.textContent!.trim()).toBe('Show 3 earlier deliveries');
+      expect(s.more()!.getAttribute('aria-expanded')).toBe('false');
+      s.more()!.click(); await s.rest();
+      expect([!!s.box('Purchase 4 Sep'), !!s.box('Purchase 2 Sep'), !!s.box('Purchase Sep 2026')]).toEqual([true, true, true]);
+      expect(s.more()!.textContent!.trim()).toBe('Show fewer sources');
+      expect(s.more()!.getAttribute('aria-expanded')).toBe('true');
+    });
+    it('a source taken off by mistake stays there to be put back', async () => {
+      const s = await khal([{ kind: 'purchase', ref_id: '2026-09-02' }]);
+      expect(s.box('Purchase 2 Sep')!.checked).toBe(true);
+      s.box('Purchase 2 Sep')!.click(); await s.rest();
+      expect(s.c.draft.lines[0].sources).toEqual([]);
+      expect(s.box('Purchase 2 Sep')!.checked).toBe(false);
+    });
+    it('another feed on the line starts with the short list again', async () => {
+      const s = await khal();
+      s.more()!.click(); await s.rest();
+      const item = s.row().querySelector('select[name="item0"]') as HTMLSelectElement;
+      for (const id of ['berseem', 'khal']) {
+        item.value = [...item.options].find((o) => o.value.endsWith(id))!.value;
+        item.dispatchEvent(new Event('change', { bubbles: true })); await s.rest();
+      }
+      expect(s.c.draft.lines[0].item_id).toBe('khal');
+      expect(s.more()!.getAttribute('aria-expanded')).toBe('false');
+    });
+    it('sets another feed\'s crop aside, and needs no button when nothing is', async () => {
+      const s = await dayScreen(on);
+      s.c.draft.lines.push(line({ sources: [] }) as never);
+      s.f.componentRef.injector.get(ChangeDetectorRef).markForCheck(); await s.rest();
+      const row = () => s.f.nativeElement.querySelector('[data-role="feeding-line"]') as HTMLElement;
+      expect(row().querySelector('[data-role="more-sources"]')).toBeNull();
+      s.c.items.update((i) => [...i, { ...blankFeed(), id: 'cane', label: 'Sugarcane', category: 'fresh_fodder' }]);
+      s.c.crops.update((c) => [...c, { ...blankFeed(), id: 'cane-crop', label: 'Sugarcane 2026-27', status: 'cutting' }]);
+      await s.rest();
+      expect(row().querySelector('fieldset')!.textContent).toContain('Berseem 2026-27');
+      expect(row().querySelector('fieldset')!.textContent).not.toContain('Sugarcane 2026-27');
+      expect(row().querySelector('[data-role="more-sources"]')!.textContent!.trim()).toBe('Show 1 other crop');
+    });
+  });
   it('looking at a saved day does not warn that it cannot be saved', async () => {
     const day = { ...blankFeed(), id: 'd', on, revision: 1, recorded_by: 'a', source_form: 'recall', ...answered, lines: [line({ id: 'l' })] };
     const s = await dayScreen(on, { [on]: day });

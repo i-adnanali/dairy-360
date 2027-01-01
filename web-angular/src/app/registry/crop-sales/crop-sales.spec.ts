@@ -18,7 +18,8 @@ const A = sale('a', 'Buyer A', { payments: [payment('pay-a', 'a', 300000, '2026-
 const B = sale('b', 'Buyer B', { kanals: 3, due_minor: 300000, balance_minor: 0,
   payments: [payment('pay-b', 'b', 300000)] });
 const crop = (sales: SaleView[], over: Partial<SalesSummary> = {}): FeedRecord =>
-  ({ ...blankFeed(), id: 'crop', label: 'Berseem', acreage: 3, sales, sales_summary: summary(over) });
+  ({ ...blankFeed(), id: 'crop', label: 'Berseem', acreage: 3, sales, sales_summary: summary(over),
+    expenses: [{ ...blankFeed(), id: 'seed', crop_id: 'crop', on: '2026-11-01', amount_minor: 250000 }] });
 
 @Component({
   imports: [CropSales],
@@ -74,6 +75,16 @@ describe('sales on the crop page', () => {
     expect(text(f, 'sales-money')).toContain('Sales Rs 8,000.00 − crop costs Rs 2,500.00 = Rs 5,500.00');
     expect(text(f, 'sales-money')).toContain('Received so far Rs 6,000.00');
     expect(text(f)).toContain('Crop costs are the expenses below. Wages in payroll are not included.');
+  });
+  it('with no cost entered, says so instead of taking away Rs 0.00', async () => {
+    const f = await show({ ...crop([A, B], { expense_minor: 0, net_minor: 800000 }), expenses: [] });
+    expect(text(f, 'sales-money')).toBe('Sales Rs 8,000.00 · Crop costs: none entered · Received so far Rs 6,000.00');
+  });
+  it('with no payment yet, says so as the table does', async () => {
+    const f = await show(crop([sale('a', 'Buyer A', { rate_minor: null, due_minor: null, balance_minor: null, paid_minor: 0 })],
+      { sales: 1, unrated: 1, due_minor: 0, paid_minor: 0, owed_minor: 0, net_minor: null }));
+    expect(text(f, 'sales-money')).toBe('Received so far: none yet');
+    expect(text(f)).not.toContain('Rs 0.00');
   });
   it('a buyer who paid too much is in credit', async () => {
     const f = await show(crop([sale('a', 'Buyer A', { paid_minor: 600000, balance_minor: -100000 })]));

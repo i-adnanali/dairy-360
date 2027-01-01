@@ -33,6 +33,7 @@ import { farmToday } from "../today";
 import { errorText } from "../check-presentation";
 import { dayProblem } from "../feed-day-check";
 import { copyDay, copyableDays } from "../feed-day-copy";
+import { setAsideLabel, sourceChoices, type SourceChoices } from "../feed-sources";
 import { feedChanges, type FeedChange, type FeedNames, type FeedRevision } from "../feed-changes";
 import { FeedChangeList } from "../feed-change-list/feed-change-list";
 import { FeedHistory } from "../feed-history/feed-history";
@@ -279,9 +280,19 @@ export class FeedDailyScreen {
       this.changeDetector.markForCheck();
     }
   }
-  /** A delivery that had not arrived by this day cannot have been fed on it. */
-  protected offered(p: FeedRecord, l: FeedLine): boolean {
-    return p.item_id === l.item_id && (p.on <= this.draft.on || this.hasSource(l, 'purchase', p.id));
+  /** Lines whose less likely sources were asked for. */
+  protected readonly allSources = new WeakSet<FeedLine>();
+  protected readonly setAside = setAsideLabel;
+  protected choices(l: FeedLine, all = this.allSources.has(l)): SourceChoices {
+    return sourceChoices(l, { on: this.draft.on, items: this.items(), crops: this.suggestedCrops(),
+      purchases: this.purchases(), savedPurchase: this.purchaseSaved() }, all);
+  }
+  protected toggleAllSources(l: FeedLine): void {
+    if (!this.allSources.delete(l)) this.allSources.add(l);
+  }
+  protected itemChanged(l: FeedLine): void {
+    l.sources = [];
+    this.allSources.delete(l);
   }
   suggestedCrops() {
     return this.crops().filter(
@@ -293,9 +304,6 @@ export class FeedDailyScreen {
   }
   words(v: string) {
     return feedLabel(v);
-  }
-  category(id: string) {
-    return this.items().find((x) => x.id === id)?.category;
   }
   itemName(id: string) {
     return this.items().find((x) => x.id === id)?.label ?? id;
@@ -333,9 +341,12 @@ export class FeedDailyScreen {
     return l.sources.some((s) => s.kind === k && s.ref_id === id);
   }
   toggleSource(l: FeedLine, k: string, id: string | null) {
-    if (this.hasSource(l, k, id))
+    if (this.hasSource(l, k, id)) {
       l.sources = l.sources.filter((s) => !(s.kind === k && s.ref_id === id));
-    else l.sources.push({ kind: k, ref_id: id });
+      // Listed only because it was chosen: it must not vanish under the pointer.
+      const rest = this.choices(l, false);
+      if ([...rest.moreCrops, ...rest.morePurchases].some((r) => r.id === id)) this.allSources.add(l);
+    } else l.sources.push({ kind: k, ref_id: id });
   }
   refreshLine(l: FeedLine) {
     l.animal_ids =

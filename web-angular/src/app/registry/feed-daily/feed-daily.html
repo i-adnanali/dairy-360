@@ -191,7 +191,7 @@
                     appInput
                     [name]="'item' + i" [attr.name]="'item' + i"
                     [(ngModel)]="l.item_id"
-                    (ngModelChange)="l.sources = []"
+                    (ngModelChange)="itemChanged(l)"
                   >
                     <option value="">Choose item</option>
                     @for (item of items(); track item.id) {
@@ -203,29 +203,26 @@
                 >
                 <fieldset class="space-y-2">
                   <legend appFieldLabel>Sources — select all that apply</legend>
-                  @if (category(l.item_id) === 'fresh_fodder') {
-                    @for (c of suggestedCrops(); track c.id) {
-                      <label class="flex gap-2 text-sm"
-                        ><input
-                          type="checkbox"
-                          [name]="'source' + i"
-                          [checked]="hasSource(l, 'crop', c.id)"
-                          (change)="toggleSource(l, 'crop', c.id)"
-                        />{{ c.label }} · {{ c.status }}{{ c.archived ? ' · archived' : '' }}</label
-                      >
-                    }
+                  @let choice = choices(l);
+                  @for (c of choice.crops; track c.id) {
+                    <label class="flex gap-2 text-sm"
+                      ><input
+                        type="checkbox"
+                        [name]="'source' + i"
+                        [checked]="hasSource(l, 'crop', c.id)"
+                        (change)="toggleSource(l, 'crop', c.id)"
+                      />{{ c.label }} · {{ c.status }}{{ c.archived ? ' · archived' : '' }}</label
+                    >
                   }
-                  @for (p of purchases(); track p.id) {
-                    @if (offered(p, l)) {
-                      <label class="flex gap-2 text-sm"
-                        ><input
-                          type="checkbox"
-                          [name]="'source' + i"
-                          [checked]="hasSource(l, 'purchase', p.id)"
-                          (change)="toggleSource(l, 'purchase', p.id)"
-                        />Purchase {{ delivery(p) }} · {{ p.supplier || 'supplier unspecified' }}</label
-                      >
-                    }
+                  @for (p of choice.purchases; track p.id) {
+                    <label class="flex gap-2 text-sm"
+                      ><input
+                        type="checkbox"
+                        [name]="'source' + i"
+                        [checked]="hasSource(l, 'purchase', p.id)"
+                        (change)="toggleSource(l, 'purchase', p.id)"
+                      />Purchase {{ delivery(p) }} · {{ p.supplier || 'supplier unspecified' }}</label
+                    >
                   }
                   @for (k of ['purchased', 'other', 'unknown']; track k) {
                     <label class="flex gap-2 text-sm"
@@ -242,6 +239,19 @@
                             : 'Unknown source'
                       }}</label
                     >
+                  }
+                  @if (allSources.has(l) || setAside(choice)) {
+                    <button
+                      appButton
+                      variant="secondary"
+                      size="sm"
+                      type="button"
+                      data-role="more-sources"
+                      [attr.aria-expanded]="allSources.has(l)"
+                      (click)="toggleAllSources(l)"
+                    >
+                      {{ allSources.has(l) ? 'Show fewer sources' : setAside(choice) }}
+                    </button>
                   }
                 </fieldset>
                 <div class="grid gap-4 sm:grid-cols-2">

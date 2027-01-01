@@ -353,3 +353,27 @@ describe('history that cannot be read', () => {
     expect(panel).not.toContain('Loading history');
   });
 });
+
+describe('what a crop has cost', () => {
+  const heading = async (expenses: object[]) => {
+    const crop = { ...row('crop'), label: 'Berseem', expenses, sales: [], supply_days: [] };
+    TestBed.configureTestingModule({ providers: [provideRouter([]),
+      { provide: RegistryApi, useValue: { feedGet: vi.fn((path: string) => Promise.resolve(path.startsWith('crops/') ? crop : [])) } },
+      { provide: ActivatedRoute, useValue: {
+        paramMap: of(convertToParamMap({ id: 'crop' })),
+        snapshot: { data: { feedMode: 'crops' }, paramMap: convertToParamMap({ id: 'crop' }), queryParamMap: convertToParamMap({}) },
+      } },
+    ] });
+    const f = TestBed.createComponent(FeedPage); await f.whenStable();
+    return f.nativeElement.querySelector('#expenses-heading').textContent.replace(/\s+/g, ' ').trim();
+  };
+  it('with no expense, says none was entered', async () => {
+    expect(await heading([])).toBe('Expenses · None entered');
+  });
+  it('adds up the expenses that were', async () => {
+    expect(await heading([{ ...row('a'), on: '2026-12-01', amount_minor: 150000 }, { ...row('b'), on: '2026-12-02', amount_minor: 50000 }])).toBe('Expenses · Rs 2,000.00');
+  });
+  it('an expense entered as zero is still a recorded amount', async () => {
+    expect(await heading([{ ...row('a'), on: '2026-12-01', amount_minor: 0 }])).toBe('Expenses · Rs 0.00');
+  });
+});
