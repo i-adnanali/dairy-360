@@ -101,6 +101,18 @@
             </section>
           }
 
+          <!-- The button sits here on the day, and quietly in the table head otherwise. -->
+          @if (freeNotice(); as free) {
+            <section class="milk-free" data-role="free-milk" aria-label="Free milk day">
+              <p role="status">{{ free }}</p>
+              @if (!isFree()) {
+                <button type="button" appButton variant="secondary" data-role="mark-free" (click)="markFree()">Mark as free milk day</button>
+              } @else if (beforeFree()) {
+                <button type="button" class="milk-jump" data-role="undo-free" (click)="undoFree()">Undo</button>
+              }
+            </section>
+          }
+
           <!-- MUST be answered. Nobody may be: every buyer can be one who comes to
                the other session, or only when they like. -->
           @if (s.standing.length === 0) {
@@ -112,6 +124,9 @@
             <div class="milk-group-head" data-role="standing-head">
               <h3>Expected this {{ s.session }}</h3>
               <span>leave none of these unanswered</span>
+              @if (canBeFree() && !freeNotice()) {
+                <button type="button" class="milk-jump milk-free-mark" data-role="mark-free" (click)="markFree()">Mark as free milk day</button>
+              }
             </div>
             <table class="entry-table w-full text-left text-sm">
               <thead>

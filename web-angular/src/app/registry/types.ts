@@ -629,6 +629,8 @@ export interface DispatchSheet {
   litres: number;
   amount_minor: number;
   produced: SessionProduction;
+  /** Whether nobody is charged on this date. */
+  free_milk?: 'confirmed' | 'expected' | null;
 }
 
 export interface Payment {
@@ -944,7 +946,19 @@ export interface SessionStanding {
   complete: boolean;
 }
 
+/** The next day nobody is charged for milk, ten days after the evening the new moon is announced. */
+export interface FreeMilkDay {
+  on: string;
+  /** False while `on` is an estimate. */
+  confirmed: boolean;
+  announced_on: string | null;
+  /** The evenings it can be, oldest first. */
+  evenings: string[];
+}
+
 export interface DayBoard {
+  /** Present from shortly before the new moon until that day's milk is recorded. */
+  free_milk?: FreeMilkDay | null;
   health?: {overdue:number;due:number;upcoming:number;withdrawals:unknown[]};
   feed?: {state: string; summary: string};
   /** The breeding tasks and cases on the day. */

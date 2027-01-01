@@ -28,11 +28,12 @@ import { RegistryApi, type FarmEventRow, type FarmEventsWindow } from "../api";
 import { windowFor } from "../farm-monitor/farm-monitor";
 import { farmMoment, farmToday, likelySession } from "../today";
 import { urlParams } from "../url-state";
-import type { DayBoard, DestinationListRow, DestinationPage, DispatchSessionCompleteness, HerdRow } from "../types";
+import type { DayBoard, DestinationListRow, DestinationPage, DispatchSessionCompleteness, FreeMilkDay, HerdRow } from "../types";
 import { formatMinor } from "../money";
 import type { HealthBoard } from "../health-workflows";
 import { lifeStage } from "../life-stage";
 import { breedingTaskLabel, dayRange } from "../reproduction";
+import { FreeMilkDayCard } from "../free-milk-day/free-milk-day";
 import { buildSlots } from "../session-board/session-board";
 import { ErrorPanel } from "../../ui/surface";
 import { HelpText } from "../../ui/text";
@@ -344,7 +345,7 @@ export function milkWeek(on: string, reports: AnalyticsReport[], measure: 'produ
 @Component({
   selector: 'app-today-board',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorPanel, HelpText, NgTemplateOutlet, PageHeading, RouterLink],
+  imports: [ErrorPanel, FreeMilkDayCard, HelpText, NgTemplateOutlet, PageHeading, RouterLink],
   templateUrl: './today-board.html',
   styleUrl: './today-board.css',
 })
@@ -505,6 +506,11 @@ export class TodayBoard {
     const rows = p.items.filter((d) => (d.balance_minor ?? 0) > 0).slice(0, 8);
     return { ...p.owed, rows, more: p.owed.buyers - rows.length };
   });
+
+  /** The card answers for itself; reloading the board would blank the page. */
+  protected setFreeMilk(day: FreeMilkDay): void {
+    this.board.update((b) => b && { ...b, free_milk: day });
+  }
 
   protected paid(on: string | null | undefined): string {
     if (!on) return 'never';

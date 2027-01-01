@@ -418,6 +418,7 @@ app-event-form,
 app-feed-change-list,
 app-feed-history,
 app-feed-overview,
+app-free-milk-day,
 app-event-list,
 app-identifier-input,
 app-precision-date,
@@ -1203,6 +1204,12 @@ app-health-page .rows[hidden] { display: none; }
   border: 1px solid rgb(var(--danger-line)); background: rgb(var(--danger-bg)); color: rgb(var(--danger-fg));
 }
 .milk-hold ul { margin: 0; padding-left: 1.125rem; list-style: disc; font-size: 0.9375rem; }
+.milk-free {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.625rem 1rem; border-radius: 0.75rem;
+  border: 1px solid rgb(var(--border-strong)); background: rgb(var(--surface-raised)); font-size: 0.9375rem;
+}
+.milk-free p { flex: 1 1 20rem; }
+.milk-free-mark { margin-left: auto; }
 .milk-group-head {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem;
   padding: 0.625rem 0.875rem; border-bottom: 1px solid rgb(var(--border-subtle));

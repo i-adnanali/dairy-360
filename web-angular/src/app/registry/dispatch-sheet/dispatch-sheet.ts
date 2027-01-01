@@ -90,6 +90,9 @@ interface LitresChange {
 
 const EMPTY: Draft = { status: null, litres: '', reason: '' };
 
+/** One wording for every free day, so Analytics and the workbook read them as one fact. */
+const FREE_REASON = 'Free milk day: all milk given away in the locality';
+
 @Component({
   selector: 'app-dispatch-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -230,6 +233,7 @@ export class DispatchSheetScreen {
       // Typed while the sheet was loading: that is an edit, and it stays.
       if (this.handedBy() === observerAtLoad) this.handedBy.set(observer.name);
       this.savedBy.set(saved.length ? observer : { name: '', several: false });
+      this.beforeFree.set(null);
       this.drafts.set(drafts);
       this.sheet.set(s);
       this.loadError.set(null);
@@ -345,6 +349,81 @@ export class DispatchSheetScreen {
 
   protected setReason(id: string, v: string): void {
     this.patch(id, { reason: v });
+  }
+
+  // --- the free milk day ---------------------------------------------------
+  // Once an Islamic month all the milk is given away and nobody is charged. This
+  // fills in the sheet; it saves nothing.
+
+  /** Everyone expected but the house, which keeps its milk on a free day too. */
+  private readonly freeRows = computed(() => (this.sheet()?.standing ?? []).filter((r) => r.kind !== 'home'));
+  /** Where the free milk goes, when only one place can be meant. */
+  private readonly freeTo = computed(() => {
+    const places = (this.sheet()?.occasional ?? []).filter((r) => r.kind === 'other' && !r.billable);
+    return places.length === 1 ? places[0] : null;
+  });
+  /** What marking replaced. Null on a sheet that came back already marked. */
+  protected readonly beforeFree = signal<Record<string, Draft> | null>(null);
+
+  protected readonly canBeFree = computed(() => this.freeRows().length > 0);
+  protected readonly isFree = computed(
+    () => this.canBeFree() && this.freeRows().every((r) => {
+      const d = this.drafts()[r.destination_id];
+      return d?.status === 'none' && d.reason.trim() === FREE_REASON;
+    }),
+  );
+  /** Said above the sheet on the day itself, and once it is marked. */
+  protected readonly freeNotice = computed(() => {
+    const s = this.sheet();
+    if (!s || !this.canBeFree()) return null;
+    if (this.isFree()) {
+      const to = this.freeTo();
+      const usual = this.freeUsual();
+      const given = s.occasional.some((r) => r.kind === 'other' && !r.billable && this.draft(r.destination_id).litres.trim());
+      return 'Free milk day: nobody is charged.' +
+        (given ? '' : ` Enter the litres given away under ${to ? to.name : 'whoever received it'}.`) +
+        (usual === null ? '' : ` The same people took ${usual} L yesterday ${s.session}.`);
+    }
+    if (s.free_milk === 'confirmed') return 'This is the free milk day: nobody is charged.';
+    // An estimate never argues with a session already recorded as sold.
+    return s.free_milk === 'expected' && !s.standing.some((r) => r.existing)
+      ? 'This should be the free milk day, but the date is not confirmed.'
+      : null;
+  });
+  /** A guide to how much was given away, only when yesterday has every answer. */
+  private readonly freeUsual = computed(() => {
+    const rows = this.freeRows();
+    if (rows.some((r) => !r.previous)) return null;
+    return Math.round(rows.reduce((n, r) => n + (r.previous!.litres ?? 0), 0) * 100) / 100 || null;
+  });
+
+  protected markFree(): void {
+    if (this.state.locked()) return;
+    this.beforeFree.set(this.drafts());
+    const next = { ...this.drafts() };
+    for (const r of this.freeRows()) next[r.destination_id] = { status: 'none', litres: '', reason: FREE_REASON };
+    const to = this.freeTo();
+    if (to) {
+      next[to.destination_id] = { status: 'taken', litres: this.draft(to.destination_id).litres, reason: '' };
+      const at = this.sheet()!.occasional.indexOf(to);
+      this.occasionalPage.set(Math.floor(at / this.tableSize()) + 1);
+    }
+    this.drafts.set(next);
+    if (to)
+      setTimeout(
+        () => this.element.nativeElement.querySelector<HTMLInputElement>(`[id="quantity-${to.destination_id}"]`)?.focus(),
+        0,
+      );
+  }
+
+  /** Puts back only what marking changed; the house and anyone else keep what was typed since. */
+  protected undoFree(): void {
+    const before = this.beforeFree();
+    if (!before || this.state.locked()) return;
+    const to = this.freeTo();
+    const ids = [...this.freeRows(), ...(to ? [to] : [])].map((r) => r.destination_id);
+    this.drafts.update((all) => ({ ...all, ...Object.fromEntries(ids.map((id) => [id, before[id] ?? EMPTY])) }));
+    this.beforeFree.set(null);
   }
 
   /** An occasional destination becomes a row only when someone says it did. */

@@ -389,3 +389,20 @@ test('a one-session buyer round-trips over HTTP, and a wrong session is a readab
     assert.match(JSON.stringify(r.body), /standing_session/);
   }
 });
+
+test('the evening the moon was announced is saved, changed and taken back over HTTP', async () => {
+  const ctx = await serve(freshDb());
+  const body = { announced_on: '2026-12-10', ...PROV };
+  const saved = await post(ctx, '/free-milk/moon', body);
+  assert.equal(saved.status, 201);
+  const day = (saved.body as { free_milk: { on: string; confirmed: boolean } }).free_milk;
+  assert.deepEqual([day.on, day.confirmed], ['2026-12-20', true]);
+
+  const cleared = await post(ctx, '/free-milk/moon/clear', body);
+  assert.deepEqual((cleared.body as { free_milk: { confirmed: boolean } }).free_milk.confirmed, false);
+
+  // An announcement still to come is a guess, and a guess is what the estimate is for.
+  const ahead = await post(ctx, '/free-milk/moon', { ...body, announced_on: '2099-01-01' });
+  assert.equal(ahead.status, 400);
+  assert.equal((await post(ctx, '/free-milk/moon', { announced_on: '2026-12-10', source_form: 'direct_entry' })).status, 400);
+});

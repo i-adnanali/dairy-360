@@ -1713,6 +1713,20 @@ CREATE INDEX registry_feed_sources_crop ON registry_feed_sources(crop_id);
 CREATE INDEX registry_feed_sources_purchase ON registry_feed_sources(purchase_id);
 `;
 
+// Migration 19: the evening each new moon was announced, one row a month, which
+// fixes the free milk day (free-milk.ts). One plain CREATE; no milk, buyer or money
+// table is touched.
+const MIGRATION_19_MOON_ANNOUNCEMENTS = `
+CREATE TABLE registry_moon_announcements (
+  announced_on TEXT PRIMARY KEY CHECK (announced_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  source_form  TEXT NOT NULL CHECK (
+                 source_form IN ('daily_herd_sheet','cycle_card','direct_entry','import','recall')
+               ),
+  recorded_by  TEXT NOT NULL,
+  recorded_at  TEXT NOT NULL
+);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_1_REGISTRY) },
   { up: (db) => db.exec(MIGRATION_2_ESTIMATED_JAN_FIRST), rebuildsTables: true },
@@ -1758,6 +1772,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { up: (db) => db.exec(MIGRATION_17_FODDER_SALES) },
   // Rebuilds registry_feed_sources to widen its `kind` CHECK. Nothing points at it.
   { up: (db) => db.exec(MIGRATION_18_PURCHASED_SOURCE), rebuildsTables: true },
+  // One plain CREATE. No table is rebuilt, so no `rebuildsTables`.
+  { up: (db) => db.exec(MIGRATION_19_MOON_ANNOUNCEMENTS) },
 ];
 
 /** The version a fully-migrated database reports. */
@@ -1996,6 +2012,7 @@ export const REGISTRY_TABLES = [
   'registry_engagements',
   'registry_lactations',
   'registry_milkings',
+  'registry_moon_announcements',
   'registry_parentage',
   'registry_pay_benefits',
   'registry_pay_terms',

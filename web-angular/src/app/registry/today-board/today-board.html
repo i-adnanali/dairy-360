@@ -27,6 +27,12 @@
                 Milk, dispatch and feeding are recorded and no earlier payroll is unanswered. This does not mean wages have been paid.
               </p>
             }
+            <!-- On the day it comes first: it changes how the milk below is recorded. -->
+            @if (board()?.free_milk; as free) {
+              @if (free.on === board()!.on) {
+                <app-free-milk-day [day]="free" [today]="board()!.on" (changed)="setFreeMilk($event)" />
+              }
+            }
             <h3 class="sr-only" id="work-heading">What needs you</h3>
             <ul class="work" data-role="work" aria-labelledby="work-heading">
               @for (i of work(); track i.key) {
@@ -45,6 +51,12 @@
                 </li>
               }
             </ul>
+
+            @if (board()?.free_milk; as free) {
+              @if (free.on !== board()!.on) {
+                <app-free-milk-day [day]="free" [today]="board()!.on" (changed)="setFreeMilk($event)" />
+              }
+            }
 
             @if (owing(); as o) {
               <section class="owed" data-role="owed" aria-labelledby="owed-heading">

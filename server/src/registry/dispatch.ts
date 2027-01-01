@@ -32,6 +32,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { RegistryError } from './errors';
+import { freeMilkOn } from './free-milk';
 import { activeOn, allDestinations, expectedIn, getDestination, priceInForce } from './destinations';
 import { lactationCovering } from './milking';
 import { amountMinor } from './money';
@@ -518,6 +519,8 @@ export interface DispatchSheet {
    * missing measurement it usually is rather than as an alarm.
    */
   produced: SessionProduction;
+  /** Whether nobody is charged on this date (free-milk.ts). It changes nothing here. */
+  free_milk: 'confirmed' | 'expected' | null;
 }
 
 export interface SessionProduction {
@@ -664,6 +667,7 @@ export function dispatchSheet(
     litres: round2(saved.reduce((s, r) => s + (r.litres ?? 0), 0)),
     amount_minor: saved.reduce((s, r) => s + dispatchAmountMinor(r), 0),
     produced: sessionProduction(milkings, lactations, opts.occurred_on, opts.session),
+    free_milk: freeMilkOn(db, opts.occurred_on),
   };
 }
 

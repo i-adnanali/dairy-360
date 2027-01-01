@@ -8,7 +8,7 @@ import { TodayBoard } from "./today-board/today-board";
 import { MilkingRosterScreen } from "./milking-roster/milking-roster";
 import { RegistryApi } from './api';
 import { Session } from './session';
-import type { DayBoard, MilkingRoster } from './types';
+import type { DayBoard, FreeMilkDay, MilkingRoster } from './types';
 
 // ---------------------------------------------------------------------------
 // The route table
@@ -351,6 +351,97 @@ describe('TodayBoard', () => {
     const el = await render(api);
     expect(el.querySelector('[data-role="setup"]')).toBeTruthy();
     expect(el.querySelector('[data-role="owed"]')).toBeNull();
+  });
+});
+
+describe('the free milk day on Today', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  const DAY = { on: '2027-01-19', confirmed: false, announced_on: null, evenings: ['2027-01-08', '2027-01-09'] };
+  const words = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  async function render(on: string, day: FreeMilkDay | null, recording = true) {
+    const api = new BoardApi() as BoardApi & Record<string, unknown>;
+    api.board.on = on;
+    api.board.free_milk = day;
+    const sent: unknown[] = [];
+    const answer = (confirmed: boolean) => async (body: { announced_on: string }) => {
+      sent.push([confirmed ? 'save' : 'clear', body]);
+      return { free_milk: { ...DAY, confirmed, announced_on: confirmed ? body.announced_on : null, on: body.announced_on === '2027-01-08' ? '2027-01-18' : '2027-01-19' } };
+    };
+    api['saveMoon'] = answer(true);
+    api['clearMoon'] = answer(false);
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideRouter([]), { provide: RegistryApi, useValue: api }],
+    });
+    if (recording) TestBed.inject(Session).set('direct_entry', 'tester');
+    const f = TestBed.createComponent(TodayBoard);
+    f.detectChanges();
+    await f.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const press = async (role: string) => {
+      el.querySelector<HTMLButtonElement>(`[data-role="${role}"]`)!.click();
+      await f.whenStable();
+      f.detectChanges();
+    };
+    return { el, sent, press, card: () => el.querySelector('[data-role="free-milk"]') };
+  }
+
+  it('says about when before the moon, and offers no evening that has not come', async () => {
+    const { card, el } = await render('2027-01-05', DAY);
+    expect(words(card())).toContain('expected about Tue 19 January');
+    expect(words(card())).toContain('Fri 8 or Sat 9 January');
+    expect(el.querySelectorAll('[data-role^="moon-"]').length).toBe(0);
+  });
+
+  it('fixes the day with one tap, and lets it be changed or taken back', async () => {
+    const { card, el, sent, press } = await render('2027-01-09', DAY);
+    expect([...el.querySelectorAll('[data-role^="moon-"]')].map(words)).toEqual(['Fri 8 January', 'Sat 9 January']);
+    await press('moon-2027-01-08');
+    expect(sent).toEqual([['save', { announced_on: '2027-01-08', source_form: 'direct_entry', recorded_by: 'tester' }]]);
+    expect(words(card())).toContain('Mon 18 January');
+    expect(words(card())).not.toContain('about');
+    expect(el.querySelectorAll('[data-role^="moon-"]').length).toBe(0);
+
+    await press('change-moon');
+    await press('moon-2027-01-09');
+    expect(words(card())).toContain('Tue 19 January');
+    await press('change-moon');
+    await press('clear-moon');
+    expect(sent.at(-1)).toEqual(['clear', { announced_on: '2027-01-09', source_form: 'direct_entry', recorded_by: 'tester' }]);
+    expect(words(card())).toContain('expected about');
+  });
+
+  it('offers only the evenings that have come', async () => {
+    const { el } = await render('2027-01-08', DAY);
+    expect([...el.querySelectorAll('[data-role^="moon-"]')].map(words)).toEqual(['Fri 8 January']);
+  });
+
+  it('asks to start recording first, and saves nothing until then', async () => {
+    const { card, el, sent } = await render('2027-01-09', DAY, false);
+    expect(el.querySelectorAll('[data-role^="moon-"]').length).toBe(0);
+    card()!.querySelector<HTMLButtonElement>('app-session-required button')!.click();
+    expect(TestBed.inject(Session).setupOpen()).toBe(true);
+    expect(sent).toEqual([]);
+  });
+
+  it('leads the page on the day itself and opens the sheet that has the button', async () => {
+    const { card, el } = await render('2027-01-19', { ...DAY, confirmed: true, announced_on: '2027-01-09' });
+    expect(words(card())).toContain('today');
+    const link = card()!.querySelector('a')!;
+    expect(link.getAttribute('href')).toMatch(/^\/milk\/dispatch\/session\?on=2027-01-19&session=(morning|evening)$/);
+    const list = el.querySelector('[data-role="work"]')!;
+    expect(card()!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('comes after the work on other days, and is absent when there is none', async () => {
+    const { card, el } = await render('2027-01-05', DAY);
+    const list = el.querySelector('[data-role="work"]')!;
+    expect(card()!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    TestBed.resetTestingModule();
+    expect((await render('2027-01-02', null)).card()).toBeNull();
   });
 });
 

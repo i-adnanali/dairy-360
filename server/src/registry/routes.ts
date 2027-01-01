@@ -83,6 +83,7 @@ import {
   saveDispatchSession,
 } from './dispatch';
 import { dispatchWeek, saveDispatchWeek } from './dispatch-week';
+import { clearMoon, saveMoon } from './free-milk';
 import { balances, deletePayment, recordPayment, statement } from './ledger';
 import {
   addEngagement,
@@ -1136,6 +1137,24 @@ export function registryRouter(db: Db): express.Router {
           provenance: provenance(b),
         }),
       );
+    }),
+  );
+
+  /** The evening the new moon was announced: it fixes the free milk day, and no milk changes. */
+  router.post(
+    '/free-milk/moon',
+    write(replays, (req, res) => {
+      const b = body(req);
+      const announced_on = requireHappened(b, 'announced_on');
+      res.status(201).json({ free_milk: saveMoon(db, { announced_on, ...provenance(b) }) });
+    }),
+  );
+
+  /** Take that evening back. The day is an estimate again. */
+  router.post(
+    '/free-milk/moon/clear',
+    write(replays, (req, res) => {
+      res.json({ free_milk: clearMoon(db, requireStr(body(req), 'announced_on')) });
     }),
   );
 

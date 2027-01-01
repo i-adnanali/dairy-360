@@ -367,6 +367,90 @@ describe('DispatchSheetScreen', () => {
     expect(api.saved).not.toBeNull();
   });
 
+  // --- the free milk day ----------------------------------------------------
+
+  const FREE_REASON = 'Free milk day: all milk given away in the locality';
+  /** A dodhi and a staff member expected, the house, and one place the free milk goes. */
+  function freeApi(free: DispatchSheet['free_milk'] = 'confirmed') {
+    const api = new FakeApi();
+    const took = (litres: number) => ({ occurred_on: '2026-01-31', status: 'taken' as const, litres });
+    api.sheet.free_milk = free;
+    api.sheet.standing[0].previous = took(6);
+    api.sheet.standing[1].previous = took(3);
+    api.sheet.standing.push(row({ destination_id: 'dst_staff', name: 'Staff', kind: 'staff', billable: false, price: null, previous: took(1.5) }));
+    api.sheet.occasional.push(row({ destination_id: 'dst_free', name: 'Given away', kind: 'other', billable: false, standing: false, price: null }));
+    return api;
+  }
+  const words = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  async function press(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, el: HTMLElement, role: string) {
+    el.querySelector<HTMLButtonElement>(`[data-role="${role}"]`)!.click();
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('marks everyone but the house, asks for the litres given away, and saves as usual', async () => {
+    const api = freeApi();
+    const { fixture, el } = await renderSheet(api);
+    expect(words(el.querySelector('[data-role="free-milk"]'))).toContain('This is the free milk day');
+    await press(fixture, el, 'mark-free');
+    expect(words(el.querySelector('[data-role="free-milk"]'))).toContain('took 7.5 L yesterday morning');
+    expect(litres(el, 'dst_home').value).toBe('');
+    expect(words(el.querySelector('[data-role="blocked"]'))).toContain('Home');
+
+    typeInto(fixture, litres(el, 'dst_home'), '3');
+    expect(words(el.querySelector('[data-role="free-milk"]'))).toContain('Enter the litres given away under Given away');
+    typeInto(fixture, litres(el, 'dst_free'), '7');
+    expect(words(el.querySelector('[data-role="free-milk"]'))).not.toContain('Enter the litres');
+    await submit(fixture, el);
+    expect(api.saved!['entries']).toEqual([
+      { destination_id: 'dst_dodhi', status: 'none', reason: FREE_REASON },
+      { destination_id: 'dst_home', status: 'taken', litres: 3 },
+      { destination_id: 'dst_staff', status: 'none', reason: FREE_REASON },
+      { destination_id: 'dst_free', status: 'taken', litres: 7 },
+    ]);
+  });
+
+  it('does not save a free day without the litres given away', async () => {
+    const api = freeApi();
+    const { fixture, el } = await renderSheet(api);
+    await press(fixture, el, 'mark-free');
+    typeInto(fixture, litres(el, 'dst_home'), '3');
+    await submit(fixture, el);
+    expect(api.saved).toBeNull();
+    expect(el.textContent).toContain('Enter valid non-negative litres for Given away');
+  });
+
+  it('undo puts back what was typed', async () => {
+    const { fixture, el } = await renderSheet(freeApi());
+    typeInto(fixture, litres(el, 'dst_dodhi'), '12');
+    await press(fixture, el, 'mark-free');
+    expect(litres(el, 'dst_dodhi').value).toBe('');
+    await press(fixture, el, 'undo-free');
+    expect(litres(el, 'dst_dodhi').value).toBe('12');
+    expect(el.querySelector('[data-role="litres-dst_free"]')).toBeNull();
+  });
+
+  it('is offered quietly on any other day, and says when the date is only expected', async () => {
+    const { el } = await renderSheet(freeApi(null));
+    expect(el.querySelector('[data-role="free-milk"]')).toBeNull();
+    expect(el.querySelectorAll('[data-role="mark-free"]').length).toBe(1);
+    TestBed.resetTestingModule();
+    const expected = (await renderSheet(freeApi('expected'))).el;
+    expect(words(expected.querySelector('[data-role="free-milk"]'))).toContain('not confirmed');
+    expect(expected.querySelectorAll('[data-role="mark-free"]').length).toBe(1);
+  });
+
+  it('leaves the litres to you when more than one place could have had the free milk', async () => {
+    const api = freeApi();
+    api.sheet.occasional.push(row({ destination_id: 'dst_other', name: 'Mosque', kind: 'other', billable: false, standing: false, price: null }));
+    const { fixture, el } = await renderSheet(api);
+    await press(fixture, el, 'mark-free');
+    expect(el.querySelector('[data-role="litres-dst_free"]')).toBeNull();
+    expect(words(el.querySelector('[data-role="free-milk"]'))).toContain('whoever received it');
+  });
+
   // --- the badge in the header ---------------------------------------------
 
   const badge = (el: HTMLElement) => el.querySelector('[data-role="status"]') as HTMLElement;

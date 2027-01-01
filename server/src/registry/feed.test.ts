@@ -341,6 +341,7 @@ test("v7 upgrade adds feed while preserving populated milk, animal and payroll r
     "requests",
   ])
     f.db.exec("DROP TABLE registry_feed_" + t);
+  f.db.exec('DROP TABLE registry_moon_announcements'); // migration 19
   // Remove later health schema too: this fixture simulates a genuine v7 database.
   for (const t of ['attachment_links','revisions','requests','attachments','records'])
     f.db.exec('DROP TABLE registry_health_' + t);
@@ -354,8 +355,8 @@ test("v7 upgrade adds feed while preserving populated milk, animal and payroll r
   f.db.exec('ALTER TABLE registry_destinations DROP COLUMN standing_session');
   f.db.pragma("user_version = 7");
   const result = applyRegistrySchema(f.db);
-  assert.equal(result.applied, 11);
-  assert.equal(result.to, 18);
+  assert.equal(result.applied, 12);
+  assert.equal(result.to, 19);
   assert.deepEqual(
     tables.map((t) => f.db.prepare("SELECT * FROM " + t).all()),
     before,
@@ -416,6 +417,7 @@ test("migration 18 lets an older file record purchased stock, and keeps every so
     CREATE INDEX registry_feed_sources_crop ON registry_feed_sources(crop_id);
     CREATE INDEX registry_feed_sources_purchase ON registry_feed_sources(purchase_id);
   `);
+  f.db.exec("DROP TABLE registry_moon_announcements"); // migration 19
   f.db.pragma("user_version = 17");
   const lines = structuredClone(f.daily.lines as FeedData[]);
   lines[0].sources = [{ kind: "purchased", ref_id: null }];
@@ -423,7 +425,7 @@ test("migration 18 lets an older file record purchased stock, and keeps every so
     feedSave(f.db, "daily", { ...f.daily, lines }, f.daily.id);
   assert.throws(save, /CHECK constraint failed/, "the older file refuses it");
 
-  assert.equal(applyRegistrySchema(f.db).applied, 1);
+  assert.equal(applyRegistrySchema(f.db).applied, 2);
 
   assert.deepEqual(rows(), before);
   assert.deepEqual(shape().map((o) => o.name), names, "same indexes");

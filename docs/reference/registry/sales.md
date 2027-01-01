@@ -22,6 +22,16 @@ Standing destinations require an explicit answer in every session, or only in th
 
 On the week sheet an empty cell is no answer, `n` is `none`, and clearing a saved cell removes its row. A correction overwrites the row, as on the session sheet. Nothing is expected before the first dispatch ever recorded. "Usual" is the middle of a buyer's last 14 figures in 60 days, per session; a figure over twice or under half of it, and at least 3 L away, is questioned and can still be saved. Reasons and "handed over by" are entered on the session sheet; the week sheet leaves saved ones alone.
 
+### The free milk day
+
+Once an Islamic month the whole day's milk is given away and nobody is charged. The day is ten days after the evening the new moon is announced in Pakistan. That evening cannot be computed, so [free-milk.ts](../../../server/src/registry/free-milk.ts) estimates it from the runtime's Umm al-Qura calendar, which can be a day out, and never uses the network.
+
+- Today shows the day from three days before the first evening it can be until both of that day's sessions are recorded. It offers the evenings that have come: two after a month whose evening is saved (29 or 30 days on), otherwise three.
+- A tap saves the evening in `registry_moon_announcements` and fixes the day. Another evening of the same month replaces it, and it can be taken back.
+- On the session sheet, **Mark as free milk day** sets everyone expected except the house to `none` with one shared reason, and opens the non-billable `other` destination for the litres when there is exactly one. It fills in the sheet and saves nothing; Undo puts the rows back. It is offered on every date and leads the sheet on the day itself. The week sheet does not have it.
+
+The date never changes a dispatch, a price or a balance: nobody is charged because the saved rows say `none`.
+
 Agreements are effective-dated. A saved dispatch captures `price_minor` and `price_unit_litres`; editing later prices does not recalculate historical transactions. Non-billable destinations cannot carry a billable rate.
 
 `amountMinor = Math.round(litres × priceMinor / unitLitres)`. Money is integer paisa; the lot size has no implicit one-litre default. Example: 12.5 L at Rs 7,000 / 40 L costs Rs 2,187.50. Amounts are derived from saved facts and rounded once at the measurement-to-money boundary.

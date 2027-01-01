@@ -6,7 +6,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type {
   AnimalDetail, BalanceRow, BreedingBoard, BreedingFigures, DestinationListRow, DestinationPrice, DispatchSheet, DispatchWeek, SaveDispatchWeekResult,
-  DayBoard, DuplicateCandidate, Engagement, FiguresPeriod, HerdRow, IdentifierValues, LinkCandidate,
+  DayBoard, DuplicateCandidate, Engagement, FiguresPeriod, FreeMilkDay, HerdRow, IdentifierValues, LinkCandidate,
   MilkingHistoryRow, MilkingRoster, PayrollRun, PayTermWithBenefits, Person,
   Reconciliation, Statement, StorageInfo, TimelineEvent, Verification,
   WageBalanceRow, WageStatement, WireError,
@@ -501,6 +501,15 @@ export class RegistryApi {
     return unwrap(firstValueFrom(this.http.post<SaveDispatchWeekResult>(
       `${BASE}/dispatch/week`, body, RegistryApi.keyed(idempotencyKey),
     )));
+  }
+
+  /** Say which evening the new moon was announced. It changes no milk. */
+  saveMoon(body: Record<string, unknown>, idempotencyKey: string): Promise<{ free_milk: FreeMilkDay }> {
+    return unwrap(firstValueFrom(this.http.post<{ free_milk: FreeMilkDay }>(`${BASE}/free-milk/moon`, body, RegistryApi.keyed(idempotencyKey))));
+  }
+
+  clearMoon(body: Record<string, unknown>, idempotencyKey: string): Promise<{ free_milk: FreeMilkDay }> {
+    return unwrap(firstValueFrom(this.http.post<{ free_milk: FreeMilkDay }>(`${BASE}/free-milk/moon/clear`, body, RegistryApi.keyed(idempotencyKey))));
   }
 
   saveDispatchSession(body: Record<string, unknown>, idempotencyKey: string): Promise<{

@@ -27,6 +27,8 @@ import { feedStanding } from './feed';
 
 import { dispatchSheet, reconcileRange } from './dispatch';
 import type { SessionCompleteness as DispatchGap } from './dispatch';
+import { freeMilkReminder } from './free-milk';
+import type { FreeMilkDay } from './free-milk';
 import { milkingReport, milkingRoster } from './milking';
 import type { SessionCompleteness as MilkingGap } from './milking';
 import { payrollRun } from './payroll';
@@ -58,6 +60,8 @@ export interface DayBoard {
   dispatch: SessionStanding[];
   /** Sessions of the days before `on` that are still owed an answer. */
   earlier: EarlierGaps;
+  /** The next day nobody is charged, from shortly before the new moon until it is recorded. */
+  free_milk: FreeMilkDay | null;
   payroll: {
     /** The month `on` falls in. */
     from_on: string;
@@ -189,6 +193,7 @@ export function dayBoard(db: Db, on: string, finished: string = on): DayBoard {
     milking,
     dispatch,
     earlier: earlierGaps(db, on, finished),
+    free_milk: freeMilkReminder(db, on, dispatch),
     payroll: {
       from_on: thisMonth.from,
       to_on: thisMonth.to,

@@ -18,6 +18,8 @@ Today (`/`) is one list, ranked by consequence, then what buyers owe. Each row r
 
 Sessions that wait for the same late buyers are one row under the buyers' names, opening the oldest. At most five rows of earlier sessions are listed; the rest are counted and link to Check. The all-clear appears only when nothing red or amber is left, earlier sessions included. The four set-up steps replace the list only on a farm with no records at all.
 
+The **free milk day** follows the list while it is near, and leads the page on the day itself. See [sales](../registry/sales.md#the-free-milk-day).
+
 **Owed to you** gives the total over every buyer, then the eight who owe most with the date of their last payment. It shows only for today, because a balance is what is owed now. Side cards (seven days of milk, last night's camera events, herd by stage) appear only when they have something to say; the milk card reads production, or milk sent out on a farm that does not weigh each animal, and links to Analytics.
 
 The session board in the header shows today's sessions as answered over expected. In the evening half, an open morning milking or dispatch becomes **Late** and also appears on Today. One open session is lit **Now**; feeding is never late. The chip for the sheet you have open reads **Viewing**, only when it is today's exact sheet ([session-board.ts](../../../web-angular/src/app/registry/session-board/session-board.ts) `selectedSlotKey`).

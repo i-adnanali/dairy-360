@@ -1,0 +1,47 @@
+<section class="free" data-role="free-milk" aria-labelledby="free-heading" [attr.data-today]="isToday() || null" [appWriteLock]="state">
+  <h3 id="free-heading" class="free-title">Free milk day <span class="free-when">{{ when() }}</span></h3>
+
+  <p class="free-note">
+    @if (day().announced_on; as on) {
+      Nobody is charged {{ isToday() ? 'today' : 'that day' }}. The new moon was announced on {{ longDay(on) }}.
+    } @else {
+      Nobody is charged {{ isToday() ? 'today' : 'that day' }}. It is ten days after the new moon is announced@if (!evenings().length) {, which should be on {{ between() }}. You can confirm it here then}.
+    }
+  </p>
+
+  @if (state.uncertain()) {
+    <button type="button" appButton variant="secondary" data-write-retry (click)="retry()">Try again</button>
+  } @else if (asking()) {
+    <div class="free-ask" role="group" aria-labelledby="free-question">
+      <span id="free-question" class="free-question">Which evening was it announced?</span>
+      @if (session.ready()) {
+        @for (e of evenings(); track e) {
+          <button type="button" appButton variant="secondary" [attr.data-role]="'moon-' + e" (click)="choose(e)">{{ longDay(e) }}</button>
+        }
+        @if (changing()) {
+          <button type="button" class="free-link" data-role="clear-moon" (click)="clear()">Not announced yet</button>
+        }
+      } @else {
+        <app-session-required what="the evening" />
+      }
+      @if (changing()) {
+        <button type="button" class="free-link" data-role="keep-moon" (click)="changing.set(false)">Cancel</button>
+      }
+    </div>
+  }
+
+  @if (isToday() || (day().confirmed && !changing())) {
+    <p class="free-acts">
+      @if (isToday()) {
+        <a routerLink="/milk/dispatch/session" [queryParams]="sheetQuery()">Mark it on the milk sheet</a>
+      }
+      @if (day().confirmed && !changing()) {
+        <button type="button" class="free-link" data-role="change-moon" (click)="changing.set(true)">Change the evening</button>
+      }
+    </p>
+  }
+
+  @if (state.formError([]); as e) {
+    <p appErrorPanel>{{ e }}</p>
+  }
+</section>

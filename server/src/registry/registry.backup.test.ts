@@ -125,6 +125,7 @@ test('the backed-up tables are exactly the non-projection registry tables', () =
       'registry_health_requests',
       'registry_health_revisions',
       'registry_milkings',
+      'registry_moon_announcements',
       'registry_pay_benefits',
       'registry_pay_terms',
       'registry_payments',
