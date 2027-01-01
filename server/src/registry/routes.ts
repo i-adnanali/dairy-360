@@ -5,7 +5,7 @@ import { monthWorkbook } from './workbook-records';
 import { workbookCheck } from './workbook-scope';
 import { healthWithdrawals } from './health-reads';
 import { healthRouter } from './health-routes';
-import { checkFeed, feedList, feedGet, feedDaily, feedFirstDay, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, cropDays, cropLedger, object, FEED_ENTITIES } from './feed';
+import { checkFeed, feedList, feedGet, feedDaily, feedFirstDay, feedSave, feedRemove, feedRecipients, feedHistory, feedOverview, feedingReport, cropDays, cropLedger, object, FEED_ENTITIES } from './feed';
 // Animal registry -- HTTP routes for the entry UI.
 //
 // ---------------------------------------------------------------------------
@@ -666,6 +666,7 @@ export function registryRouter(db: Db): express.Router {
         histogram: precisionHistogram(snap.events),
         intervals: intervalReport(groupByAnimal(snap.events)),
         milking: milkingReport(snap.milkings, snap.lactations, finishedThrough(asOf)),
+        feeding: feedingReport(db, finishedThrough(asOf)),
         // A REPORT, not violations -- every line fires on rows the farm asked to
         // be able to write, so /check must render them differently or people
         // learn to ignore the page. See docs/records/REGISTRY_PAYROLL.md §13.

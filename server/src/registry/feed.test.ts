@@ -5,6 +5,7 @@ import {
   checkFeed,
   feedDaily,
   feedFirstDay,
+  feedingReport,
   feedGet,
   feedList,
   feedSave,
@@ -703,4 +704,54 @@ test("a feed item can hold the weight of its sack, and one without it is stored 
   assert.throws(() => f.save("items", { label: "Chokar", category: "concentrate", archived: false, sack_kg: -1 }), /weight of one sack must be a number above zero/);
   assert.deepEqual(checkFeed(f.db), []);
   f.db.close();
+});
+
+test("a past day with no feeding record is named, from the first one recorded to the last finished day", () => {
+  const f = usualDay();
+  for (const on of ["2026-08-03", "2026-08-05", "2026-08-08"]) f.day(on);
+  // Buying feed earlier does not make the days before the first feeding record late.
+  f.save("purchases", { item_id: f.khal.id, on: "2026-07-01", pricing: "unknown" });
+  const before = count(f.db, "registry_feed_revisions");
+  assert.deepEqual(feedingReport(f.db, "2026-08-07"), {
+    first_on: "2026-08-03", through: "2026-08-07", missing: 3, unrecorded: ["2026-08-07", "2026-08-06", "2026-08-04"],
+  });
+  assert.equal(count(f.db, "registry_feed_revisions"), before);
+  f.db.close();
+});
+
+test("a day whose feeding was partly recorded is not missing; a removed one is", () => {
+  const f = usualDay();
+  f.day("2026-08-01");
+  const partial = f.day("2026-08-02", { fresh_status: "unknown", additional_status: "unknown", assessment: "unknown", lines: [] });
+  assert.equal(partial.completeness, "partial");
+  const gone = f.day("2026-08-03");
+  assert.equal(feedingReport(f.db, "2026-08-03").missing, 0);
+  feedRemove(f.db, "daily", gone.id, { revision: gone.revision, ...by });
+  assert.deepEqual(feedingReport(f.db, "2026-08-03").unrecorded, ["2026-08-03"]);
+  f.db.close();
+});
+
+test("nothing is owed before feeding was ever recorded, and a long gap is counted but not listed whole", () => {
+  const f = usualDay();
+  assert.deepEqual(feedingReport(f.db, "2026-08-07"), { first_on: null, through: "2026-08-07", missing: 0, unrecorded: [] });
+  f.day("2026-08-01");
+  assert.equal(feedingReport(f.db, "2026-07-31").missing, 0);
+  const long = feedingReport(f.db, "2026-08-31");
+  assert.deepEqual([long.missing, long.unrecorded.length, long.unrecorded[0]], [30, 14, "2026-08-31"]);
+  f.db.close();
+});
+
+test("the check carries the feeding days that are missing", async () => {
+  const f = usualDay();
+  f.day("2026-08-03");
+  const server = harnessApp(f.db).listen(0, "127.0.0.1");
+  await new Promise<void>((r) => server.once("listening", r));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const v = await (await fetch(`http://127.0.0.1:${port}/api/registry/verification?as_of=2026-08-05`)).json();
+    assert.deepEqual(v.feeding?.unrecorded, ["2026-08-05", "2026-08-04"]);
+  } finally {
+    await new Promise<void>((r) => server.close(() => r()));
+    f.db.close();
+  }
 });

@@ -308,6 +308,7 @@ describe('B4 Check loading and failures', () => {
       histogram: [],
       intervals: { intervals: [], caveat: 'fixture' },
       milking: { rows: 0, sessions: 0, complete_sessions: 0, unanswered: [], caveat: 'fixture' },
+      feeding: { first_on: null, through: '2026-09-16', missing: 0, unrecorded: [] },
     };
     let rejectCheck: (error: Error) => void = () => {};
     let pending = false;

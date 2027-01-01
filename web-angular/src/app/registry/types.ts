@@ -404,6 +404,8 @@ export interface Verification {
     caveat: string;
   };
   milking: MilkingReport;
+  /** Past days with no feeding record, from the first one ever recorded through the last finished day. */
+  feeding: { first_on: string | null; through: string; missing: number; unrecorded: string[] };
   /**
    * A REPORT, not violations. Every line fires on rows the farm asked to be
    * able to write -- overlapping stints, a settlement after somebody left, a

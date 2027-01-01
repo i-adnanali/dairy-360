@@ -8,6 +8,7 @@ import { amountMinor } from "./money";
 import { milkingRoster } from "./milking";
 import { effectiveEvents } from "./project";
 import { snapshot } from "./store";
+import { addDays } from "./reproduction";
 import { farmToday } from "./time";
 import { SOURCE_FORMS, type DatePrecision } from "./types";
 import type { Db } from "./schema";
@@ -805,6 +806,28 @@ export function feedFirstDay(db: Db, to: string): string {
     .flatMap((entity) => feedList(db, entity).map((r) => String(r.on)))
     .reduce((a, b) => (b < a ? b : a), to);
   return first < earliest ? earliest : first;
+}
+/** Past days nobody recorded feeding for, as Check lists them. */
+export interface FeedingReport {
+  /** The first day feeding was ever recorded for. Nothing is owed before it. */
+  first_on: string | null;
+  /** The last finished day: today is not late while it can still be recorded. */
+  through: string;
+  missing: number;
+  /** Newest first, capped; `missing` counts them all. */
+  unrecorded: string[];
+}
+const LISTED_DAYS = 14;
+/** A partly recorded day is not missing: somebody has answered for it. */
+export function feedingReport(db: Db, through: string): FeedingReport {
+  const recorded = new Set(
+    (db.prepare("SELECT on_date FROM registry_feed_daily ORDER BY on_date").all() as { on_date: string }[]).map((r) => r.on_date),
+  );
+  const first_on = [...recorded][0] ?? null,
+    days: string[] = [];
+  if (first_on !== null)
+    for (let on = through; on >= first_on; on = addDays(on, -1)) if (!recorded.has(on)) days.push(on);
+  return { first_on, through, missing: days.length, unrecorded: days.slice(0, LISTED_DAYS) };
 }
 export function feedHistory(db: Db, from: string, to: string) {
   feedDate(from, "from");

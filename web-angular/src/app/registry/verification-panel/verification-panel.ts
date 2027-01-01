@@ -201,10 +201,10 @@ export class VerificationPanel {
     // empty sheet, the other finishes one.
     const owed = (recorded: number, missing: number, noun: string) =>
       recorded === 0 ? 'not entered' : `${this.count(missing, noun)} not answered`;
-    const older = (n: number, kind: string) => {
+    const older = (n: number, kind: string, unit = 'session') => {
       if (n > 0)
         items.push({
-          text: `${this.count(n, `older ${kind} session`)} ${n === 1 ? 'is' : 'are'} waiting too`,
+          text: `${this.count(n, `older ${kind} ${unit}`)} ${n === 1 ? 'is' : 'are'} waiting too`,
           link: null,
           label: '',
         });
@@ -228,12 +228,17 @@ export class VerificationPanel {
         });
       older(r.sessions - r.complete_sessions - r.incomplete.length, 'dispatch');
     }
+    if (data) {
+      for (const on of data.feeding.unrecorded)
+        items.push({ text: `${this.day(on)} feeding: not entered`, link: { path: '/feed/daily/' + on }, label: 'Open the day' });
+      older(data.feeding.missing - data.feeding.unrecorded.length, 'feeding', 'day');
+    }
     return items;
   });
 
   /**
    * The all-clear, worded to claim only what was checked: which days, which of
-   * the two records, and not today, whose sessions may still be open. "Nothing is
+   * the three records, and not today, whose sessions may still be open. "Nothing is
    * waiting" over a gap nobody looked for is worse than no sentence at all.
    */
   protected readonly allClear = computed(() => {
@@ -245,7 +250,8 @@ export class VerificationPanel {
     if (!r)
       return (
         (milked ? 'No milking session is waiting for an answer.' : unmilked.trim()) +
-        ' Dispatch could not be checked.'
+        ' Dispatch could not be checked.' +
+        this.fed(data)
       );
     const today = farmToday();
     const open = r.to >= today;
@@ -253,9 +259,16 @@ export class VerificationPanel {
       `No ${milked ? 'milking or dispatch' : 'dispatch'} session from ${this.day(r.from)} to ` +
       `${this.day(open ? dayBefore(today) : r.to)} is waiting for an answer.` +
       unmilked +
+      this.fed(data) +
       (open ? " Today's sessions are on the Today page." : '')
     );
   });
+
+  /** The feeding half of the all-clear. Feeding first recorded today has no finished day to vouch for. */
+  private fed({ feeding: f }: Verification): string {
+    if (f.first_on === null) return ' No feeding has been recorded yet.';
+    return f.first_on <= f.through ? ` Feeding is recorded for every day from ${this.day(f.first_on)} to ${this.day(f.through)}.` : '';
+  }
 
   /** Where a contradiction can be fixed, from the server's structured target. */
   protected fixLink(x: Violation): { path: unknown[]; query?: Record<string, string>; label: string } | null {

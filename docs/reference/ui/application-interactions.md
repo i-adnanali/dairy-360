@@ -48,7 +48,7 @@ Pending or uncertain writes lock conflicting changes, and retries preserve endpo
 
 ## Check
 
-`/check` orders findings by consequence: **Needs an answer** (sessions missing answers and finished sessions never entered, each linking to its sheet; the all-clear names the days it covers and never vouches for today or for a record that could not be read), **Contradictions in the records** (invariant violations, each with an owner-language heading, the server sentence, a link built from the violation's structured `target`, and the code under Technical details), **People: worth a look** (neutral), then **Reading the records** (date precision by source, calving intervals, milking sessions answered, where the milk went). Recheck keeps the previous results dimmed and `aria-busy`, and hides any clean verdict until the new result arrives.
+`/check` orders findings by consequence: **Needs an answer** (sessions missing answers and finished sessions never entered, each linking to its sheet; past days with no feeding record, from the first one ever recorded, each linking to its day; the all-clear names the days it covers and never vouches for today or for a record that could not be read), **Contradictions in the records** (invariant violations, each with an owner-language heading, the server sentence, a link built from the violation's structured `target`, and the code under Technical details), **People: worth a look** (neutral), then **Reading the records** (date precision by source, calving intervals, milking sessions answered, where the milk went). Recheck keeps the previous results dimmed and `aria-busy`, and hides any clean verdict until the new result arrives.
 
 ## Tables, keyboard and assistant
 

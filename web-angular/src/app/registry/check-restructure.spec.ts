@@ -40,6 +40,7 @@ function verification() {
       ],
       caveat: 'server caveat',
     },
+    feeding: { first_on: '2026-10-01' as string | null, through: '2026-11-08', missing: 0, unrecorded: [] as string[] },
   };
 }
 
@@ -189,7 +190,8 @@ describe('Check never gives a false all-clear', () => {
   it('says which days the all-clear covers', async () => {
     const page = await mountWith(answered(), async () => reconciliation());
     expect(page.clear).toBe(
-      'No milking or dispatch session from 11 Oct 2026 to 9 Nov 2026 is waiting for an answer.',
+      'No milking or dispatch session from 11 Oct 2026 to 9 Nov 2026 is waiting for an answer.' +
+        ' Feeding is recorded for every day from 1 Oct 2026 to 8 Nov 2026.',
     );
   });
 
@@ -204,7 +206,10 @@ describe('Check never gives a false all-clear', () => {
 
   it('does not vouch for dispatch when dispatch could not be read', async () => {
     const page = await mountWith(answered(), async () => { throw new Error('offline'); });
-    expect(page.clear).toBe('No milking session is waiting for an answer. Dispatch could not be checked.');
+    expect(page.clear).toBe(
+      'No milking session is waiting for an answer. Dispatch could not be checked.' +
+        ' Feeding is recorded for every day from 1 Oct 2026 to 8 Nov 2026.',
+    );
   });
 
   it('does not vouch for milking that was never recorded', async () => {
@@ -212,7 +217,35 @@ describe('Check never gives a false all-clear', () => {
     Object.assign(v.milking, { rows: 0, sessions: 0, complete_sessions: 0, recent: [] });
     const page = await mountWith(v, async () => reconciliation());
     expect(page.clear).toBe(
-      'No dispatch session from 11 Oct 2026 to 9 Nov 2026 is waiting for an answer. No milking has been recorded yet.',
+      'No dispatch session from 11 Oct 2026 to 9 Nov 2026 is waiting for an answer. No milking has been recorded yet.' +
+        ' Feeding is recorded for every day from 1 Oct 2026 to 8 Nov 2026.',
     );
+  });
+
+  it('names a past day with no feeding recorded, and links to that day', async () => {
+    const v = answered();
+    Object.assign(v.feeding, { missing: 2, unrecorded: ['2026-11-08', '2026-11-03'] });
+    const page = await mountWith(v, async () => reconciliation());
+    expect(page.items).toEqual(['8 Nov 2026 feeding: not entered', '3 Nov 2026 feeding: not entered']);
+    expect(page.links).toEqual(['/feed/daily/2026-11-08', '/feed/daily/2026-11-03']);
+    expect(page.clear).toBeNull();
+  });
+
+  it('counts the feeding days the list has no room for', async () => {
+    const v = answered();
+    Object.assign(v.feeding, { missing: 3, unrecorded: ['2026-11-08', '2026-11-03'] });
+    expect((await mountWith(v, async () => reconciliation())).items[2]).toBe('1 older feeding day is waiting too');
+  });
+
+  it('does not vouch for feeding that was never recorded', async () => {
+    const v = answered();
+    v.feeding.first_on = null;
+    expect((await mountWith(v, async () => reconciliation())).clear).toContain('No feeding has been recorded yet.');
+  });
+
+  it('claims nothing about feeding that only began today', async () => {
+    const v = answered();
+    v.feeding.first_on = '2026-11-09';
+    expect((await mountWith(v, async () => reconciliation())).clear).not.toContain('eeding');
   });
 });
