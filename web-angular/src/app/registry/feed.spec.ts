@@ -10,6 +10,10 @@ import { blankFeed } from './feed-model';
 import { DraftRegistry } from './draft-registry';
 import { farmToday } from './today';
 const on = '2026-09-10';
+// The fixtures are dated September 2026, and the app adds the year to any date outside
+// the current farm year. So "today" is fixed here: 24 December 2026, 12:00 on the farm.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T07:00:00Z') }));
+afterEach(() => vi.useRealTimers());
 async function settle(f: ComponentFixture<unknown>) {
   await new Promise((r) => setTimeout(r, 0));
   await f.whenStable();

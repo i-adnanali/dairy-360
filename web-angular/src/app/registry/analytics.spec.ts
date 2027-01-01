@@ -152,6 +152,10 @@ async function mount(analytics: (q: Record<string, string>) => Promise<Analytics
   f.detectChanges();
   return f;
 }
+// The fixtures are dated September 2026, and the app adds the year to any date outside
+// the current farm year. So "today" is fixed here: 24 December 2026, 12:00 on the farm.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T07:00:00Z') }));
+afterEach(() => vi.useRealTimers());
 afterEach(() => TestBed.resetTestingModule());
 describe('Owner analytics', () => {
   it('renders partial totals and preserves chart gaps instead of inventing zero', async () => {
