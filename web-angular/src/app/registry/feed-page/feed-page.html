@@ -165,10 +165,10 @@
                       <th appCell>Crop</th><th appCell>Plot</th><th appCell numeric>Acres</th><th appCell>Status</th>
                     }
                     @case ('purchases') {
-                      <th appCell>Delivered</th><th appCell>Item</th><th appCell>Supplier</th><th appCell numeric>Quantity</th><th appCell numeric>Total</th>
+                      <th appCell>Delivered</th><th appCell>Item</th><th appCell>Supplier</th><th appCell numeric>Quantity</th><th appCell numeric>Price</th><th appCell numeric>Total</th>
                     }
                     @default {
-                      <th appCell>Item</th><th appCell>Category</th><th appCell>Status</th><th appCell><span class="sr-only">Actions</span></th>
+                      <th appCell>Item</th><th appCell>Category</th><th appCell numeric>One sack</th><th appCell>Status</th><th appCell><span class="sr-only">Actions</span></th>
                     }
                   }
                 </tr>
@@ -187,12 +187,14 @@
                           <td appCell class="whitespace-nowrap">{{ delivery(r) }}</td>
                           <td appCell><a appTextLink tone="strong" [routerLink]="['/feed/purchases', r.id]">{{ itemName(r.item_id) }}</a></td>
                           <td appCell tone="secondary">{{ r.supplier || '—' }}</td>
-                          <td appCell numeric>{{ r.quantity === null ? 'Unmeasured' : r.quantity + ' ' + r.unit }}</td>
+                          <td appCell numeric>{{ quantity(r) }}</td>
+                          <td appCell numeric>{{ price(r) }}</td>
                           <td appCell numeric>{{ money(r.total_minor) }}</td>
                         }
                         @default {
                           <td appCell class="font-medium">{{ r.label }}</td>
                           <td appCell tone="secondary">{{ label(r.category) }}</td>
+                          <td appCell numeric>{{ r.sack_kg ? r.sack_kg + ' kg' : '—' }}</td>
                           <td appCell>
                             @if (r.archived) { <span appBadge tone="ended">Archived</span> } @else { <span class="text-content-secondary">In use</span> }
                           </td>
@@ -230,6 +232,7 @@
         #primaryEditor
         [entity]="mode"
         [items]="items()"
+        [purchases]="records()"
         [titled]="false"
         (saved)="saved($event, 'primary')"
         (cancelled)="cancelEditor()"
@@ -257,6 +260,7 @@
             [entity]="mode"
             [record]="editRecord"
             [items]="items()"
+            [purchases]="records()"
             (saved)="saved($event, 'primary')"
             (cancelled)="cancelEditor()"
             (addItem)="openEditor('item', null)"
@@ -273,7 +277,7 @@
           } @else {
             <div><dt>Delivered</dt><dd>{{ delivery(d) }}</dd></div>
             <div><dt>Supplier</dt><dd>{{ d.supplier || 'Not specified' }}</dd></div>
-            <div><dt>Quantity</dt><dd class="tabular-nums">{{ d.quantity === null ? 'Unmeasured' : d.quantity + ' ' + d.unit }}</dd></div>
+            <div><dt>Quantity</dt><dd class="tabular-nums">{{ quantity(d) }}</dd></div>
             <div><dt>Price agreement</dt><dd>{{ agreement(d) }}</dd></div>
             <div><dt>Goods</dt><dd class="tabular-nums">{{ money(d.goods_minor) }}</dd></div>
             <div><dt>Transport</dt><dd class="tabular-nums">{{ money(d.transport_minor) }}</dd></div>

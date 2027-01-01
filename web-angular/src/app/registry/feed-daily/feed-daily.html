@@ -94,6 +94,7 @@
               #nestedEditor
               [entity]="nested"
               [items]="items()"
+              [purchases]="purchases()"
               (saved)="nestedSaved($event)"
               (cancelled)="nested = ''"
               (addItem)="openNestedItem()"

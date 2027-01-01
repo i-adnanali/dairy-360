@@ -20,6 +20,7 @@ import { type FeedRecord, type FeedOverview, type FeedDay } from "../feed-model"
 import { errorText } from "../check-presentation";
 import { farmToday } from "../today";
 import { formatMinor } from "../money";
+import { purchasePrice, purchaseQuantity, sackPrice } from "../feed-purchase";
 import { TextInput } from "../../ui/input";
 import { Button } from "../../ui/button";
 import { Card, ErrorPanel, StatusBadge, type BadgeTone } from "../../ui/surface";
@@ -89,6 +90,8 @@ export class FeedPage {
   readonly state = new FormState<unknown>();
   protected readonly day = feedDay;
   protected readonly delivery = feedDelivery;
+  protected readonly quantity = purchaseQuantity;
+  protected readonly price = purchasePrice;
   protected readonly relDay = feedRelativeDay;
   protected readonly weekday = feedWeekday;
   protected readonly label = feedLabel;
@@ -250,6 +253,9 @@ export class FeedPage {
     return this.items().find((i) => i.id === id)?.label ?? id;
   }
   agreement(r: FeedRecord) {
+    const sack = sackPrice(r);
+    if (sack !== null)
+      return `${this.money(sack)} per sack of ${r.sack_kg} kg${r.pricing === 'total' ? ', from the known goods total' : ''}`;
     return r.pricing === 'rate'
       ? `${this.money(r.basis_price_minor)} per ${r.basis_quantity} ${r.basis_unit}`
       : r.pricing === 'total'

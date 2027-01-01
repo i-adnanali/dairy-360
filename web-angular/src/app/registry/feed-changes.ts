@@ -52,6 +52,8 @@ const LABELS: Record<string, string> = {
   cutting_start_on: 'Cutting start date',
   cutting_end_on: 'Cutting end date',
   agreed_on: 'Agreed date',
+  sacks: 'Number of sacks',
+  sack_kg: 'Weight of one sack',
   basis_price_minor: 'Agreed price',
   goods_minor: 'Goods total',
   transport_minor: 'Transport',
@@ -80,6 +82,7 @@ function value(r: Stored, key: string, name: FeedNames): string {
   if (key === 'on') return feedDelivery({ on: String(v), on_precision: r['on_precision'] as string | null });
   if (key.endsWith('_on')) return feedApproxDate(String(v), r[key.replace(/_on$/, '_precision')] as string | null);
   if (key === 'basis_price_minor') return `${formatMinor(Number(v))} for ${r['basis_quantity']} ${r['basis_unit']}`;
+  if (key === 'sack_kg') return `${v} kg`;
   if (key.endsWith('_minor')) return formatMinor(Number(v));
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (CHOICES.has(key)) return feedLabel(String(v));

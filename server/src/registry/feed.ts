@@ -61,6 +61,8 @@ const FIELD_NAMES: Record<string, string> = {
   on: "date",
   from: "start date",
   to: "end date",
+  sacks: "number of sacks",
+  sack_kg: "weight of one sack",
   basis_quantity: "quantity the price is for, such as 40",
   basis_price_minor: "agreed price",
   basis_unit: "unit the price is for, such as kg",
@@ -176,6 +178,16 @@ function deliveryDate(b: FeedData): FeedData {
   if (!on.endsWith("-01"))
     fail("on", "A delivery known only by its month cannot name a day. Enter the month, or the full date.");
   return { on, on_precision: "month" };
+}
+/**
+ * A purchase counted in sacks: how many, and what each weighs. Both, or neither.
+ * Neither leaves no trace in the record, as in every purchase before sacks were counted.
+ */
+function sackCount(b: FeedData): { sacks: number; sack_kg: number } | null {
+  const sacks = number(b, "sacks"),
+    sack_kg = number(b, "sack_kg");
+  if (sacks === null && sack_kg === null) return null;
+  return { sacks: sacks ?? number(b, "sacks", true)!, sack_kg: sack_kg ?? number(b, "sack_kg", true)! };
 }
 /** The first and last day a purchase can have arrived. It cannot have arrived after today. */
 export function deliveryDays(p: FeedRecord, today: string): [string, string] {
@@ -295,11 +307,14 @@ function normalize(
         "category",
         "This item has feeding history. Keep its category and create a separate item for a different kind.",
       );
+    const sack_kg = number(b, "sack_kg");
     return {
       ...base,
       label: text(b, "label", true),
       category,
       archived: bool(b, "archived"),
+      // Only said of an item sold in sacks of one weight; the purchase form starts from it.
+      ...(sack_kg === null ? {} : { sack_kg }),
     };
   }
   if (entity === "crops") {
@@ -372,8 +387,10 @@ function normalize(
   if (entity === "purchases") {
     const item_id = text(b, "item_id", true)!;
     feedGet(db, "items", item_id);
-    const quantity = number(b, "quantity"),
-      unit = text(b, "unit");
+    // The kilograms of a purchase counted in sacks follow the sacks, whatever else was sent.
+    const sack = sackCount(b),
+      quantity = sack ? Math.round(sack.sacks * sack.sack_kg * 1000) / 1000 : number(b, "quantity"),
+      unit = sack ? "kg" : text(b, "unit");
     if (quantity !== null && !unit)
       fail(
         "unit",
@@ -384,7 +401,13 @@ function normalize(
       basis_quantity: number | null = null,
       basis_price_minor: number | null = null,
       basis_unit: string | null = null;
-    if (pricing === "rate") {
+    if (pricing === "rate" && sack) {
+      // The price was agreed for one sack.
+      basis_quantity = sack.sack_kg;
+      basis_price_minor = number(b, "basis_price_minor", true, true)!;
+      basis_unit = "kg";
+      goods_minor = amountMinor(sack.sacks, basis_price_minor, 1);
+    } else if (pricing === "rate") {
       if (quantity === null)
         fail(
           "quantity",
@@ -410,6 +433,7 @@ function normalize(
       item_id,
       ...deliveryDate(b),
       supplier: text(b, "supplier"),
+      ...sack,
       quantity,
       unit,
       pricing,

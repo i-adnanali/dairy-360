@@ -647,3 +647,60 @@ test("the overview counts a month-only purchase only where its whole month is in
   assert.equal(feedFirstDay(f.db, "2026-08-31"), "2026-08-01");
   f.db.close();
 });
+
+test("a purchase counted in sacks is stored in kg, with the sacks and the weight of each kept as said", () => {
+  const f = usualDay();
+  const p = f.save("purchases", {
+    item_id: f.khal.id, on: "2026-08-14", sacks: 2, sack_kg: 40, pricing: "rate", basis_price_minor: 490000, transport_minor: 20000,
+  });
+  assert.deepEqual(
+    [p.sacks, p.sack_kg, p.quantity, p.unit, p.basis_quantity, p.basis_unit, p.goods_minor, p.total_minor],
+    [2, 40, 80, "kg", 40, "kg", 980000, 1000000],
+  );
+  // A weight that is not exact in binary still gives a whole number of grams and the price agreed.
+  const odd = f.save("purchases", {
+    item_id: f.khal.id, on: "2026-08-15", sacks: 3, sack_kg: 33.3, pricing: "rate", basis_price_minor: 250000,
+  });
+  assert.deepEqual([odd.quantity, odd.goods_minor], [99.9, 750000]);
+  // The kilograms follow the sacks: a correction cannot leave the two disagreeing.
+  const more = feedSave(f.db, "purchases", { ...p, ...by, sacks: 3 }, p.id);
+  assert.deepEqual([more.quantity, more.goods_minor], [120, 1470000]);
+  assert.deepEqual(checkFeed(f.db), []);
+  f.db.close();
+});
+
+test("sacks with a known total or an unknown cost keep that answer", () => {
+  const f = usualDay();
+  const buy = (over: FeedData) => f.save("purchases", { item_id: f.khal.id, on: "2026-08-14", sacks: 2, sack_kg: 30, ...over });
+  const total = buy({ pricing: "total", goods_minor: 560000 });
+  assert.deepEqual([total.quantity, total.basis_price_minor, total.total_minor], [60, null, 560000]);
+  assert.equal(buy({ pricing: "unknown" }).total_minor, null);
+  assert.deepEqual(checkFeed(f.db), []);
+  f.db.close();
+});
+
+test("sacks and their weight are both needed, and a purchase without sacks is stored as before", () => {
+  const f = usualDay();
+  const buy = (over: FeedData) => f.save("purchases", { item_id: f.khal.id, on: "2026-08-14", pricing: "unknown", ...over });
+  const refused = (over: FeedData, field: string, message: RegExp) =>
+    assert.throws(() => buy(over), (e: Error & { field?: string }) => (assert.match(e.message, message), assert.equal(e.field, field), true));
+  refused({ sacks: 2 }, "sack_kg", /Enter the weight of one sack/);
+  refused({ sack_kg: 40 }, "sacks", /Enter the number of sacks/);
+  refused({ sacks: 0, sack_kg: 40 }, "sacks", /number of sacks must be a number above zero/);
+  for (const over of [{}, { sacks: null, sack_kg: null }]) {
+    const p = buy({ quantity: 80, unit: "kg", ...over });
+    assert.equal("sacks" in p || "sack_kg" in p, false);
+  }
+  f.db.close();
+});
+
+test("a feed item can hold the weight of its sack, and one without it is stored as before", () => {
+  const f = usualDay();
+  const khal = feedSave(f.db, "items", { ...f.khal, ...by, sack_kg: 40 }, f.khal.id);
+  assert.equal(khal.sack_kg, 40);
+  // Clearing it leaves the item as if it never had one.
+  assert.equal("sack_kg" in feedSave(f.db, "items", { ...khal, ...by, sack_kg: null }, khal.id), false);
+  assert.throws(() => f.save("items", { label: "Chokar", category: "concentrate", archived: false, sack_kg: -1 }), /weight of one sack must be a number above zero/);
+  assert.deepEqual(checkFeed(f.db), []);
+  f.db.close();
+});

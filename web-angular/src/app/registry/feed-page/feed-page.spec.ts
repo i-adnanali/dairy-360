@@ -107,6 +107,21 @@ describe('feed lists', () => {
     expect(f.nativeElement.querySelectorAll('[data-role="feed-table-items"] tbody tr').length).toBe(3);
   });
 
+  it('purchases show the sacks and the price of one beside the total', async () => {
+    const f = setup('purchases', [{ ...row('1'), on: '2026-10-01', sacks: 2, sack_kg: 40, quantity: 80, unit: 'kg', pricing: 'rate',
+      basis_price_minor: 490000, basis_quantity: 40, basis_unit: 'kg', goods_minor: 980000, transport_minor: 20000, total_minor: 1000000 }]);
+    await f.whenStable(); f.detectChanges();
+    const cells = [...f.nativeElement.querySelectorAll('[data-role="feed-table-purchases"] tbody td')].map((c) => (c as HTMLElement).textContent!.trim());
+    expect(cells.slice(3)).toEqual(['2 sacks (80 kg)', 'Rs 4,900.00 / sack', 'Rs 10,000.00']);
+  });
+
+  it('the catalogue shows what a sack of an item weighs', async () => {
+    const f = setup('items', [{ ...row('a'), label: 'Khal', sack_kg: 40 }, { ...row('b'), label: 'Silage' }]);
+    await f.whenStable(); f.detectChanges();
+    const rows = [...f.nativeElement.querySelectorAll('[data-role="feed-table-items"] tbody tr')] as HTMLElement[];
+    expect(rows.map((r) => r.querySelectorAll('td')[2].textContent!.trim())).toEqual(['40 kg', '—']);
+  });
+
   it('purchases are newest first; crops still cutting come first', async () => {
     const f = setup('purchases', [{ ...row('1'), on: '2026-11-01' }, { ...row('2'), on: '2026-11-06' }]);
     await f.whenStable();

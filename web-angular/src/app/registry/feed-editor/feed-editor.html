@@ -46,6 +46,11 @@
             }
           </select></label
         >
+        <label class="block"
+          ><span appFieldLabel>Weight of one sack (kg, optional)</span
+          ><input appInput type="number" step="any" name="sack_kg" [(ngModel)]="draft.sack_kg"
+        /></label>
+        <p appHelp>For feed sold in sacks of one weight. A new purchase then asks for sacks and the price of one.</p>
       }
       @if (entity() === 'crops') {
         <h4 class="font-medium">Plot and lifecycle</h4>
@@ -114,7 +119,7 @@
       @if (entity() === 'purchases') {
         <label class="block"
           ><span appFieldLabel>Feed item</span
-          ><select appInput name="item_id" [(ngModel)]="draft.item_id">
+          ><select appInput name="item_id" [ngModel]="draft.item_id" (ngModelChange)="itemChosen($event)">
             <option value="">Choose item</option>
             @for (i of items(); track i.id) {
               <option [value]="i.id">{{ i.label }}{{ i.archived ? ' (archived)' : '' }}</option>
@@ -126,9 +131,36 @@
         </button>
         <label class="block"
           ><span appFieldLabel>Supplier (optional)</span
-          ><input appInput name="supplier" [(ngModel)]="draft.supplier" class="w-full"
+          ><input #supplierBox appInput name="supplier" [(ngModel)]="draft.supplier" class="w-full"
         /></label>
-        <h4 class="font-medium">Quantity and original unit</h4>
+        @if (offeredSupplier(); as name) {
+          <button appButton variant="secondary" size="sm" type="button" data-role="last-supplier" (click)="useSupplier(name, supplierBox)">
+            Same as last time: {{ name }}
+          </button>
+        }
+        <h4 class="font-medium">Quantity</h4>
+        <label class="block"
+          ><span appFieldLabel>Measured in</span
+          ><select appInput name="measure" [ngModel]="measure" (ngModelChange)="measureChosen($event)">
+            <option value="sacks">Sacks</option>
+            <option value="other">Weight or another unit</option>
+          </select></label
+        >
+        @if (measure === 'sacks') {
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label
+            ><span appFieldLabel>Number of sacks</span
+            ><input appInput type="number" step="any" name="sacks" [(ngModel)]="draft.sacks" class="w-full"
+          /></label>
+          <label
+            ><span appFieldLabel>Weight of one sack (kg)</span
+            ><input appInput type="number" step="any" name="sack_kg" [(ngModel)]="draft.sack_kg" class="w-full"
+          /></label>
+        </div>
+        @if (sackTotal(); as sum) {
+          <p appHelp class="tabular-nums">{{ sum }}</p>
+        }
+        } @else {
         <div class="grid gap-4 sm:grid-cols-2">
           <label
             ><span appFieldLabel>Quantity (optional)</span
@@ -151,16 +183,22 @@
           /></label>
         </div>
         <p appHelp>Blank quantity means unmeasured. A bag or container has no inferred weight.</p>
+        }
         <h4 class="font-medium">Price agreement</h4>
         <label class="block"
           ><span appFieldLabel>Pricing</span
           ><select appInput name="pricing" [(ngModel)]="draft.pricing">
             <option value="unknown">Total cost unknown</option>
             <option value="total">Known goods total</option>
-            <option value="rate">Quantity × agreed rate</option>
+            <option value="rate">{{ measure === 'sacks' ? 'Price per sack' : 'Quantity × agreed rate' }}</option>
           </select></label
         >
-        @if (draft.pricing === 'rate') {
+        @if (draft.pricing === 'rate' && measure === 'sacks') {
+          <label class="block"
+            ><span appFieldLabel>Price per sack (Rs)</span
+            ><span class="input-group"><input appInput type="number" step="0.01" name="rate" data-field="basis_price_minor" [(ngModel)]="rate"
+          /><span class="input-unit" aria-hidden="true">Rs</span></span></label>
+        } @else if (draft.pricing === 'rate') {
           <div class="grid gap-4 sm:grid-cols-3">
             <label
               ><span appFieldLabel>Price (Rs)</span
@@ -222,6 +260,16 @@
               class="w-full"
           /><span class="input-unit" aria-hidden="true">Rs</span></span></label>
         </div>
+        @if (cost(); as c) {
+          <div class="purchase-total" data-role="purchase-total">
+            @if (c.total) {
+              <p class="flex items-baseline justify-between gap-4 font-semibold"><span>Total</span><span class="text-lg tabular-nums">{{ c.total }}</span></p>
+            }
+            @if (c.note) {
+              <p appHelp class="tabular-nums">{{ c.note }}</p>
+            }
+          </div>
+        }
         <p appHelp>
           Recorded acquisition cost; this does not record a payment or assert that the feed was
           given.

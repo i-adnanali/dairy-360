@@ -32,6 +32,11 @@ describe('feedChanges', () => {
       'Total: not set → Rs 20,000.00',
     ]);
   });
+  it('names sacks and what each weighs', () => {
+    const p = { quantity: 80, unit: 'kg' };
+    expect(say(p, { ...p, sacks: 2, sack_kg: 40 })).toEqual(['Number of sacks: not set → 2', 'Weight of one sack: not set → 40 kg']);
+    expect(say({ label: 'Khal', sack_kg: 40 }, { label: 'Khal' })).toEqual(['Weight of one sack: 40 kg → not set']);
+  });
   it('a unit without a number is still an unmeasured quantity', () => {
     expect(say({ quantity: null, unit: null }, { quantity: null, unit: 'trolley' })).toEqual([
       'Quantity: not measured → not measured (trolley)',

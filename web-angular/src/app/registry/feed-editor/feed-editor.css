@@ -1,1 +1,2 @@
-/* This component uses shared styles; no local rules are needed. */
+/* Ruled off from the boxes above it, as the last line of a bill. */
+.purchase-total { border-top: 1px solid rgb(var(--border-subtle)); padding-top: 0.75rem; }

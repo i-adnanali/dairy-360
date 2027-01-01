@@ -23,6 +23,7 @@ import { FieldLabel, HelpText } from "../../ui/text";
 import { blankFeed, categories, type FeedRecord } from "../feed-model";
 import { parseDateEntry } from "../date-parse";
 import { formatMinor, rupeesToMinor } from "../money";
+import { goodsMinor, lastSupplier, sackKilograms } from "../feed-purchase";
 
 @Component({
   selector: 'app-feed-editor',
@@ -47,6 +48,8 @@ export class FeedEditor {
   readonly entity = input.required<string>();
   readonly record = input<FeedWireRecord | null>(null);
   readonly items = input<FeedRecord[]>([]);
+  /** Earlier purchases, for the last supplier of the chosen item. */
+  readonly purchases = input<FeedRecord[]>([]);
   readonly cropId = input('');
   readonly saleId = input('');
   /** Off where the page heading already names the form ("Add crop" on /feed/crops/new). */
@@ -93,11 +96,14 @@ export class FeedEditor {
   kanalRate: number | null = null;
   transport = 0;
   other = 0;
+  /** How a purchase is measured: sacks of one weight, or any quantity and unit. */
+  measure: 'sacks' | 'other' = 'other';
   localError = '';
   latest: FeedWireRecord | null = null;
   originalRecord: FeedWireRecord | null = null;
-  /** Paisa in the record, rupees in the boxes. */
-  private loadMoney(): void {
+  /** Paisa in the record, rupees in the boxes; and whether it was counted in sacks. */
+  private loadBoxes(): void {
+    this.measure = this.entity() === 'purchases' && this.draft.sacks ? 'sacks' : 'other';
     const rupees = (minor: number | null) => (minor === null ? null : minor / 100);
     this.rate = rupees(this.draft.basis_price_minor);
     this.goods = rupees(this.draft.goods_minor);
@@ -137,7 +143,7 @@ export class FeedEditor {
       if (generation !== this.compareGeneration || this.latest !== latest) return;
       this.originalRecord = structuredClone(latest);
       this.draft = normalizeFeed(latest);
-      this.loadMoney();
+      this.loadBoxes();
       this.dateEntries = {};
       this.dateGeneration++;
       this.latest = null;
@@ -159,6 +165,7 @@ export class FeedEditor {
       kanalRate: this.kanalRate,
       transport: this.transport,
       other: this.other,
+      measure: this.measure,
     }),
     restore: (value) => {
       Object.assign(this, value);
@@ -223,7 +230,7 @@ export class FeedEditor {
         crop_id: this.cropId() || (this.record() ? normalizeFeed(this.record()!).crop_id : '') || '',
         sale_id: this.saleId() || (this.record() ? normalizeFeed(this.record()!).sale_id : '') || '',
       };
-      this.loadMoney();
+      this.loadBoxes();
       this.dateGeneration++;
       for (const k of this.dateKeys) {
         const d = this.draft as unknown as Record<string, unknown>;
@@ -243,6 +250,81 @@ export class FeedEditor {
         this.host.nativeElement.querySelector<HTMLInputElement>('input, select')?.focus(),
       );
     });
+  }
+  private sackWeight(itemId: string): number | null {
+    return this.items().find((i) => i.id === itemId)?.sack_kg ?? null;
+  }
+  /** An item sold in sacks asks for sacks. What has been typed already stays as it was typed. */
+  itemChosen(id: string) {
+    const was = this.sackWeight(this.draft.item_id), now = this.sackWeight(id), d = this.draft;
+    d.item_id = id;
+    const untouched = !this.record() && [d.sacks, d.quantity, d.unit, this.rate, this.goods].every((v) => v === null || v === '');
+    if (untouched && now !== null && this.measure === 'other') {
+      this.measure = 'sacks';
+      if (d.pricing === 'unknown') d.pricing = 'rate';
+    } else if (untouched && now === null && was !== null && this.measure === 'sacks') {
+      this.measure = 'other';
+      d.sack_kg = null;
+      if (d.pricing === 'rate') d.pricing = 'unknown';
+    }
+    if (this.measure === 'sacks' && (d.sack_kg == null || d.sack_kg === was)) d.sack_kg = now;
+  }
+  /** The same purchase said the other way: 80 kg at a price per 40 kg is 2 sacks of 40 kg at that price. */
+  measureChosen(measure: 'sacks' | 'other') {
+    const d = this.draft;
+    this.measure = measure;
+    if (measure === 'sacks') {
+      d.sack_kg = this.sackWeight(d.item_id);
+      const sacks = d.unit === 'kg' && d.quantity && d.sack_kg ? d.quantity / d.sack_kg : null;
+      d.sacks = Number.isInteger(sacks) ? sacks : null;
+      // A price agreed for another weight is not the price of a sack.
+      if (d.basis_quantity !== null && !(d.basis_unit === 'kg' && d.basis_quantity === d.sack_kg)) this.rate = null;
+      return;
+    }
+    const kg = sackKilograms(d.sacks, d.sack_kg);
+    if (kg !== null) {
+      Object.assign(d, { quantity: kg, unit: 'kg' });
+      if (d.pricing === 'rate') Object.assign(d, { basis_quantity: d.sack_kg, basis_unit: 'kg' });
+    }
+    d.sacks = d.sack_kg = null;
+  }
+  /** What the way of measuring not on screen says: nothing. The server works out the kilograms of sacks. */
+  private unmeasured(): Partial<FeedRecord> {
+    if (this.entity() !== 'purchases') return {};
+    return this.measure === 'sacks'
+      ? { quantity: null, unit: null, basis_quantity: null, basis_unit: null }
+      : { sacks: null, sack_kg: null };
+  }
+  protected sackTotal(): string {
+    const kg = sackKilograms(this.draft.sacks, this.draft.sack_kg);
+    return kg === null ? '' : `${this.draft.sacks} × ${this.draft.sack_kg} kg = ${kg} kg`;
+  }
+  /** The supplier this item last came from, offered while the box is empty. Never filled in unasked. */
+  protected offeredSupplier(): string | null {
+    return this.draft.supplier?.trim() ? null : lastSupplier(this.purchases(), this.draft.item_id, this.draft.id);
+  }
+  protected useSupplier(name: string, box: HTMLInputElement) {
+    this.draft.supplier = name;
+    box.focus();
+  }
+  /** What the purchase comes to as it stands: the total and its parts, or why there is none. */
+  protected cost(): { total: string | null; note: string } {
+    const d = this.draft;
+    const paisa = (v: number | null) => (v === null ? null : rupeesToMinor(String(v)));
+    if (d.pricing === 'unknown') return { total: null, note: 'Total not known. This purchase will be left out of the cost totals.' };
+    const price = paisa(d.pricing === 'rate' ? this.rate : this.goods);
+    const goods = goodsMinor({ ...d, ...this.unmeasured(), basis_price_minor: price, goods_minor: price });
+    const transport = paisa(this.transport ?? 0), other = paisa(this.other ?? 0);
+    if (goods === null || transport === null || other === null) {
+      const mixed = this.measure === 'other' && d.pricing === 'rate' && price !== null && d.quantity && d.basis_quantity && d.unit && d.basis_unit;
+      return { total: null, note: goods === null && mixed
+        ? 'No total yet: the quantity and the price use different units.'
+        : 'The total appears here once the amount and price are entered.' };
+    }
+    const parts = [`Goods ${formatMinor(goods)}`];
+    if (transport) parts.push(`transport ${formatMinor(transport)}`);
+    if (other) parts.push(`other charges ${formatMinor(other)}`);
+    return { total: formatMinor(goods + transport + other), note: parts.length > 1 ? parts.join(' + ') : '' };
   }
   words(v: string) {
     return feedLabel(v);
@@ -299,6 +381,11 @@ export class FeedEditor {
     )
       return;
     this.localError = '';
+    // With both boxes empty the server would take it for a purchase never counted in sacks.
+    if (this.entity() === 'purchases' && this.measure === 'sacks' && this.draft.sacks == null) {
+      this.state.error.set(new ApiError({ error: 'invalid_payload', field: 'sacks', message: 'Enter the number of sacks.' }, true));
+      return;
+    }
     const boxes = this.moneyBoxes();
     for (const [field, [name, value]] of Object.entries(boxes)) {
       if (value === null || rupeesToMinor(String(value)) !== null) continue;
@@ -314,6 +401,7 @@ export class FeedEditor {
     };
     const body = {
       ...this.draft,
+      ...this.unmeasured(),
       ...this.session.provenance(),
       basis_price_minor: paisa('basis_price_minor'),
       goods_minor: paisa('goods_minor'),
