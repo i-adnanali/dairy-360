@@ -32,6 +32,14 @@ export function feedApproxDate(on: string | null | undefined, precision: string 
   return feedDay(on, '0000');
 }
 
+/** "1 – 31 Dec 2026", "1 Dec 2026 – 1 Jan 2027": a range always says its year, and both when it crosses one. */
+export function feedRange(from: string, to: string): string {
+  const end = feedDay(to, '0000');
+  if (from === to) return end;
+  const start = feedDay(from, from.slice(0, 4) === to.slice(0, 4) ? to : '0000');
+  return `${from.slice(0, 7) === to.slice(0, 7) ? Number(from.slice(8)) : start} – ${end}`;
+}
+
 /** "1 kanal", "2.5 kanals". */
 export function kanals(n: number): string {
   return `${n} ${n === 1 ? 'kanal' : 'kanals'}`;

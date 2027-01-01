@@ -5,7 +5,8 @@ import { FeedPage } from './feed-page';
 import { ApiError, RegistryApi } from '../api';
 import { DraftRegistry } from '../draft-registry';
 import { Session } from '../session';
-import { feedDay } from '../feed-format';
+import { feedDay, feedWeekday } from '../feed-format';
+import { farmToday } from '../today';
 import { blankFeed, type FeedOverview } from '../feed-model';
 
 function deferred<T>() {
@@ -204,57 +205,103 @@ describe('fodder sales on the overview', () => {
   });
 });
 
-describe('the overview figures say what they count', () => {
+describe('the overview', () => {
+  const today = farmToday();
   const show = async (over: Partial<FeedOverview>) => {
+    const feedGet = vi.fn((path: string): Promise<unknown> =>
+      Promise.resolve(path.startsWith('overview') ? { ...overview('2026-10-01'), ...over } : [{ ...row('khal'), label: 'Khal banola' }]));
     TestBed.configureTestingModule({ providers: [provideRouter([]),
-      { provide: RegistryApi, useValue: { feedGet: vi.fn((path: string) =>
-        Promise.resolve(path.startsWith('overview') ? { ...overview('2026-10-01'), ...over } : [])) } },
+      { provide: RegistryApi, useValue: { feedGet } },
       { provide: ActivatedRoute, useValue: {
         paramMap: of(convertToParamMap({})),
         snapshot: { data: { feedMode: 'overview' }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) },
       } },
     ] });
     const f = TestBed.createComponent(FeedPage); await f.whenStable(); f.detectChanges();
-    const figure = (role: string) =>
-      (f.nativeElement.querySelector(`[data-role="${role}"]`)!.textContent as string).replace(/\s+/g, ' ');
-    return { f, figure };
+    const role = (name: string) => f.nativeElement.querySelector(`[data-role="${name}"]`) as HTMLElement | null;
+    const text = (name: string) => (role(name)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    return { f, role, text, feedGet };
   };
-  const bought = (unmeasured: number) => [{ item_id: 'khal', unit: 'kg', quantity: 400, unmeasured }];
+  const fed = (on: string, over = {}) => ({ on, summary: { ...row(on), on, assessment: 'enough', completeness: 'complete', ...over } });
+  const khal = { item_id: 'khal', unit: 'kg', quantity: 400, unmeasured: 0, cost_minor: 4350000, unknown_costs: 0,
+    latest: { on: '2026-10-04', on_precision: null, quantity: 40 } };
 
-  it('a purchase nobody knows the price of is unknown, never Rs 0.00', async () => {
-    const { figure } = await show({ unknown_costs: 1, purchase_cost_minor: 0, quantities: bought(0) });
-    expect(figure('purchase-costs')).toContain('Cost unknown');
-    expect(figure('purchase-costs')).not.toContain('Rs 0.00');
+  it('reads a feed\'s amount and cost in one row, by name, above the recorded total', async () => {
+    const { f, text } = await show({ quantities: [khal], purchase_cost_minor: 4350000 });
+    const cells = [...f.nativeElement.querySelectorAll('[data-role="feeds"] tbody tr')].map((r) => (r as HTMLElement).textContent!.replace(/\s+/g, ' '));
+    expect(cells).toHaveLength(1);
+    for (const part of ['Khal banola', 'Bought in', '400 kg', 'Rs 43,500.00', '40 kg']) expect(cells[0]).toContain(part);
+    expect(text('feed-total')).toContain('Rs 43,500.00');
   });
-  it('says when a month-only purchase was left out of part of its month', async () => {
-    const some = await show({ purchase_cost_minor: 4350000, quantities: bought(0), month_only_left_out: 1 });
-    expect(some.figure('purchase-costs')).toContain('1 purchase known only by its month left out: these dates cover part of that month');
-    TestBed.resetTestingModule();
-    const only = await show({ quantities: [], month_only_left_out: 2 });
-    expect(only.figure('purchase-costs')).toContain('2 purchases known only by their month left out');
-    expect(only.figure('purchase-costs')).not.toContain('No purchases in these dates');
+  it('never shows an unknown or missing cost as Rs 0.00', async () => {
+    const { f, text } = await show({ unknown_costs: 1, quantities: [{ ...khal, cost_minor: 0, unknown_costs: 1 }], crops: [{ ...row('a'), label: 'Berseem', expense_minor: 0 }] });
+    expect(text('feed-total')).toContain('Cost unknown');
+    expect(text('feeds')).toContain('None entered');
+    expect(text('feed-gaps')).toContain('1 purchase with an unknown total, not included.');
+    expect(f.nativeElement.textContent).not.toContain('Rs 0.00');
   });
-  it('no purchases is said as that, not as every total being known', async () => {
-    const { figure } = await show({});
-    expect(figure('purchase-costs')).toContain('No purchases in these dates');
-    expect(figure('purchase-costs')).not.toContain('Every purchase total is known');
+  it('still names a purchase left out when nothing else is in the range', async () => {
+    const { text } = await show({ month_only_left_out: 1 });
+    expect(text('feeds')).toContain('1 purchase known only by its month left out');
   });
-  it('a known total still shows, with what it leaves out', async () => {
-    const { figure } = await show({ unknown_costs: 1, purchase_cost_minor: 4350000, quantities: bought(0) });
-    expect(figure('purchase-costs')).toContain('Rs 43,500.00');
-    expect(figure('purchase-costs')).toContain('1 purchase with an unknown total, not included');
+  it('names only the unusual days as links, and draws every day once', async () => {
+    const { role, text } = await show({ days: [fed('2026-10-03'), fed('2026-10-04', { assessment: 'short' }), { on: '2026-10-05', summary: null }] });
+    expect(text('feeding-summary')).toBe('2 of 3 days are recorded. Fresh fodder was enough on 1 of them.');
+    expect([...role('feeding-exceptions')!.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/feed/daily/2026-10-04']);
+    const squares = [...role('feeding-calendar')!.querySelectorAll('a')];
+    expect(squares.map((a) => a.dataset['state'])).toEqual(['recorded', 'short', 'missing']);
+    expect(squares.every((a) => a.getAttribute('tabindex') === '-1' && !!a.getAttribute('aria-label'))).toBe(true);
+    expect(text('calendar-legend')).toBe('RecordedNot enough fodderNot recorded');
   });
-  it('crop costs in the range and each crop\'s all-time costs are told apart', async () => {
-    const { f, figure } = await show({ expense_cost_minor: 550000,
-      crops: [{ ...row('a'), label: 'Berseem', expense_minor: 3170000, supply_days: ['2026-10-02'] }] });
-    expect(figure('crop-costs')).toContain('In these dates only');
-    expect((f.nativeElement.textContent as string).replace(/\s+/g, ' ')).toContain('All time: Rs 31,700.00 spent');
+  it('an ordinary range needs no legend and no list of exceptions', async () => {
+    const { role } = await show({ days: [fed('2026-10-04'), fed('2026-10-05')] });
+    expect(role('feeding-exceptions')).toBeNull();
+    expect(role('calendar-legend')).toBeNull();
   });
-  it('the purchases link opens the range on screen, not dates typed but not applied', async () => {
-    const { f } = await show({});
+  it.each([
+    ['not recorded', { on: today, summary: null }, "Record today's feeding"],
+    ['partly recorded', fed(today, { completeness: 'partial' }), "Finish today's feeding"],
+    ['recorded', fed(today), "Open today's feeding"],
+    ['outside these dates', fed('2026-10-05'), "Open today's feeding"],
+  ])('asks for today only while it is needed: %s', async (_name, day, label) => {
+    expect((await show({ days: [day] })).text('today-feeding')).toBe(label);
+  });
+  it('writes the dates on the button that changes them, and closes the boxes once shown', async () => {
+    const { f, role, text, feedGet } = await show({});
+    expect(text('feed-period')).toContain('1 – 5 Oct 2026');
+    expect(role('feed-range')).toBeNull();
+    role('feed-period')!.click(); f.detectChanges(); await f.whenStable();
+    expect(role('feed-period')!.getAttribute('aria-expanded')).toBe('true');
+    expect(role('feed-range')).not.toBeNull();
+    feedGet.mockImplementationOnce(() => Promise.reject(new Error('The end date must be on or after the start date.')));
+    await f.componentInstance.applyRange(); f.detectChanges();
+    expect(role('feed-range')).not.toBeNull();
+    await f.componentInstance.applyRange(); f.detectChanges();
+    expect(role('feed-range')).toBeNull();
+  });
+  it('the links open the range on screen, not dates typed but not applied', async () => {
+    const { f, role } = await show({});
     f.componentInstance.from = '2026-10-03';
     f.componentRef.changeDetectorRef.markForCheck(); f.detectChanges();
-    expect(f.nativeElement.querySelector('[data-role="purchase-costs"] a').getAttribute('href')).toContain('from=2026-10-01');
+    expect(role('range-purchases')!.getAttribute('href')).toContain('from=2026-10-01');
+  });
+});
+
+describe('the list of days', () => {
+  it('writes every date the same way: date, weekday, then how near it is', async () => {
+    const today = farmToday(), before = '2026-10-05';
+    TestBed.configureTestingModule({ providers: [provideRouter([]),
+      { provide: RegistryApi, useValue: { feedGet: vi.fn((path: string) => Promise.resolve(path.startsWith('overview')
+        ? { ...overview(before), to: today, days: [{ on: before, summary: null }, { on: today, summary: null }] } : [])) } },
+      { provide: ActivatedRoute, useValue: {
+        paramMap: of(convertToParamMap({})),
+        snapshot: { data: { feedMode: 'daily' }, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) },
+      } },
+    ] });
+    const f = TestBed.createComponent(FeedPage); await f.whenStable(); f.detectChanges();
+    const first = [...f.nativeElement.querySelectorAll('[data-role="feed-days"] tbody tr td:first-child')]
+      .map((c) => (c as HTMLElement).textContent!.replace(/\s+/g, ' ').trim());
+    expect(first).toEqual([`${feedDay(today)} ${feedWeekday(today)} · today`, `${feedDay(before)} Mon`]);
   });
 });
 

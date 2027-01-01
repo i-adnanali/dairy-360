@@ -3,7 +3,7 @@ import { DraftRegistry } from "../draft-registry";
 import { writerDraft } from "../writer-draft";
 import { LocalPagination } from "../../ui/local-pagination/local-pagination";
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, ChangeDetectionStrategy, DestroyRef, inject, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { RegistryApi } from "../api";
@@ -12,10 +12,11 @@ import { SessionRequired } from "../session-required/session-required";
 import { FormState } from "../form-state";
 import { WriteLog } from "../after-write";
 import { FeedEditor } from "../feed-editor/feed-editor";
+import { FeedOverview as FeedOverviewView } from "../feed-overview/feed-overview";
 import { CropSales } from "../crop-sales/crop-sales";
 import { type FeedNames, type FeedRevision } from "../feed-changes";
 import { FeedHistory } from "../feed-history/feed-history";
-import { type FeedRecord, type FeedOverview, type FeedDay, type SalesSummary } from "../feed-model";
+import { type FeedRecord, type FeedOverview, type FeedDay } from "../feed-model";
 import { errorText } from "../check-presentation";
 import { farmToday } from "../today";
 import { formatMinor } from "../money";
@@ -27,7 +28,7 @@ import { Cell } from "../../ui/cell";
 import { ScrollRegion } from "../../ui/scroll-region";
 import { NgTemplateOutlet } from '@angular/common';
 import { SectionHeading } from "../../ui/heading";
-import { dayStanding, deliveredWithin, feedApproxDate, feedDay, feedDelivery, feedLabel, feedProvenance, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
+import { dayStanding, deliveredWithin, feedApproxDate, feedDay, feedDelivery, feedLabel, feedProvenance, feedRange, feedRelativeDay, feedWeekday, kanals } from "../feed-format";
 import { FieldLabel, HelpText } from "../../ui/text";
 import { PageHeading } from "../../ui/heading";
 
@@ -40,6 +41,7 @@ type Removable = keyof typeof REMOVABLE;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CropSales,
+    FeedOverviewView,
     FeedHistory,
     LocalPagination,
     RouterLink,
@@ -76,6 +78,9 @@ export class FeedPage {
   readonly error = signal('');
   readonly loading = signal(true);
   readonly rangeLoading = signal(false);
+  /** The date boxes are open. The dates on screen are always written on the button that opens them. */
+  readonly rangeOpen = signal(false);
+  readonly period = signal('');
   readonly revisions = signal<FeedRevision[]>([]);
   /** Shown in the panel that failed; the page's own error sits far above an open crop row. */
   readonly historyError = signal('');
@@ -91,7 +96,6 @@ export class FeedPage {
   protected readonly standing = dayStanding;
   private readonly injector = inject(Injector);
   readonly today = farmToday();
-  readonly assessmentKeys = ['enough', 'short', 'surplus', 'unknown', 'not_applicable'];
   readonly dateKeys = ['sowing', 'cutting_start', 'cutting_end'];
   mode = 'overview';
   id = '';
@@ -171,6 +175,8 @@ export class FeedPage {
       this.expenseEdit = null;
       this.itemEdit = null;
       this.detail.set(null);
+      this.rangeOpen.set(false);
+      this.period.set('');
       this.mode = this.route.snapshot.data['feedMode'] ?? 'overview';
       this.id = this.route.snapshot.paramMap.get('id') ?? '';
       this.from = this.route.snapshot.queryParamMap.get('from') ?? '';
@@ -190,13 +196,32 @@ export class FeedPage {
   intro() {
     return (
       {
-        overview: 'Feeding accounts, fodder supply and recorded costs for the range below.',
         daily: 'One feeding account per day. A missing day means not recorded, never not fed.',
         crops: 'Your own fodder: plots, lifecycle and what each crop has cost so far.',
         purchases: 'Feed bought in, as recorded. A recorded cost is not a payment.',
         items: 'The feed items you choose from when recording feeding and purchases.',
       } as Record<string, string>
     )[this.mode] ?? '';
+  }
+  /** What today still needs. Dates that leave today out cannot say, so the button only opens it. */
+  protected readonly todayAction = computed(() => {
+    const today = this.overview()?.days.find((d) => d.on === this.today);
+    if (!today) return { label: "Open today's feeding", done: true };
+    if (!today.summary) return { label: "Record today's feeding", done: false };
+    return today.summary.completeness === 'partial'
+      ? { label: "Finish today's feeding", done: false }
+      : { label: "Open today's feeding", done: true };
+  });
+  toggleRange() {
+    const o = this.overview();
+    // Dates typed but never shown are dropped, so the boxes open on what is on screen.
+    if (!this.rangeOpen() && o) [this.from, this.to] = [o.from, o.to];
+    this.rangeOpen.update((open) => !open);
+  }
+  /** Refused dates keep the boxes open, beside the reason. */
+  async applyRange() {
+    await this.loadRange();
+    if (this.overview()) this.rangeOpen.set(false);
   }
   /** Newest first: the day you are most likely to open is today or yesterday. */
   days(o: FeedOverview): FeedDay[] {
@@ -220,24 +245,9 @@ export class FeedPage {
   money(v: number | null) {
     return v === null ? 'Cost unknown' : formatMinor(v);
   }
+  protected readonly named = (id: string) => this.itemName(id);
   itemName(id: string) {
     return this.items().find((i) => i.id === id)?.label ?? id;
-  }
-  /** Nothing priced is "unknown", never Rs 0.00: a zero here would read as free. */
-  purchaseCost(o: FeedOverview): string {
-    return this.money(o.unknown_costs && !o.purchase_cost_minor ? null : o.purchase_cost_minor);
-  }
-  purchaseCostNote(o: FeedOverview): string {
-    const n = o.month_only_left_out;
-    const leftOut = n
-      ? `${n} ${n === 1 ? 'purchase known only by its month' : 'purchases known only by their month'} left out: these dates cover part of that month`
-      : '';
-    const counted = !o.quantities.length
-      ? leftOut ? '' : 'No purchases in these dates'
-      : !o.unknown_costs
-        ? 'Every purchase total is known'
-        : `${o.unknown_costs} ${o.unknown_costs === 1 ? 'purchase' : 'purchases'} with an unknown total, not included`;
-    return [counted, leftOut].filter(Boolean).join(' · ');
   }
   agreement(r: FeedRecord) {
     return r.pricing === 'rate'
@@ -249,12 +259,6 @@ export class FeedPage {
   cropDate(d: FeedRecord, k: string) {
     const o = d as unknown as Record<string, string | null>;
     return feedApproxDate(o[k + '_on'], o[k + '_precision']);
-  }
-  /** What a crop sold for and what is still owed; an unagreed rate is never Rs 0. */
-  soldLine(s: SalesSummary): string {
-    if (s.unrated === s.sales) return `${kanals(s.kanals_sold)} sold · rate not agreed`;
-    const line = `${formatMinor(s.due_minor)} sold · ${formatMinor(s.owed_minor)} owed`;
-    return s.unrated ? `${line} · ${s.unrated} without a rate` : line;
   }
   expenseTotal(d: FeedRecord) {
     return (d.expenses ?? []).reduce((n, e) => n + (e.amount_minor ?? 0), 0);
@@ -321,6 +325,7 @@ export class FeedPage {
       this.overview.set(o);
       this.from = o.from;
       this.to = o.to;
+      this.period.set(feedRange(o.from, o.to));
       this.error.set('');
     } catch (e) {
       if (generation === this.rangeGeneration) this.error.set(errorText(e));

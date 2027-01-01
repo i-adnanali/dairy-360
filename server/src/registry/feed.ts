@@ -816,8 +816,17 @@ export function feedOverview(db: Db, from: string, to: string, today = farmToday
     unit: string;
     quantity: number;
     unmeasured: number;
+    cost_minor: number;
+    unknown_costs: number;
+    /** By delivery, not by when it was typed in. */
+    latest: { on: string; on_precision: string | null; quantity: number | null };
   }[] = [];
   for (const p of purchases) {
+    const latest = {
+      on: String(p.on),
+      on_precision: (p.on_precision as string | undefined) ?? null,
+      quantity: p.quantity === null ? null : Number(p.quantity),
+    };
     let group = quantities.find(
       (g) => g.item_id === p.item_id && g.unit === (p.unit ?? "unspecified"),
     );
@@ -827,11 +836,17 @@ export function feedOverview(db: Db, from: string, to: string, today = farmToday
         unit: String(p.unit ?? "unspecified"),
         quantity: 0,
         unmeasured: 0,
+        cost_minor: 0,
+        unknown_costs: 0,
+        latest,
       };
       quantities.push(group);
     }
     if (p.quantity === null) group.unmeasured++;
     else group.quantity += Number(p.quantity);
+    if (p.total_minor === null) group.unknown_costs++;
+    else group.cost_minor += Number(p.total_minor);
+    if (latest.on > group.latest.on) group.latest = latest;
   }
   // Fresh fodder only: these stand under "Fresh-fodder supply", and khal is
   // bought every time without the fodder ever running short.
@@ -883,6 +898,9 @@ export function feedOverview(db: Db, from: string, to: string, today = farmToday
       return {
         ...c,
         expense_minor: summary.expense_minor,
+        expense_in_range_minor: expenses
+          .filter((e) => e.crop_id === c.id)
+          .reduce((n, e) => n + Number(e.amount_minor), 0),
         sales_summary: summary,
         supply_days: cropDays(db, c.id),
       };

@@ -1,0 +1,122 @@
+<section class="space-y-3" aria-labelledby="feeding-heading" data-role="feeding">
+  <div class="flex items-baseline justify-between gap-3">
+    <h3 appSectionHeading id="feeding-heading">Feeding</h3>
+    <a appTextLink class="text-sm" routerLink="/feed/daily" [queryParams]="range()">All days</a>
+  </div>
+  <p data-role="feeding-summary" class="max-w-[65ch]">{{ summary() }}</p>
+
+  @if (exceptions().length) {
+    <dl class="exceptions" data-role="feeding-exceptions">
+      @for (e of exceptions(); track e.label) {
+        <div>
+          <dt>{{ e.label }}</dt>
+          <dd>
+            @for (on of e.days.slice(0, namedDays); track on) {
+              <a appTextLink tone="strong" [routerLink]="['/feed/daily', on]">{{ day(on) }}</a>
+            }
+            @if (e.days.length > namedDays) {
+              <span class="text-content-muted">and {{ e.days.length - namedDays }} more</span>
+            }
+          </dd>
+        </div>
+      }
+    </dl>
+  }
+
+  <!-- Each square opens its day. They are out of the Tab order because All days
+       reaches the same records without one stop for every day of the range. -->
+  @if (months().length) {
+    <div class="calendar" data-role="feeding-calendar">
+      @for (m of months(); track m.key) {
+        <div class="month">
+          <p class="month-name">{{ m.label }}</p>
+          <ol [attr.aria-label]="m.label">
+            @for (d of m.days; track d.on) {
+              <li [style.--day]="d.number">
+                <a tabindex="-1" [routerLink]="['/feed/daily', d.on]" [attr.data-state]="d.state" [attr.aria-label]="d.title" [title]="d.title">{{ d.number }}</a>
+              </li>
+            }
+          </ol>
+        </div>
+      }
+    </div>
+    @if (legend().length) {
+      <ul class="legend" data-role="calendar-legend">
+        @for (l of legend(); track l[0]) {
+          <li><span [attr.data-state]="l[0]" aria-hidden="true"></span>{{ l[1] }}</li>
+        }
+      </ul>
+      <p appHelp size="xs">A day not recorded does not mean the animals were not fed.</p>
+    }
+    @if (shortened()) {
+      <p appHelp size="xs">The last 12 months are drawn here. All days lists every one.</p>
+    }
+  }
+</section>
+
+<section class="space-y-3" aria-labelledby="feeds-heading" data-role="feeds">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <h3 appSectionHeading id="feeds-heading">What they eat</h3>
+    <p class="flex flex-wrap gap-x-4 text-sm">
+      <a appTextLink routerLink="/feed/crops">All crops</a>
+      <a appTextLink data-role="range-purchases" routerLink="/feed/purchases" [queryParams]="range()">Purchases in these dates</a>
+    </p>
+  </div>
+  @if (rows().length) {
+    <div appScrollRegion="What they eat">
+      <table class="feeds">
+        <caption class="sr-only">Each feed: where it comes from, days fed, amount bought, cost and latest event</caption>
+        <thead>
+          <tr>
+            <th appCell scope="col">Feed</th>
+            <th appCell numeric scope="col">Days fed</th>
+            <th appCell numeric scope="col">Bought</th>
+            <th appCell numeric scope="col">Cost</th>
+            <th appCell scope="col">Latest</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.key) {
+            <tr>
+              <th appCell scope="row">
+                @if (r.cropId) {
+                  <a appTextLink tone="strong" [routerLink]="['/feed/crops', r.cropId]">{{ r.label }}</a>
+                } @else {
+                  {{ r.label }}
+                }
+                <span class="note">{{ r.source }}</span>
+              </th>
+              <td appCell numeric data-label="Days fed">{{ r.daysFed }}</td>
+              <td appCell numeric data-label="Bought">
+                {{ r.bought }}
+                @if (r.boughtNote) { <span class="note">{{ r.boughtNote }}</span> }
+              </td>
+              <td appCell numeric data-label="Cost">
+                <span [class.absent]="!r.costKnown">{{ r.cost }}</span>
+                @if (r.costNote) { <span class="note">{{ r.costNote }}</span> }
+              </td>
+              <td appCell data-label="Latest">
+                {{ r.latest }}
+                @if (r.latestNote) { <span class="note">{{ r.latestNote }}</span> }
+              </td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr data-role="feed-total">
+            <th appCell scope="row" colspan="3">Recorded cost in these dates</th>
+            <td appCell numeric>{{ total() }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="space-y-1" data-role="feed-gaps">
+      @for (g of gaps(); track g) { <p appHelp size="xs">{{ g }}</p> }
+      <p appHelp size="xs">Feed counts on the day it was bought, not the day it was fed.</p>
+    </div>
+  } @else {
+    <p appHelp>No feed is recorded in these dates.</p>
+    @for (g of gaps(); track g) { <p appHelp size="xs">{{ g }}</p> }
+  }
+</section>

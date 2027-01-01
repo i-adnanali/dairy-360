@@ -60,6 +60,8 @@ export interface FeedRecord {
   expenses?: FeedRecord[];
   supply_days?: string[];
   expense_minor?: number;
+  /** Its expenses dated inside the overview's range; `expense_minor` is all it has cost. */
+  expense_in_range_minor?: number;
   // A season's sale of standing fodder, and what has been paid against it.
   buyer: string;
   kanals: number | null;
@@ -168,7 +170,15 @@ export interface FeedOverview {
   month_only_left_out: number;
   expense_cost_minor: number;
   crops: FeedRecord[];
-  quantities: { item_id: string; unit: string; quantity: number; unmeasured: number }[];
+  quantities: {
+    item_id: string;
+    unit: string;
+    quantity: number;
+    unmeasured: number;
+    cost_minor: number;
+    unknown_costs: number;
+    latest: { on: string; on_precision: string | null; quantity: number | null };
+  }[];
 }
 
 // Wire entities have only their own fields. FeedRecord is the normalized editor

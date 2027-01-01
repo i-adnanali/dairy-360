@@ -482,6 +482,39 @@ test("fresh-fodder supply counts fresh fodder only: bought khal is not bought-in
   f.db.close();
 });
 
+test("the overview says what each feed bought cost, what is unpriced and when it last came", () => {
+  const f = usualDay();
+  const buy = (on: string, over: FeedData) =>
+    f.save("purchases", { item_id: f.khal.id, pricing: "total", quantity: 40, unit: "kg", on, ...over });
+  // Entered out of order: the latest is by delivery, not by when it was typed.
+  buy("2026-08-20", { goods_minor: 490000, quantity: 30, transport_minor: 10000 });
+  buy("2026-08-05", { goods_minor: 450000 });
+  buy("2026-08-10", { pricing: "unknown", quantity: null });
+  buy("2026-09-02", { goods_minor: 999900 });
+  const o = feedOverview(f.db, "2026-08-01", "2026-08-31", "2026-12-29");
+  assert.deepEqual(o.quantities, [{
+    item_id: f.khal.id, unit: "kg", quantity: 70, unmeasured: 1,
+    cost_minor: 950000, unknown_costs: 1,
+    latest: { on: "2026-08-20", on_precision: null, quantity: 30 },
+  }]);
+  assert.equal(o.quantities.reduce((n, q) => n + q.cost_minor, 0), o.purchase_cost_minor);
+  f.db.close();
+});
+
+test("the overview tells a crop's costs in these dates from all it has cost", () => {
+  const f = usualDay();
+  const spend = (on: string, amount_minor: number) =>
+    f.save("expenses", { crop_id: f.crop.id, on, category: "seed", amount_minor });
+  spend("2026-07-10", 300000);
+  spend("2026-08-10", 50000);
+  const crop = (from: string, to: string) =>
+    feedOverview(f.db, from, to).crops[0] as unknown as { expense_minor: number; expense_in_range_minor: number };
+  const august = crop("2026-08-01", "2026-08-31"), september = crop("2026-09-01", "2026-09-30");
+  assert.deepEqual([august.expense_in_range_minor, august.expense_minor], [50000, 350000]);
+  assert.deepEqual([september.expense_in_range_minor, september.expense_minor], [0, 350000]);
+  f.db.close();
+});
+
 test("the overview starts at the first feed record of any kind, so earlier costs are counted", () => {
   const f = usualDay();
   const to = "2026-08-31";
