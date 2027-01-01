@@ -19,6 +19,8 @@ import { lactationCovering } from "./milking";
 import { activeOn, expectedIn } from "./destinations";
 import { dispatchAmountMinor } from "./dispatch";
 import { compare, dayNotes, milkOut, months, takers, unpriced } from "./analytics-milk-out";
+import { moneyMonths } from "./analytics-money";
+import { statement } from "./ledger";
 import { costs, type CostData } from "./analytics-costs";
 import { feedList } from "./feed";
 import { farmToday, FARM_TZ } from "./time";
@@ -554,13 +556,15 @@ export function analytics(
     const yearRows = db
       .prepare("SELECT * FROM registry_dispatches WHERE occurred_on BETWEEN ? AND ?")
       .all(monthsFrom, today) as DispatchRow[];
-    const year = calculate(
-      { ...data, animals: [], lactations: [], milk: [], dispatch: yearRows },
-      monthsFrom,
-      today,
-      session,
-      today,
-    );
+    const yearOf = (session: string) =>
+      calculate(
+        { ...data, animals: [], lactations: [], milk: [], dispatch: yearRows },
+        monthsFrom,
+        today,
+        session,
+        today,
+      );
+    const year = yearOf(session);
     const spent: CostData = {
       items: feedList(db, "items"),
       purchases: feedList(db, "purchases"),
@@ -577,7 +581,7 @@ export function analytics(
     const currentDaily = !c || c.produced === null || !length ? null : c.produced / length,
       previousDaily = !p || p.produced === null || !previousDays ? null : p.produced / previousDays;
     return {
-      metricVersion: 4,
+      metricVersion: 5,
       generatedAt: now.toISOString(),
       timezone: FARM_TZ,
       scope: { view, on, ...range, session, inProgress: range.from <= today && range.to >= today, notStarted: range.from > today },
@@ -613,6 +617,12 @@ export function analytics(
         },
       },
       costs: costs(spent, detailOn || range.from, detailOn || range.to, today),
+      money: moneyMonths(
+        data.destinations.filter((d) => d.billable).map((d) => statement(db, d.id)!),
+        (session === "all" ? year : yearOf("all")).buckets,
+        monthsFrom.slice(0, 7),
+        today.slice(0, 7),
+      ),
       comparison: {
         from: c ? range.from : null,
         to: comparisonTo,

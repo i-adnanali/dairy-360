@@ -9,12 +9,12 @@ import { costs } from "./analytics-costs";
 import { dayNotes, milkOut, months as monthRows, unpriced } from "./analytics-milk-out";
 import { allDestinations } from "./destinations";
 import { dispatchAmountMinor } from "./dispatch";
-import { statement } from "./ledger";
+import { closingAt, statement } from "./ledger";
 import type { Db } from "./schema";
 import { allPayments, allPeople, allWagePayments } from "./store";
 import { farmStamp, farmToday } from "./time";
 import type { DestinationKind, DestinationRow, DispatchRow, SourceForm } from "./types";
-import { closingAt, costData, count, dayName, dispatchesIn, type WorkbookScope } from "./workbook-scope";
+import { costData, count, dayName, dispatchesIn, type WorkbookScope } from "./workbook-scope";
 import { wageStatement } from "./wages";
 
 export type ColumnKind = "text" | "date" | "month" | "litres" | "money" | "number";

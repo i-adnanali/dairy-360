@@ -16,7 +16,7 @@ import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
 import type { ChartConfiguration } from 'chart.js';
-import type { AnalyticsReport, CostRow, CostTotals, Coverage, DayNote, MilkMetrics, MilkOut, MonthRow, AnalyticsBucket, ProductionRow, TakerRow } from '@dairy/shared';
+import type { AnalyticsReport, CostRow, CostTotals, Coverage, DayNote, MilkMetrics, MilkOut, MoneyMonth, MonthRow, AnalyticsBucket, ProductionRow, TakerRow } from '@dairy/shared';
 import { Theme } from "../../core/theme";
 import { RegistryApi } from "../api";
 import { WriteLog } from "../after-write";
@@ -561,17 +561,35 @@ export class AnalyticsPage {
     const session = this.q().session;
     return 'Up to 12 months' + (session === 'all' ? '' : ` · ${feedLabel(session)} only`);
   }
-  protected monthPicked(m: MonthRow): boolean {
+  protected monthPicked(m: { month: string }): boolean {
     return this.q().view === 'month' && this.q().on.slice(0, 7) === m.month;
   }
   /** A link, so a month can open in its own tab. Keeps the session being looked at. */
-  protected monthParams(m: MonthRow) {
+  protected monthParams(m: { month: string }) {
     const session = this.q().session;
     return { view: 'month', on: m.month + '-01', ...(session === 'all' ? {} : { session }) };
   }
   protected monthWidth(m: MonthRow): number {
     const max = Math.max(...(this.report()?.milkOut.months ?? []).map((x) => x.litresPerDay ?? 0));
     return max && m.litresPerDay ? (100 * m.litresPerDay) / max : 0;
+  }
+  // ---- Money owed --------------------------------------------------------
+  /** An advance stands beside what is owed: it does not settle another buyer's debt. */
+  protected owedAmount(n: number | null, advance: number): Amount {
+    if (n === null) return AnalyticsPage.NONE('Nothing recorded before');
+    return { text: formatMinor(n), state: 'known', label: null, qualifier: advance ? `${formatMinor(advance)} paid in advance` : '' };
+  }
+  protected soldAmount(m: MoneyMonth): Amount {
+    if (m.soldMinor === null) return AnalyticsPage.NONE('No sale recorded');
+    if (!m.soldMinor && m.unpriced) return AnalyticsPage.ABSENT('Price missing');
+    const partial = m.unpriced + m.missing > 0;
+    return { text: formatMinor(m.soldMinor), state: partial ? 'approximate' : 'known', label: null, qualifier: partial ? 'partial' : '' };
+  }
+  /** Money that came in. An adjustment is not, but without it the row would not add up. */
+  protected receivedAmount(m: MoneyMonth): Amount {
+    const a = m.adjustedMinor;
+    const qualifier = !a ? '' : a > 0 ? `${formatMinor(a)} taken off by adjustment` : `${formatMinor(-a)} added by adjustment`;
+    return { ...(m.receivedMinor === null ? AnalyticsPage.NONE('None recorded') : this.priceAmount(m.receivedMinor)), qualifier };
   }
   /** Only claims about milkings when there are milkings to claim about. */
   protected nothingToRecord(): string {

@@ -304,6 +304,11 @@ export function statement(db: Db, destinationId: string): Statement | null {
   };
 }
 
+/** What was owed at the end of a month. Statements skip quiet months, so the balance is carried. */
+export function closingAt(months: { month: string; closing_minor: number }[], month: string): number {
+  return months.filter((m) => m.month <= month).at(-1)?.closing_minor ?? 0;
+}
+
 export interface BalanceRow {
   destination_id: string;
   name: string;

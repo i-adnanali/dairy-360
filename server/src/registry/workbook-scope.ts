@@ -10,7 +10,7 @@ import { allDestinations } from "./destinations";
 import { reconcileRange } from "./dispatch";
 import { feedHistory, feedList } from "./feed";
 import { healthList, type HealthRecord } from "./health";
-import { statement } from "./ledger";
+import { closingAt, statement } from "./ledger";
 import { milkingReport } from "./milking";
 import { invalid, scalar } from "./pagination";
 import type { Db } from "./schema";
@@ -157,11 +157,6 @@ export const milkingsIn = (db: Db, from: string, to: string) =>
         ORDER BY occurred_on, CASE session WHEN 'morning' THEN 0 ELSE 1 END, animal_id`,
     )
     .all(from, to) as RegistryMilkingRow[];
-
-/** What was owed at the end of a month. Statements skip quiet months, so the balance is carried. */
-export function closingAt(months: { month: string; closing_minor: number }[], month: string): number {
-  return months.filter((m) => m.month <= month).at(-1)?.closing_minor ?? 0;
-}
 
 const SHOWN = 5;
 /** Oldest first; when there are too many, the latest ones and how many came before. */

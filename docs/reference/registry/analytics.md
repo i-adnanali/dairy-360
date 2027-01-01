@@ -55,6 +55,18 @@ These come from dispatch alone. They need no animal and no measured milking, so 
 - Measured production, difference and the animal table show only when a milking in the period was measured. Otherwise one line says what was recorded.
 - A day is complete when every expected milking and regular buyer has an answer. “Milked, not measured” is an answer.
 
+## Money owed by month
+
+Up to twelve calendar months, from the first with a sale, a payment or an adjustment to the current one. [analytics-money.ts](../../../server/src/registry/analytics-money.ts) adds up the buyers' own statements, so the last row agrees with the total owed on Buyers and Today. Fodder money is not in it.
+
+| Column | Definition | Presentation and limits |
+|---|---|---|
+| Owed at start, owed at end | Sum of the balances above zero, over every buyer | One who paid in advance is stated beside it and never taken off. The start of the first recorded month is unknown, not zero. |
+| Sold | Billed milk of the month, both sessions | Partial when a price or a regular buyer's answer is missing. A sale with no price counts as nothing, and a line below says what is owed is then too low. |
+| Received | Cash and bank payments by the day they came in | No payment shows as none recorded, never zero. An adjustment is named beside it, not added to it; the workbook's Received includes adjustments and says so. |
+
+- It follows neither the session filter nor the chosen period: a payment belongs to no session, and often settles an earlier month.
+
 ## Costs
 
 Recorded costs only; nothing is estimated and no profit is shown.

@@ -56,7 +56,7 @@ function report(): AnalyticsReport {
     missing: 0,
   };
   return {
-    metricVersion: 4,
+    metricVersion: 5,
     costs: {
       totals: spent,
       rows: [
@@ -82,6 +82,13 @@ function report(): AnalyticsReport {
         from: '2026-09-14', to: '2026-09-14', previousFrom: '2026-09-13', previousTo: '2026-09-13',
         litresPct: 100, salesPct: 100, pricePct: 0, soldPoints: -1, reason: null,
       },
+    },
+    money: {
+      months: [
+        { month: '2026-08', inProgress: false, owedStartMinor: null, advanceStartMinor: 0, soldMinor: 1000000, receivedMinor: null, adjustedMinor: 0, owedEndMinor: 1000000, advanceEndMinor: 0, unpriced: 0, missing: 0 },
+        { month: '2026-09', inProgress: true, owedStartMinor: 1000000, advanceStartMinor: 0, soldMinor: 350000, receivedMinor: 900000, adjustedMinor: 0, owedEndMinor: 450000, advanceEndMinor: 0, unpriced: 0, missing: 0 },
+      ],
+      unpriced: 0,
     },
     generatedAt: '2026-09-15T00:00:00Z',
     timezone: 'Asia/Karachi',
@@ -561,6 +568,64 @@ describe('analytics page: costs', () => {
     await f.whenStable();
     f.detectChanges();
     expect(heads()).not.toContain('Feed bought');
+  });
+});
+
+describe('analytics page: money owed by month', () => {
+  const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const money = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-role="money"]')!;
+  const cells = (el: HTMLElement, i: number) => [...money(el).querySelectorAll('tbody tr')[i].children].map(text);
+  const show = async (r = report()) => (await mount(async () => r)).nativeElement as HTMLElement;
+
+  it('lists what was owed, sold and received in each month', async () => {
+    const el = await show();
+    expect(money(el)).not.toBeNull();
+    expect([...money(el).querySelectorAll('thead th')].map(text)).toEqual(['Month', 'Owed at start', 'Sold', 'Received', 'Owed at end']);
+    // Nothing recorded is said, never Rs 0.
+    expect(cells(el, 0)[0]).toBe('August 2026');
+    expect(cells(el, 0)[1]).not.toContain('Rs');
+    expect(cells(el, 0)[3]).not.toContain('Rs');
+    expect(cells(el, 1)).toEqual(['September 2026 · so far', 'Rs 10,000.00', 'Rs 3,500.00', 'Rs 9,000.00', 'Rs 4,500.00']);
+    expect(money(el).querySelector('tbody a')!.getAttribute('href')).toBe('/analytics?view=month&on=2026-08-01');
+    expect(money(el).querySelector('p a')!.getAttribute('href')).toBe('/milk/buyers');
+  });
+  it('states an advance and an adjustment beside the figure they are not in', async () => {
+    const r = report();
+    Object.assign(r.money.months[0], { adjustedMinor: 40000 });
+    Object.assign(r.money.months[1], { advanceStartMinor: 20000, advanceEndMinor: 50000, adjustedMinor: -30000 });
+    const el = await show(r);
+    expect(money(el)).not.toBeNull();
+    expect(cells(el, 0)[3]).toContain('Rs 400.00 taken off by adjustment');
+    expect(cells(el, 1)[1]).toContain('Rs 200.00 paid in advance');
+    expect(cells(el, 1)[3]).toContain('Rs 300.00 added by adjustment');
+    expect(cells(el, 1)[4]).toContain('Rs 500.00 paid in advance');
+  });
+  it('marks sales that are not complete, and says when a missing price makes the debt too low', async () => {
+    const r = report();
+    r.money.months[0].missing = 1;
+    Object.assign(r.money.months[1], { unpriced: 1, soldMinor: 0 });
+    r.money.unpriced = 1;
+    const el = await show(r);
+    expect(money(el)).not.toBeNull();
+    expect(cells(el, 0)[2]).toContain('partial');
+    expect(cells(el, 1)[2]).toBe('Price missing');
+    expect(text(money(el))).toContain('1 milk sale has no price and counts as nothing here, so what is owed is too low.');
+  });
+  it('covers both sessions, and says so beside one session of milk', async () => {
+    const f = await mount(async () => report());
+    const el = f.nativeElement as HTMLElement;
+    expect(money(el)).not.toBeNull();
+    expect(text(money(el))).not.toContain('both sessions');
+    await TestBed.inject(Router).navigate([], { queryParams: { session: 'morning' } });
+    await f.whenStable();
+    f.detectChanges();
+    expect(text(money(el))).toContain('both sessions');
+    expect(cells(el, 1)[2]).toBe('Rs 3,500.00');
+  });
+  it('is not there before a sale or a payment is recorded', async () => {
+    const r = report();
+    r.money = { months: [], unpriced: 0 };
+    expect(money(await show(r))).toBeNull();
   });
 });
 

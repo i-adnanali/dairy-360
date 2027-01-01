@@ -149,6 +149,38 @@ export interface MonthRow extends MilkOut {
   month: string;
   inProgress: boolean;
 }
+/**
+ * What the buyers owed over one month, for milk. In paisa.
+ *
+ * Owed adds up the buyers who owe. One who paid in advance is stated apart and
+ * never taken off: an advance does not settle what another buyer owes.
+ */
+export interface MoneyMonth {
+  /** YYYY-MM */
+  month: string;
+  inProgress: boolean;
+  /** Null when nothing is recorded before this month. */
+  owedStartMinor: number | null;
+  advanceStartMinor: number;
+  /** Null when no sale is recorded. */
+  soldMinor: number | null;
+  /** Cash and bank. Null when no payment is recorded. */
+  receivedMinor: number | null;
+  /** Agreed changes with no money in them; above zero lowers what is owed. */
+  adjustedMinor: number;
+  owedEndMinor: number;
+  advanceEndMinor: number;
+  /** Sales with no price saved, which count as nothing here. */
+  unpriced: number;
+  /** Regular buyers' answers not recorded for past sessions. */
+  missing: number;
+}
+export interface MoneyReport {
+  /** Up to twelve calendar months, oldest first, ending with the current one. */
+  months: MoneyMonth[];
+  /** Every sale with no price, also before those months: each makes what is owed too low. */
+  unpriced: number;
+}
 /** Why a day's milk differs: a recorded reason, or milk to an occasional taker. */
 export interface DayNote {
   on: string;
@@ -205,6 +237,8 @@ export interface AnalyticsReport {
   milkOut: MilkOutReport;
   /** Follows the pick: that day, or the whole period. Never split by session. */
   costs: CostReport;
+  /** Both sessions, whatever the filter or the chosen period: a payment has neither. */
+  money: MoneyReport;
   /** Measured production against the previous period. */
   comparison: {
     from: string | null;

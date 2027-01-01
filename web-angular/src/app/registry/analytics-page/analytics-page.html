@@ -432,6 +432,53 @@
       </section>
     }
 
+    <!-- MONEY OWED: the same months, added up from the buyers' own statements.
+         A payment has no session and often settles an earlier month, so the
+         balance stands on both sides of what was sold and received. -->
+    @if (r.money.months.length) {
+      <section class="space-y-3" aria-labelledby="money-heading" data-role="money">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 appSectionHeading id="money-heading">Money owed by month</h2>
+          <p class="text-sm text-content-secondary">Up to 12 months{{ oneSession() ? ' · both sessions' : '' }}</p>
+        </div>
+        <div appScrollRegion="Money owed by month">
+          <table class="data-table card-table">
+            <caption class="sr-only">What buyers owed, bought and paid by month</caption>
+            <thead>
+              <tr>
+                <th appCell scope="col">Month</th>
+                <th appCell numeric scope="col">Owed at start</th>
+                <th appCell numeric scope="col">Sold</th>
+                <th appCell numeric scope="col">Received</th>
+                <th appCell numeric scope="col">Owed at end</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of r.money.months; track m.month) {
+                <tr [class.is-picked]="monthPicked(m)">
+                  <th appCell scope="row" class="whitespace-nowrap font-normal">
+                    <a appTextLink tone="strong" routerLink="/analytics" [queryParams]="monthParams(m)">{{ monthName(m.month) }}</a>
+                    @if (m.inProgress) { <span class="text-content-muted"> · so far</span> }
+                  </th>
+                  <td appCell numeric data-label="Owed at start"><ng-container *ngTemplateOutlet="amount; context: { $implicit: owedAmount(m.owedStartMinor, m.advanceStartMinor) }" /></td>
+                  <td appCell numeric data-label="Sold"><ng-container *ngTemplateOutlet="amount; context: { $implicit: soldAmount(m) }" /></td>
+                  <td appCell numeric data-label="Received"><ng-container *ngTemplateOutlet="amount; context: { $implicit: receivedAmount(m) }" /></td>
+                  <td appCell numeric data-label="Owed at end"><ng-container *ngTemplateOutlet="amount; context: { $implicit: owedAmount(m.owedEndMinor, m.advanceEndMinor) }" /></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (r.money.unpriced; as n) {
+          <p class="text-sm text-content-secondary">{{ n }} milk {{ n === 1 ? 'sale has' : 'sales have' }} no price and {{ n === 1 ? 'counts' : 'count' }} as nothing here, so what is owed is too low.</p>
+        }
+        <p appHelp>
+          For milk only, not fodder. Received is cash and bank money in the month it came in, whichever month's milk it paid for. A dash means nothing is recorded.
+          Each buyer's balance is on <a appTextLink tone="strong" routerLink="/milk/buyers">Buyers</a>.
+        </p>
+      </section>
+    }
+
     <!-- MEASURED PRODUCTION needs a milking with litres. Without one it is one
          line, not four empty figures and an empty table. -->
     @if (hasProduction()) {
